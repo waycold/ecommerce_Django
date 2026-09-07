@@ -6,18 +6,22 @@
 # (Render uses build.sh + a dashboard-configured start command) -- this image
 # is for local/CI E2E orchestration only.
 #
-# DJANGO_SETTINGS_MODULE is intentionally left unset here so it falls back to
-# manage.py's own default (config.settings.local). config.settings.production
-# now fails to boot without several secrets (INTERNAL_API_SECRET,
-# JWT_SECRET_KEY, CHATBOT_READONLY_DATABASE_URL, CLOUDINARY_*) that an E2E run
-# has no reason to provide -- pass -e DJANGO_SETTINGS_MODULE=... at `docker
-# run`/compose time only if a specific settings module is actually needed.
+# DJANGO_SETTINGS_MODULE is pinned to config.settings.local below.
+# manage.py itself defaults to local, but config/wsgi.py (what gunicorn
+# imports directly, bypassing manage.py) hardcodes its own default of
+# config.settings.production -- which now fails to boot without several
+# secrets (INTERNAL_API_SECRET, JWT_SECRET_KEY, CHATBOT_READONLY_DATABASE_URL,
+# CLOUDINARY_*) that an E2E run has no reason to provide. Pinning it here keeps
+# `migrate` and `gunicorn` on the same settings module. Override with
+# `-e DJANGO_SETTINGS_MODULE=...` at `docker run`/compose time if a specific
+# settings module is actually needed.
 
 FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PORT=8000
+    PORT=8000 \
+    DJANGO_SETTINGS_MODULE=config.settings.local
 
 WORKDIR /app
 
