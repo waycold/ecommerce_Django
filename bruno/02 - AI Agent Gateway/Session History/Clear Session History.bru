@@ -1,0 +1,19 @@
+meta {
+  name: Clear Session History
+  type: http
+  seq: 3
+}
+
+delete {
+  url: {{gateway_url}}/api/v1/chat/history/{{session_id_shared}}
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+assert {
+  res.status: eq 200
+}

@@ -1,0 +1,29 @@
+meta {
+  name: Intent Routing - Shipping Info Query
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{gateway_url}}/api/v1/chat
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Accept: application/json
+}
+
+body:json {
+  {
+    "agent_id": "auto",
+    "session_id": "{{session_id_ecommerce}}",
+    "message": "Where do you ship?",
+    "stream": false
+  }
+}
+
+assert {
+  res.status: eq 200
+}

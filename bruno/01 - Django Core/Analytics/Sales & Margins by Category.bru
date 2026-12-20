@@ -1,0 +1,26 @@
+meta {
+  name: Sales & Margins by Category
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{django_url}}/api/v1/internal/analytics/query/
+  body: none
+  auth: none
+}
+
+params:query {
+  date_from: 2025-01-01
+  date_to: 2025-06-30
+  dimension: category
+}
+
+headers {
+  X-Internal-Secret: {{internal_secret}}
+  Accept: application/json
+}
+
+assert {
+  res.status: eq 200
+}

@@ -1,0 +1,453 @@
+{
+  "collection": {
+    "info": {
+      "_postman_id": "14b1a007-c236-4b9b-aa86-914003398e7b",
+      "name": "AI Database Query Endpoints - Chatbot Emulation Test",
+      "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+      "createdAt": "2026-08-24T13:23:49.000Z",
+      "updatedAt": "2026-08-24T15:03:44.000Z",
+      "lastUpdatedBy": "57530649",
+      "uid": "57530649-14b1a007-c236-4b9b-aa86-914003398e7b"
+    },
+    "item": [
+      {
+        "name": "1. Chatbot Query: Sales & Margins by Category (Q1-Q2 2025)",
+        "id": "373f59a6-5bc8-4dfb-ac92-70a9b8aa5af5",
+        "request": {
+          "method": "GET",
+          "header": [
+            {
+              "key": "X-Internal-Secret",
+              "value": "{{internalSecret}}"
+            }
+          ],
+          "url": {
+            "raw": "{{baseUrl}}/api/v1/internal/analytics/query/?date_from=2025-01-01&date_to=2025-06-30&dimension=category",
+            "host": [
+              "{{baseUrl}}"
+            ],
+            "path": [
+              "api",
+              "v1",
+              "internal",
+              "analytics",
+              "query",
+              ""
+            ],
+            "query": [
+              {
+                "key": "date_from",
+                "value": "2025-01-01"
+              },
+              {
+                "key": "date_to",
+                "value": "2025-06-30"
+              },
+              {
+                "key": "dimension",
+                "value": "category"
+              }
+            ]
+          }
+        },
+        "response": [],
+        "createdAt": "2026-08-24T13:23:50.000Z",
+        "updatedAt": "2026-08-24T13:23:50.000Z",
+        "uid": "57530649-373f59a6-5bc8-4dfb-ac92-70a9b8aa5af5"
+      },
+      {
+        "name": "2. Chatbot Query: Inventory Health & Critical Stock Runout",
+        "id": "895757ee-a57f-4aa3-981d-c73e2b0fcb85",
+        "request": {
+          "method": "GET",
+          "header": [
+            {
+              "key": "X-Internal-Secret",
+              "value": "{{internalSecret}}"
+            }
+          ],
+          "url": {
+            "raw": "{{baseUrl}}/api/v1/internal/inventory/health/?status_filter=critical&limit=10",
+            "host": [
+              "{{baseUrl}}"
+            ],
+            "path": [
+              "api",
+              "v1",
+              "internal",
+              "inventory",
+              "health",
+              ""
+            ],
+            "query": [
+              {
+                "key": "status_filter",
+                "value": "critical"
+              },
+              {
+                "key": "limit",
+                "value": "10"
+              }
+            ]
+          }
+        },
+        "response": [],
+        "createdAt": "2026-08-24T13:23:50.000Z",
+        "updatedAt": "2026-08-24T13:23:50.000Z",
+        "uid": "57530649-895757ee-a57f-4aa3-981d-c73e2b0fcb85"
+      },
+      {
+        "name": "3. Chatbot Query: Category Profitability & Margin Ranking",
+        "id": "1cdd6e60-7582-4aab-8c2d-fc4b672945b6",
+        "request": {
+          "method": "GET",
+          "header": [
+            {
+              "key": "X-Internal-Secret",
+              "value": "{{internalSecret}}"
+            }
+          ],
+          "url": {
+            "raw": "{{baseUrl}}/api/v1/internal/analytics/margins/?group_by=category",
+            "host": [
+              "{{baseUrl}}"
+            ],
+            "path": [
+              "api",
+              "v1",
+              "internal",
+              "analytics",
+              "margins",
+              ""
+            ],
+            "query": [
+              {
+                "key": "group_by",
+                "value": "category"
+              }
+            ]
+          }
+        },
+        "response": [],
+        "createdAt": "2026-08-24T13:23:50.000Z",
+        "updatedAt": "2026-08-24T13:23:50.000Z",
+        "uid": "57530649-1cdd6e60-7582-4aab-8c2d-fc4b672945b6"
+      },
+      {
+        "name": "4. Chatbot Query: Cart Abandonment Funnel & Promotions ROI",
+        "id": "39a33507-eb45-498a-bf25-bd599d5ebbe0",
+        "request": {
+          "method": "GET",
+          "header": [
+            {
+              "key": "X-Internal-Secret",
+              "value": "{{internalSecret}}"
+            }
+          ],
+          "url": {
+            "raw": "{{baseUrl}}/api/v1/internal/analytics/funnel/?timeframe=30d",
+            "host": [
+              "{{baseUrl}}"
+            ],
+            "path": [
+              "api",
+              "v1",
+              "internal",
+              "analytics",
+              "funnel",
+              ""
+            ],
+            "query": [
+              {
+                "key": "timeframe",
+                "value": "30d"
+              }
+            ]
+          }
+        },
+        "response": [],
+        "createdAt": "2026-08-24T13:23:50.000Z",
+        "updatedAt": "2026-08-24T13:23:50.000Z",
+        "uid": "57530649-39a33507-eb45-498a-bf25-bd599d5ebbe0"
+      },
+      {
+        "name": "5. Chatbot Query: Customer Reviews & Negative Feedback",
+        "id": "a1ce5a8c-c7ff-40a5-9018-b81225529d50",
+        "request": {
+          "method": "GET",
+          "header": [
+            {
+              "key": "X-Internal-Secret",
+              "value": "{{internalSecret}}"
+            }
+          ],
+          "url": {
+            "raw": "{{baseUrl}}/api/v1/internal/catalog/reviews-summary/",
+            "host": [
+              "{{baseUrl}}"
+            ],
+            "path": [
+              "api",
+              "v1",
+              "internal",
+              "catalog",
+              "reviews-summary",
+              ""
+            ]
+          }
+        },
+        "response": [],
+        "createdAt": "2026-08-24T13:23:50.000Z",
+        "updatedAt": "2026-08-24T13:23:50.000Z",
+        "uid": "57530649-a1ce5a8c-c7ff-40a5-9018-b81225529d50"
+      },
+      {
+        "name": "6. Chatbot Query: CRM RFM Segmentation & Customer Lifetime Value",
+        "id": "c3f4c75f-572f-437d-ad4b-71ffbbcafa90",
+        "request": {
+          "method": "GET",
+          "header": [
+            {
+              "key": "X-Internal-Secret",
+              "value": "{{internalSecret}}"
+            }
+          ],
+          "url": {
+            "raw": "{{baseUrl}}/api/v1/internal/customers/insights/?segment=all",
+            "host": [
+              "{{baseUrl}}"
+            ],
+            "path": [
+              "api",
+              "v1",
+              "internal",
+              "customers",
+              "insights",
+              ""
+            ],
+            "query": [
+              {
+                "key": "segment",
+                "value": "all"
+              }
+            ]
+          }
+        },
+        "response": [],
+        "createdAt": "2026-08-24T13:23:50.000Z",
+        "updatedAt": "2026-08-24T13:23:50.000Z",
+        "uid": "57530649-c3f4c75f-572f-437d-ad4b-71ffbbcafa90"
+      },
+      {
+        "name": "7. Chatbot Query: Natural Language Search with Synonyms",
+        "id": "8e00b601-1338-4aaf-950e-4acda02180b9",
+        "request": {
+          "method": "GET",
+          "header": [
+            {
+              "key": "X-Internal-Secret",
+              "value": "{{internalSecret}}"
+            }
+          ],
+          "url": {
+            "raw": "{{baseUrl}}/api/v1/internal/catalog/search/?q=libro",
+            "host": [
+              "{{baseUrl}}"
+            ],
+            "path": [
+              "api",
+              "v1",
+              "internal",
+              "catalog",
+              "search",
+              ""
+            ],
+            "query": [
+              {
+                "key": "q",
+                "value": "libro"
+              }
+            ]
+          }
+        },
+        "response": [],
+        "createdAt": "2026-08-24T13:23:50.000Z",
+        "updatedAt": "2026-08-24T13:23:50.000Z",
+        "uid": "57530649-8e00b601-1338-4aaf-950e-4acda02180b9"
+      },
+      {
+        "name": "8. Chatbot Query: Semantic Intent Search (Atuendo verano)",
+        "id": "60f0ece4-55bf-4635-a80f-9a576a694feb",
+        "request": {
+          "method": "POST",
+          "header": [
+            {
+              "key": "X-Internal-Secret",
+              "value": "{{internalSecret}}"
+            },
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": {
+            "mode": "raw",
+            "raw": "{\"query\": \"atuendo casual comodo para verano\", \"top_k\": 10}",
+            "options": {
+              "raw": {
+                "language": "json"
+              }
+            }
+          },
+          "url": {
+            "raw": "{{baseUrl}}/api/v1/internal/catalog/semantic-search/",
+            "host": [
+              "{{baseUrl}}"
+            ],
+            "path": [
+              "api",
+              "v1",
+              "internal",
+              "catalog",
+              "semantic-search",
+              ""
+            ]
+          }
+        },
+        "response": [],
+        "createdAt": "2026-08-24T13:23:50.000Z",
+        "updatedAt": "2026-08-24T13:23:50.000Z",
+        "uid": "57530649-60f0ece4-55bf-4635-a80f-9a576a694feb"
+      },
+      {
+        "name": "9. Chatbot Query: Safe Read-Only SQL Sandbox (Orders by Status)",
+        "id": "6d1568a6-4049-4a81-8c05-d28f184660a5",
+        "request": {
+          "method": "POST",
+          "header": [
+            {
+              "key": "X-Internal-Secret",
+              "value": "{{internalSecret}}"
+            },
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": {
+            "mode": "raw",
+            "raw": "{\"sql_query\": \"SELECT status, count(*) as count FROM product_order GROUP BY status\"}",
+            "options": {
+              "raw": {
+                "language": "json"
+              }
+            }
+          },
+          "url": {
+            "raw": "{{baseUrl}}/api/v1/internal/query/raw-read/",
+            "host": [
+              "{{baseUrl}}"
+            ],
+            "path": [
+              "api",
+              "v1",
+              "internal",
+              "query",
+              "raw-read",
+              ""
+            ]
+          }
+        },
+        "response": [],
+        "createdAt": "2026-08-24T13:23:50.000Z",
+        "updatedAt": "2026-08-24T13:23:50.000Z",
+        "uid": "57530649-6d1568a6-4049-4a81-8c05-d28f184660a5"
+      },
+      {
+        "name": "10. Security Defense: Reject DDL / Mutation Injections",
+        "id": "7cd24bb2-7e20-485a-82b7-5621cc9eb0e7",
+        "request": {
+          "method": "POST",
+          "header": [
+            {
+              "key": "X-Internal-Secret",
+              "value": "{{internalSecret}}"
+            },
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": {
+            "mode": "raw",
+            "raw": "{\"sql_query\": \"DROP TABLE product_order;\"}",
+            "options": {
+              "raw": {
+                "language": "json"
+              }
+            }
+          },
+          "url": {
+            "raw": "{{baseUrl}}/api/v1/internal/query/raw-read/",
+            "host": [
+              "{{baseUrl}}"
+            ],
+            "path": [
+              "api",
+              "v1",
+              "internal",
+              "query",
+              "raw-read",
+              ""
+            ]
+          }
+        },
+        "response": [],
+        "createdAt": "2026-08-24T13:23:50.000Z",
+        "updatedAt": "2026-08-24T13:23:50.000Z",
+        "uid": "57530649-7cd24bb2-7e20-485a-82b7-5621cc9eb0e7"
+      },
+      {
+        "name": "11. Security Defense: Reject Requests Without Internal Secret",
+        "id": "3a8f7de9-7001-459d-aea3-21e9ef352700",
+        "request": {
+          "method": "GET",
+          "header": [],
+          "url": {
+            "raw": "{{baseUrl}}/api/v1/internal/analytics/query/",
+            "host": [
+              "{{baseUrl}}"
+            ],
+            "path": [
+              "api",
+              "v1",
+              "internal",
+              "analytics",
+              "query",
+              ""
+            ]
+          }
+        },
+        "response": [],
+        "createdAt": "2026-08-24T13:23:50.000Z",
+        "updatedAt": "2026-08-24T13:23:50.000Z",
+        "uid": "57530649-3a8f7de9-7001-459d-aea3-21e9ef352700"
+      },
+      {
+        "name": "health comprobation",
+        "id": "a346538b-e439-4ab6-9028-14a29ed69c85",
+        "protocolProfileBehavior": {
+          "disableBodyPruning": true
+        },
+        "request": {
+          "method": "GET",
+          "header": []
+        },
+        "response": [],
+        "createdAt": "2026-08-24T15:03:44.000Z",
+        "updatedAt": "2026-08-24T15:08:09.000Z",
+        "uid": "57530649-a346538b-e439-4ab6-9028-14a29ed69c85"
+      }
+    ]
+  }
+}

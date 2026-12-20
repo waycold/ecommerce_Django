@@ -1,0 +1,28 @@
+meta {
+  name: Validation - Invalid Schema (422)
+  type: http
+  seq: 14
+}
+
+post {
+  url: {{gateway_url}}/api/v1/chat
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Accept: application/json
+}
+
+body:json {
+  {
+    "agent_id": "",
+    "session_id": "",
+    "message": ""
+  }
+}
+
+assert {
+  res.status: eq 422
+}

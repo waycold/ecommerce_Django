@@ -1,0 +1,30 @@
+meta {
+  name: Analytics Agent Chat
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{gateway_url}}/api/v1/chat
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Accept: application/json
+}
+
+body:json {
+  {
+    "agent_id": "analytics",
+    "session_id": "{{session_id_analytics}}",
+    "message": "Muéstrame el reporte de ingresos y márgenes de ganancia por categoría de producto",
+    "user_token": "{{staff_token}}",
+    "stream": false
+  }
+}
+
+assert {
+  res.status: eq 200
+}

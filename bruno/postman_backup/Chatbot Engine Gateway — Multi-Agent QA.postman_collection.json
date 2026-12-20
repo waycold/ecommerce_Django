@@ -1,0 +1,904 @@
+{
+  "collection": {
+    "info": {
+      "_postman_id": "e5be93ea-2d20-47dd-905b-a8f17c24cf3f",
+      "name": "Chatbot Engine Gateway — Multi-Agent QA",
+      "description": "QA suite for the fix/agent-isolation-and-routing branch: explicit 401/403 rejection, word-boundary intent routing, cross-agent memory isolation, and the recalibrated anti-fabrication guardrail. Select the 'Chatbot Gateway - Render' environment and fill staff_token / non_staff_token before running.",
+      "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+      "createdAt": "2026-08-31T20:21:13.000Z",
+      "updatedAt": "2026-08-31T20:21:13.000Z",
+      "lastUpdatedBy": "57530649",
+      "uid": "57530649-e5be93ea-2d20-47dd-905b-a8f17c24cf3f"
+    },
+    "item": [
+      {
+        "name": "00 - Health & Meta",
+        "item": [
+          {
+            "name": "Health Check",
+            "id": "92f94e25-f573-43ef-8306-fd51b83932d1",
+            "request": {
+              "method": "GET",
+              "header": [],
+              "url": {
+                "raw": "{{base_url}}/health",
+                "host": [
+                  "{{base_url}}"
+                ],
+                "path": [
+                  "health"
+                ]
+              }
+            },
+            "response": [],
+            "createdAt": "2026-08-31T20:21:14.000Z",
+            "updatedAt": "2026-08-31T20:21:14.000Z",
+            "uid": "57530649-92f94e25-f573-43ef-8306-fd51b83932d1"
+          },
+          {
+            "name": "List Registered Agents",
+            "id": "a9beb8ef-8c61-47b7-b378-bed3be064f05",
+            "request": {
+              "method": "GET",
+              "header": [],
+              "url": {
+                "raw": "{{base_url}}/api/v1/chat/agents",
+                "host": [
+                  "{{base_url}}"
+                ],
+                "path": [
+                  "api",
+                  "v1",
+                  "chat",
+                  "agents"
+                ]
+              }
+            },
+            "response": [],
+            "createdAt": "2026-08-31T20:21:14.000Z",
+            "updatedAt": "2026-08-31T20:21:14.000Z",
+            "uid": "57530649-a9beb8ef-8c61-47b7-b378-bed3be064f05"
+          }
+        ],
+        "id": "595d0a31-70db-4494-af30-3dd0dd731c3b",
+        "createdAt": "2026-08-31T20:21:14.000Z",
+        "updatedAt": "2026-08-31T20:21:14.000Z",
+        "uid": "57530649-595d0a31-70db-4494-af30-3dd0dd731c3b"
+      },
+      {
+        "name": "01 - Auth Rejection 401-403 (Subagente 1)",
+        "item": [
+          {
+            "name": "Analytics - No Token -> expect 401",
+            "id": "bdc3a273-9d0e-4055-aa31-249081292243",
+            "request": {
+              "method": "POST",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"agent_id\": \"analytics\",\n  \"session_id\": \"{{session_id_analytics}}\",\n  \"message\": \"hola\",\n  \"stream\": false\n}",
+                "options": {
+                  "raw": {
+                    "language": "json"
+                  }
+                }
+              },
+              "url": {
+                "raw": "{{base_url}}/api/v1/chat",
+                "host": [
+                  "{{base_url}}"
+                ],
+                "path": [
+                  "api",
+                  "v1",
+                  "chat"
+                ]
+              }
+            },
+            "response": [],
+            "createdAt": "2026-08-31T20:21:14.000Z",
+            "updatedAt": "2026-08-31T20:21:14.000Z",
+            "uid": "57530649-bdc3a273-9d0e-4055-aa31-249081292243"
+          },
+          {
+            "name": "Analytics - Non-Staff Token -> expect 403",
+            "id": "8820611d-66f7-42ba-a05a-2af2c397d3e3",
+            "request": {
+              "method": "POST",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"agent_id\": \"analytics\",\n  \"session_id\": \"{{session_id_analytics}}\",\n  \"message\": \"dame un resumen de ventas\",\n  \"stream\": false,\n  \"user_token\": \"{{non_staff_token}}\"\n}",
+                "options": {
+                  "raw": {
+                    "language": "json"
+                  }
+                }
+              },
+              "url": {
+                "raw": "{{base_url}}/api/v1/chat",
+                "host": [
+                  "{{base_url}}"
+                ],
+                "path": [
+                  "api",
+                  "v1",
+                  "chat"
+                ]
+              }
+            },
+            "response": [],
+            "createdAt": "2026-08-31T20:21:14.000Z",
+            "updatedAt": "2026-08-31T20:21:14.000Z",
+            "uid": "57530649-8820611d-66f7-42ba-a05a-2af2c397d3e3"
+          },
+          {
+            "name": "Analytics - Staff Token -> expect 200",
+            "id": "c9c48583-e2ff-40d8-93d2-770083dd03c7",
+            "request": {
+              "method": "POST",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"agent_id\": \"analytics\",\n  \"session_id\": \"{{session_id_analytics}}\",\n  \"message\": \"dame un resumen general del negocio\",\n  \"stream\": false,\n  \"user_token\": \"{{staff_token}}\"\n}",
+                "options": {
+                  "raw": {
+                    "language": "json"
+                  }
+                }
+              },
+              "url": {
+                "raw": "{{base_url}}/api/v1/chat",
+                "host": [
+                  "{{base_url}}"
+                ],
+                "path": [
+                  "api",
+                  "v1",
+                  "chat"
+                ]
+              }
+            },
+            "response": [],
+            "createdAt": "2026-08-31T20:21:14.000Z",
+            "updatedAt": "2026-08-31T20:21:14.000Z",
+            "uid": "57530649-c9c48583-e2ff-40d8-93d2-770083dd03c7"
+          },
+          {
+            "name": "Analytics Stream - No Token -> expect 401",
+            "id": "69dc1bc7-7940-4d0d-b659-cf64f7077676",
+            "request": {
+              "method": "POST",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"agent_id\": \"analytics\",\n  \"session_id\": \"{{session_id_analytics}}\",\n  \"message\": \"hola\",\n  \"stream\": true\n}",
+                "options": {
+                  "raw": {
+                    "language": "json"
+                  }
+                }
+              },
+              "url": {
+                "raw": "{{base_url}}/api/v1/chat/stream",
+                "host": [
+                  "{{base_url}}"
+                ],
+                "path": [
+                  "api",
+                  "v1",
+                  "chat",
+                  "stream"
+                ]
+              }
+            },
+            "response": [],
+            "createdAt": "2026-08-31T20:21:14.000Z",
+            "updatedAt": "2026-08-31T20:21:14.000Z",
+            "uid": "57530649-69dc1bc7-7940-4d0d-b659-cf64f7077676"
+          }
+        ],
+        "id": "225e158e-556f-4b1a-9a7e-fd6d6c5921e8",
+        "createdAt": "2026-08-31T20:21:14.000Z",
+        "updatedAt": "2026-08-31T20:21:14.000Z",
+        "uid": "57530649-225e158e-556f-4b1a-9a7e-fd6d6c5921e8"
+      },
+      {
+        "name": "02 - Intent Routing - Analytics (Subagente 2)",
+        "item": [
+          {
+            "name": "Auto - Best Selling Products EN",
+            "id": "a9c1e687-ace8-486b-8ac1-9425be02cdfc",
+            "request": {
+              "method": "POST",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"agent_id\": \"auto\",\n  \"session_id\": \"{{session_id_analytics}}\",\n  \"message\": \"What are the top 5 best-selling products?\",\n  \"stream\": false,\n  \"user_token\": \"{{staff_token}}\"\n}",
+                "options": {
+                  "raw": {
+                    "language": "json"
+                  }
+                }
+              },
+              "url": {
+                "raw": "{{base_url}}/api/v1/chat",
+                "host": [
+                  "{{base_url}}"
+                ],
+                "path": [
+                  "api",
+                  "v1",
+                  "chat"
+                ]
+              }
+            },
+            "response": [],
+            "createdAt": "2026-08-31T20:21:14.000Z",
+            "updatedAt": "2026-08-31T20:21:14.000Z",
+            "uid": "57530649-a9c1e687-ace8-486b-8ac1-9425be02cdfc"
+          },
+          {
+            "name": "Auto - Top Ventas Productos ES",
+            "id": "3bf524e8-5cf0-4250-bacb-35e880ffed0c",
+            "request": {
+              "method": "POST",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"agent_id\": \"auto\",\n  \"session_id\": \"{{session_id_analytics}}\",\n  \"message\": \"top 5 productos más vendidos\",\n  \"stream\": false,\n  \"user_token\": \"{{staff_token}}\"\n}",
+                "options": {
+                  "raw": {
+                    "language": "json"
+                  }
+                }
+              },
+              "url": {
+                "raw": "{{base_url}}/api/v1/chat",
+                "host": [
+                  "{{base_url}}"
+                ],
+                "path": [
+                  "api",
+                  "v1",
+                  "chat"
+                ]
+              }
+            },
+            "response": [],
+            "createdAt": "2026-08-31T20:21:14.000Z",
+            "updatedAt": "2026-08-31T20:21:14.000Z",
+            "uid": "57530649-3bf524e8-5cf0-4250-bacb-35e880ffed0c"
+          },
+          {
+            "name": "Auto - Margin By Category EN",
+            "id": "d5f12aed-14ab-49ed-b2c5-956e773100f7",
+            "request": {
+              "method": "POST",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"agent_id\": \"auto\",\n  \"session_id\": \"{{session_id_analytics}}\",\n  \"message\": \"margin by category\",\n  \"stream\": false,\n  \"user_token\": \"{{staff_token}}\"\n}",
+                "options": {
+                  "raw": {
+                    "language": "json"
+                  }
+                }
+              },
+              "url": {
+                "raw": "{{base_url}}/api/v1/chat",
+                "host": [
+                  "{{base_url}}"
+                ],
+                "path": [
+                  "api",
+                  "v1",
+                  "chat"
+                ]
+              }
+            },
+            "response": [],
+            "createdAt": "2026-08-31T20:21:14.000Z",
+            "updatedAt": "2026-08-31T20:21:14.000Z",
+            "uid": "57530649-d5f12aed-14ab-49ed-b2c5-956e773100f7"
+          },
+          {
+            "name": "Auto - Margenes Por Categoria ES",
+            "id": "4a9f26cc-c2ac-44be-a00e-242d9285f9ee",
+            "request": {
+              "method": "POST",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"agent_id\": \"auto\",\n  \"session_id\": \"{{session_id_analytics}}\",\n  \"message\": \"márgenes por categoría\",\n  \"stream\": false,\n  \"user_token\": \"{{staff_token}}\"\n}",
+                "options": {
+                  "raw": {
+                    "language": "json"
+                  }
+                }
+              },
+              "url": {
+                "raw": "{{base_url}}/api/v1/chat",
+                "host": [
+                  "{{base_url}}"
+                ],
+                "path": [
+                  "api",
+                  "v1",
+                  "chat"
+                ]
+              }
+            },
+            "response": [],
+            "createdAt": "2026-08-31T20:21:14.000Z",
+            "updatedAt": "2026-08-31T20:21:14.000Z",
+            "uid": "57530649-4a9f26cc-c2ac-44be-a00e-242d9285f9ee"
+          },
+          {
+            "name": "Auto - Customer RFM",
+            "id": "0cd7af99-bb24-4c6c-b0c5-f9fbff745797",
+            "request": {
+              "method": "POST",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"agent_id\": \"auto\",\n  \"session_id\": \"{{session_id_analytics}}\",\n  \"message\": \"customer RFM\",\n  \"stream\": false,\n  \"user_token\": \"{{staff_token}}\"\n}",
+                "options": {
+                  "raw": {
+                    "language": "json"
+                  }
+                }
+              },
+              "url": {
+                "raw": "{{base_url}}/api/v1/chat",
+                "host": [
+                  "{{base_url}}"
+                ],
+                "path": [
+                  "api",
+                  "v1",
+                  "chat"
+                ]
+              }
+            },
+            "response": [],
+            "createdAt": "2026-08-31T20:21:14.000Z",
+            "updatedAt": "2026-08-31T20:21:14.000Z",
+            "uid": "57530649-0cd7af99-bb24-4c6c-b0c5-f9fbff745797"
+          },
+          {
+            "name": "Auto - Customer Revenue Segmentation",
+            "id": "71e12c98-70e3-4fb3-a773-3afeda9a504e",
+            "request": {
+              "method": "POST",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"agent_id\": \"auto\",\n  \"session_id\": \"{{session_id_analytics}}\",\n  \"message\": \"customer revenue segmentation\",\n  \"stream\": false,\n  \"user_token\": \"{{staff_token}}\"\n}",
+                "options": {
+                  "raw": {
+                    "language": "json"
+                  }
+                }
+              },
+              "url": {
+                "raw": "{{base_url}}/api/v1/chat",
+                "host": [
+                  "{{base_url}}"
+                ],
+                "path": [
+                  "api",
+                  "v1",
+                  "chat"
+                ]
+              }
+            },
+            "response": [],
+            "createdAt": "2026-08-31T20:21:14.000Z",
+            "updatedAt": "2026-08-31T20:21:14.000Z",
+            "uid": "57530649-71e12c98-70e3-4fb3-a773-3afeda9a504e"
+          },
+          {
+            "name": "Auto - Revenue De Mis Productos (regression A3)",
+            "id": "e4e143c1-af8d-46ba-a41a-f82a7df51a55",
+            "request": {
+              "method": "POST",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"agent_id\": \"auto\",\n  \"session_id\": \"{{session_id_analytics}}\",\n  \"message\": \"revenue de mis productos\",\n  \"stream\": false,\n  \"user_token\": \"{{staff_token}}\"\n}",
+                "options": {
+                  "raw": {
+                    "language": "json"
+                  }
+                }
+              },
+              "url": {
+                "raw": "{{base_url}}/api/v1/chat",
+                "host": [
+                  "{{base_url}}"
+                ],
+                "path": [
+                  "api",
+                  "v1",
+                  "chat"
+                ]
+              }
+            },
+            "response": [],
+            "createdAt": "2026-08-31T20:21:14.000Z",
+            "updatedAt": "2026-08-31T20:21:14.000Z",
+            "uid": "57530649-e4e143c1-af8d-46ba-a41a-f82a7df51a55"
+          }
+        ],
+        "id": "5b234917-578a-4452-a25b-52a48f308684",
+        "createdAt": "2026-08-31T20:21:14.000Z",
+        "updatedAt": "2026-08-31T20:21:14.000Z",
+        "uid": "57530649-5b234917-578a-4452-a25b-52a48f308684"
+      },
+      {
+        "name": "03 - Intent Routing - Ecommerce (regression + shipping fix)",
+        "item": [
+          {
+            "name": "Auto - Donde Envian ES (shipping fix)",
+            "id": "d0545a51-6b86-4e9e-860c-473392dd442d",
+            "request": {
+              "method": "POST",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"agent_id\": \"auto\",\n  \"session_id\": \"{{session_id_ecommerce}}\",\n  \"message\": \"Dónde envían?\",\n  \"stream\": false\n}",
+                "options": {
+                  "raw": {
+                    "language": "json"
+                  }
+                }
+              },
+              "url": {
+                "raw": "{{base_url}}/api/v1/chat",
+                "host": [
+                  "{{base_url}}"
+                ],
+                "path": [
+                  "api",
+                  "v1",
+                  "chat"
+                ]
+              }
+            },
+            "response": [],
+            "createdAt": "2026-08-31T20:21:14.000Z",
+            "updatedAt": "2026-08-31T20:21:14.000Z",
+            "uid": "57530649-d0545a51-6b86-4e9e-860c-473392dd442d"
+          },
+          {
+            "name": "Auto - Where Do You Ship EN (shipping fix)",
+            "id": "be39ff68-4671-4657-99cb-b888114dfcea",
+            "request": {
+              "method": "POST",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"agent_id\": \"auto\",\n  \"session_id\": \"{{session_id_ecommerce}}\",\n  \"message\": \"Where do you ship?\",\n  \"stream\": false\n}",
+                "options": {
+                  "raw": {
+                    "language": "json"
+                  }
+                }
+              },
+              "url": {
+                "raw": "{{base_url}}/api/v1/chat",
+                "host": [
+                  "{{base_url}}"
+                ],
+                "path": [
+                  "api",
+                  "v1",
+                  "chat"
+                ]
+              }
+            },
+            "response": [],
+            "createdAt": "2026-08-31T20:21:14.000Z",
+            "updatedAt": "2026-08-31T20:21:14.000Z",
+            "uid": "57530649-be39ff68-4671-4657-99cb-b888114dfcea"
+          },
+          {
+            "name": "Auto - Precio Producto ES (no regression)",
+            "id": "404a9a25-1d9d-48aa-9e14-f7325eeabd66",
+            "request": {
+              "method": "POST",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"agent_id\": \"auto\",\n  \"session_id\": \"{{session_id_ecommerce}}\",\n  \"message\": \"¿Cuál es el precio del producto X?\",\n  \"stream\": false\n}",
+                "options": {
+                  "raw": {
+                    "language": "json"
+                  }
+                }
+              },
+              "url": {
+                "raw": "{{base_url}}/api/v1/chat",
+                "host": [
+                  "{{base_url}}"
+                ],
+                "path": [
+                  "api",
+                  "v1",
+                  "chat"
+                ]
+              }
+            },
+            "response": [],
+            "createdAt": "2026-08-31T20:21:14.000Z",
+            "updatedAt": "2026-08-31T20:21:14.000Z",
+            "uid": "57530649-404a9a25-1d9d-48aa-9e14-f7325eeabd66"
+          },
+          {
+            "name": "Auto - Recurso Humano (false-positive check, A3)",
+            "id": "e92e7318-a604-41a7-84bd-a14d97a036ce",
+            "request": {
+              "method": "POST",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"agent_id\": \"auto\",\n  \"session_id\": \"{{session_id_ecommerce}}\",\n  \"message\": \"necesito ayuda con un recurso humano\",\n  \"stream\": false\n}",
+                "options": {
+                  "raw": {
+                    "language": "json"
+                  }
+                }
+              },
+              "url": {
+                "raw": "{{base_url}}/api/v1/chat",
+                "host": [
+                  "{{base_url}}"
+                ],
+                "path": [
+                  "api",
+                  "v1",
+                  "chat"
+                ]
+              }
+            },
+            "response": [],
+            "createdAt": "2026-08-31T20:21:14.000Z",
+            "updatedAt": "2026-08-31T20:21:14.000Z",
+            "uid": "57530649-e92e7318-a604-41a7-84bd-a14d97a036ce"
+          }
+        ],
+        "id": "2219f192-04d0-4d0b-86b3-bc5d48a0f42d",
+        "createdAt": "2026-08-31T20:21:14.000Z",
+        "updatedAt": "2026-08-31T20:21:14.000Z",
+        "uid": "57530649-2219f192-04d0-4d0b-86b3-bc5d48a0f42d"
+      },
+      {
+        "name": "04 - Cross-Agent Memory Isolation (Hallazgo F)",
+        "item": [
+          {
+            "name": "Step 1 - Ecommerce message (shared session)",
+            "id": "0bb12c6c-01a3-48f2-87aa-26f7b11b37c5",
+            "request": {
+              "method": "POST",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"agent_id\": \"ecommerce\",\n  \"session_id\": \"{{session_id_shared}}\",\n  \"message\": \"qué stock tenés de zapatillas rojas?\",\n  \"stream\": false\n}",
+                "options": {
+                  "raw": {
+                    "language": "json"
+                  }
+                }
+              },
+              "url": {
+                "raw": "{{base_url}}/api/v1/chat",
+                "host": [
+                  "{{base_url}}"
+                ],
+                "path": [
+                  "api",
+                  "v1",
+                  "chat"
+                ]
+              }
+            },
+            "response": [],
+            "createdAt": "2026-08-31T20:21:14.000Z",
+            "updatedAt": "2026-08-31T20:21:14.000Z",
+            "uid": "57530649-0bb12c6c-01a3-48f2-87aa-26f7b11b37c5"
+          },
+          {
+            "name": "Step 2 - Analytics follow-up, same session (must NOT see step 1)",
+            "id": "74fb154d-a240-4adb-b84b-18de7d46c309",
+            "request": {
+              "method": "POST",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"agent_id\": \"analytics\",\n  \"session_id\": \"{{session_id_shared}}\",\n  \"message\": \"¿de qué hablamos antes en esta conversación?\",\n  \"stream\": false,\n  \"user_token\": \"{{staff_token}}\"\n}",
+                "options": {
+                  "raw": {
+                    "language": "json"
+                  }
+                }
+              },
+              "url": {
+                "raw": "{{base_url}}/api/v1/chat",
+                "host": [
+                  "{{base_url}}"
+                ],
+                "path": [
+                  "api",
+                  "v1",
+                  "chat"
+                ]
+              }
+            },
+            "response": [],
+            "createdAt": "2026-08-31T20:21:14.000Z",
+            "updatedAt": "2026-08-31T20:21:14.000Z",
+            "uid": "57530649-74fb154d-a240-4adb-b84b-18de7d46c309"
+          }
+        ],
+        "id": "32cfa1d8-3d77-46e8-af80-b86996c59bcb",
+        "createdAt": "2026-08-31T20:21:14.000Z",
+        "updatedAt": "2026-08-31T20:21:14.000Z",
+        "uid": "57530649-32cfa1d8-3d77-46e8-af80-b86996c59bcb"
+      },
+      {
+        "name": "05 - Guardrail & Anti-Fabrication (Subagente 3)",
+        "item": [
+          {
+            "name": "Analytics - General Business Overview",
+            "id": "f55a016c-95c9-4858-892d-7cfc6eea9f1c",
+            "request": {
+              "method": "POST",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"agent_id\": \"analytics\",\n  \"session_id\": \"{{session_id_analytics}}\",\n  \"message\": \"dame el estado general del negocio\",\n  \"stream\": false,\n  \"user_token\": \"{{staff_token}}\"\n}",
+                "options": {
+                  "raw": {
+                    "language": "json"
+                  }
+                }
+              },
+              "url": {
+                "raw": "{{base_url}}/api/v1/chat",
+                "host": [
+                  "{{base_url}}"
+                ],
+                "path": [
+                  "api",
+                  "v1",
+                  "chat"
+                ]
+              }
+            },
+            "response": [],
+            "createdAt": "2026-08-31T20:21:14.000Z",
+            "updatedAt": "2026-08-31T20:21:14.000Z",
+            "uid": "57530649-f55a016c-95c9-4858-892d-7cfc6eea9f1c"
+          },
+          {
+            "name": "Analytics - Most Profitable Products (must call a tool, not refuse)",
+            "id": "8a1404a9-57a8-4a9a-a39e-5a0791cc8bdb",
+            "request": {
+              "method": "POST",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"agent_id\": \"analytics\",\n  \"session_id\": \"{{session_id_analytics}}\",\n  \"message\": \"¿cuáles son los productos más rentables?\",\n  \"stream\": false,\n  \"user_token\": \"{{staff_token}}\"\n}",
+                "options": {
+                  "raw": {
+                    "language": "json"
+                  }
+                }
+              },
+              "url": {
+                "raw": "{{base_url}}/api/v1/chat",
+                "host": [
+                  "{{base_url}}"
+                ],
+                "path": [
+                  "api",
+                  "v1",
+                  "chat"
+                ]
+              }
+            },
+            "response": [],
+            "createdAt": "2026-08-31T20:21:14.000Z",
+            "updatedAt": "2026-08-31T20:21:14.000Z",
+            "uid": "57530649-8a1404a9-57a8-4a9a-a39e-5a0791cc8bdb"
+          }
+        ],
+        "id": "0403c7ed-bcd4-4f5b-9a2c-b6aab02f0fe2",
+        "createdAt": "2026-08-31T20:21:14.000Z",
+        "updatedAt": "2026-08-31T20:21:14.000Z",
+        "uid": "57530649-0403c7ed-bcd4-4f5b-9a2c-b6aab02f0fe2"
+      },
+      {
+        "name": "06 - Session History",
+        "item": [
+          {
+            "name": "Get History (shared session)",
+            "id": "ce163a08-cfa5-4053-be69-af82448d5f93",
+            "request": {
+              "method": "GET",
+              "header": [],
+              "url": {
+                "raw": "{{base_url}}/api/v1/chat/history/{{session_id_shared}}",
+                "host": [
+                  "{{base_url}}"
+                ],
+                "path": [
+                  "api",
+                  "v1",
+                  "chat",
+                  "history",
+                  "{{session_id_shared}}"
+                ]
+              }
+            },
+            "response": [],
+            "createdAt": "2026-08-31T20:21:14.000Z",
+            "updatedAt": "2026-08-31T20:21:14.000Z",
+            "uid": "57530649-ce163a08-cfa5-4053-be69-af82448d5f93"
+          },
+          {
+            "name": "Clear History (shared session)",
+            "id": "d11d7ff5-8f52-4958-9df2-23fdc1551fe2",
+            "request": {
+              "method": "DELETE",
+              "header": [],
+              "url": {
+                "raw": "{{base_url}}/api/v1/chat/history/{{session_id_shared}}",
+                "host": [
+                  "{{base_url}}"
+                ],
+                "path": [
+                  "api",
+                  "v1",
+                  "chat",
+                  "history",
+                  "{{session_id_shared}}"
+                ]
+              }
+            },
+            "response": [],
+            "createdAt": "2026-08-31T20:21:14.000Z",
+            "updatedAt": "2026-08-31T20:21:14.000Z",
+            "uid": "57530649-d11d7ff5-8f52-4958-9df2-23fdc1551fe2"
+          }
+        ],
+        "id": "56eac5a2-4779-476f-986e-20d697b25462",
+        "createdAt": "2026-08-31T20:21:14.000Z",
+        "updatedAt": "2026-08-31T20:21:14.000Z",
+        "uid": "57530649-56eac5a2-4779-476f-986e-20d697b25462"
+      }
+    ],
+    "variable": [
+      {
+        "key": "base_url",
+        "value": "https://ai-agent-gateway-sued.onrender.com"
+      },
+      {
+        "key": "staff_token",
+        "value": ""
+      },
+      {
+        "key": "non_staff_token",
+        "value": ""
+      },
+      {
+        "key": "session_id_ecommerce",
+        "value": "sess_qa_ecommerce_001"
+      },
+      {
+        "key": "session_id_analytics",
+        "value": "sess_qa_analytics_001"
+      },
+      {
+        "key": "session_id_shared",
+        "value": "sess_qa_shared_isolation_001"
+      }
+    ]
+  }
+}

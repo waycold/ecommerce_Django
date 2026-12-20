@@ -1,0 +1,29 @@
+meta {
+  name: Real-time SSE Stream
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{gateway_url}}/api/v1/chat/stream
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Accept: text/event-stream
+}
+
+body:json {
+  {
+    "agent_id": "portfolio",
+    "session_id": "sess_stream_01",
+    "message": "Dame un resumen ejecutivo de tus proyectos de software en 3 viñetas.",
+    "stream": true
+  }
+}
+
+assert {
+  res.status: eq 200
+}

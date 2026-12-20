@@ -1,0 +1,24 @@
+meta {
+  name: Keyword Search with Synonyms
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{django_url}}/api/v1/internal/catalog/search/
+  body: none
+  auth: none
+}
+
+params:query {
+  q: libro
+}
+
+headers {
+  X-Internal-Secret: {{internal_secret}}
+  Accept: application/json
+}
+
+assert {
+  res.status: eq 200
+}

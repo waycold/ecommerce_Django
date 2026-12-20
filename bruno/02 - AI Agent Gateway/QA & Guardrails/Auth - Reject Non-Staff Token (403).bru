@@ -1,0 +1,30 @@
+meta {
+  name: Auth - Reject Non-Staff Token (403)
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{gateway_url}}/api/v1/chat
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Accept: application/json
+}
+
+body:json {
+  {
+    "agent_id": "analytics",
+    "session_id": "{{session_id_analytics}}",
+    "message": "dame un resumen de ventas",
+    "stream": false,
+    "user_token": "{{non_staff_token}}"
+  }
+}
+
+assert {
+  res.status: eq 403
+}

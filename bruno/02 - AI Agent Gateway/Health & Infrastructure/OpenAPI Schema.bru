@@ -1,0 +1,19 @@
+meta {
+  name: OpenAPI Schema
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{gateway_url}}/openapi.json
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+assert {
+  res.status: eq 200
+}

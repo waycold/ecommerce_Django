@@ -1,0 +1,29 @@
+meta {
+  name: Intent Routing - Product Pricing Query
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{gateway_url}}/api/v1/chat
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Accept: application/json
+}
+
+body:json {
+  {
+    "agent_id": "auto",
+    "session_id": "{{session_id_ecommerce}}",
+    "message": "¿Cuál es el precio del producto X?",
+    "stream": false
+  }
+}
+
+assert {
+  res.status: eq 200
+}

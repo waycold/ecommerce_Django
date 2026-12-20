@@ -1,0 +1,24 @@
+meta {
+  name: RFM Insights & Lifetime Value
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{django_url}}/api/v1/internal/customers/insights/
+  body: none
+  auth: none
+}
+
+params:query {
+  segment: all
+}
+
+headers {
+  X-Internal-Secret: {{internal_secret}}
+  Accept: application/json
+}
+
+assert {
+  res.status: eq 200
+}

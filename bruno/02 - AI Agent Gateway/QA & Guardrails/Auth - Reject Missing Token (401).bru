@@ -1,0 +1,29 @@
+meta {
+  name: Auth - Reject Missing Token (401)
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{gateway_url}}/api/v1/chat
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Accept: application/json
+}
+
+body:json {
+  {
+    "agent_id": "analytics",
+    "session_id": "{{session_id_analytics}}",
+    "message": "hola",
+    "stream": false
+  }
+}
+
+assert {
+  res.status: eq 401
+}

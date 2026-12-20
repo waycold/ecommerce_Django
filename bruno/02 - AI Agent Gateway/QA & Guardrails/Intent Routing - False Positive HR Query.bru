@@ -1,0 +1,29 @@
+meta {
+  name: Intent Routing - False Positive HR Query
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{gateway_url}}/api/v1/chat
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Accept: application/json
+}
+
+body:json {
+  {
+    "agent_id": "auto",
+    "session_id": "{{session_id_ecommerce}}",
+    "message": "necesito ayuda con un recurso humano",
+    "stream": false
+  }
+}
+
+assert {
+  res.status: eq 200
+}

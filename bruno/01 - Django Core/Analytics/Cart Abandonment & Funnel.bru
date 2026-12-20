@@ -1,0 +1,24 @@
+meta {
+  name: Cart Abandonment & Funnel
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{django_url}}/api/v1/internal/analytics/funnel/
+  body: none
+  auth: none
+}
+
+params:query {
+  timeframe: 30d
+}
+
+headers {
+  X-Internal-Secret: {{internal_secret}}
+  Accept: application/json
+}
+
+assert {
+  res.status: eq 200
+}

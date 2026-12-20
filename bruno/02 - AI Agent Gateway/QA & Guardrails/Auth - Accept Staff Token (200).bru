@@ -1,0 +1,30 @@
+meta {
+  name: Auth - Accept Staff Token (200)
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{gateway_url}}/api/v1/chat
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Accept: application/json
+}
+
+body:json {
+  {
+    "agent_id": "analytics",
+    "session_id": "{{session_id_analytics}}",
+    "message": "dame un resumen general del negocio",
+    "stream": false,
+    "user_token": "{{staff_token}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+}

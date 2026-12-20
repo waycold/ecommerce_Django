@@ -1,0 +1,28 @@
+meta {
+  name: Semantic Vector Search
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{django_url}}/api/v1/internal/catalog/semantic-search/
+  body: json
+  auth: none
+}
+
+headers {
+  X-Internal-Secret: {{internal_secret}}
+  Content-Type: application/json
+  Accept: application/json
+}
+
+body:json {
+  {
+    "query": "atuendo casual comodo para verano",
+    "top_k": 10
+  }
+}
+
+assert {
+  res.status: eq 200
+}

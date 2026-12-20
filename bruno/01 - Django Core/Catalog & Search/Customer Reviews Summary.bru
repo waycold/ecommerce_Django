@@ -1,0 +1,20 @@
+meta {
+  name: Customer Reviews Summary
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{django_url}}/api/v1/internal/catalog/reviews-summary/
+  body: none
+  auth: none
+}
+
+headers {
+  X-Internal-Secret: {{internal_secret}}
+  Accept: application/json
+}
+
+assert {
+  res.status: eq 200
+}

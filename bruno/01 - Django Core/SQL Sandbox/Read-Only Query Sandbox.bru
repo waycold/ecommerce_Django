@@ -1,0 +1,27 @@
+meta {
+  name: Read-Only Query Sandbox
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{django_url}}/api/v1/internal/query/raw-read/
+  body: json
+  auth: none
+}
+
+headers {
+  X-Internal-Secret: {{internal_secret}}
+  Content-Type: application/json
+  Accept: application/json
+}
+
+body:json {
+  {
+    "sql_query": "SELECT status, count(*) as count FROM product_order GROUP BY status"
+  }
+}
+
+assert {
+  res.status: eq 200
+}

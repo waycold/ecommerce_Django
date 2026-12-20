@@ -1,0 +1,29 @@
+meta {
+  name: Memory Isolation - Multi-Turn Session
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{gateway_url}}/api/v1/chat
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Accept: application/json
+}
+
+body:json {
+  {
+    "agent_id": "ecommerce",
+    "session_id": "{{session_id_shared}}",
+    "message": "qué stock tenés de zapatillas rojas?",
+    "stream": false
+  }
+}
+
+assert {
+  res.status: eq 200
+}

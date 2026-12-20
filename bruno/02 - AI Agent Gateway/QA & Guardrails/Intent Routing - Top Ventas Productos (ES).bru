@@ -1,0 +1,30 @@
+meta {
+  name: Intent Routing - Top Ventas Productos (ES)
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{gateway_url}}/api/v1/chat
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Accept: application/json
+}
+
+body:json {
+  {
+    "agent_id": "auto",
+    "session_id": "{{session_id_analytics}}",
+    "message": "top 5 productos más vendidos",
+    "stream": false,
+    "user_token": "{{staff_token}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+}

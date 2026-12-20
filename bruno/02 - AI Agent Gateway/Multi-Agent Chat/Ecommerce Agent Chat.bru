@@ -1,0 +1,29 @@
+meta {
+  name: Ecommerce Agent Chat
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{gateway_url}}/api/v1/chat
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Accept: application/json
+}
+
+body:json {
+  {
+    "agent_id": "ecommerce",
+    "session_id": "{{session_id_ecommerce}}",
+    "message": "Hola, me interesa el producto 'Servicio Cloud AI'. ¿Qué precio tiene y cuáles son las políticas de compra?",
+    "stream": false
+  }
+}
+
+assert {
+  res.status: eq 200
+}

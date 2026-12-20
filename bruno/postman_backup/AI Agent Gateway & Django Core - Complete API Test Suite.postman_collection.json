@@ -1,0 +1,823 @@
+{
+  "collection": {
+    "info": {
+      "_postman_id": "7d7fd081-1491-485e-83d9-63452d904299",
+      "name": "AI Agent Gateway & Django Core - Complete API Test Suite",
+      "description": "Complete modular Postman test suite for AI Agent Gateway (FastAPI) and Django Core Backend APIs, covering Health, Multi-Agent Chat, SSE Streaming, Internal Analytics Tool Calling, and Security Defenses.",
+      "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+      "createdAt": "2026-08-24T19:58:46.000Z",
+      "updatedAt": "2026-08-24T19:58:46.000Z",
+      "lastUpdatedBy": "57530649",
+      "uid": "57530649-7d7fd081-1491-485e-83d9-63452d904299"
+    },
+    "item": [
+      {
+        "name": "📁 1. AI Gateway - Health & Infrastructure",
+        "item": [
+          {
+            "name": "1.1 Ultralight Health Check (Keep-Alive)",
+            "id": "663938eb-bcbf-47de-bdcd-23e3e95e3e76",
+            "request": {
+              "method": "GET",
+              "header": [
+                {
+                  "key": "Accept",
+                  "value": "application/json"
+                }
+              ],
+              "url": {
+                "raw": "{{gatewayUrl}}/health",
+                "host": [
+                  "{{gatewayUrl}}"
+                ],
+                "path": [
+                  "health"
+                ]
+              }
+            },
+            "response": [],
+            "createdAt": "2026-08-24T19:58:47.000Z",
+            "updatedAt": "2026-08-24T19:58:47.000Z",
+            "uid": "57530649-663938eb-bcbf-47de-bdcd-23e3e95e3e76"
+          },
+          {
+            "name": "1.2 Keep-Alive Ping (Pong)",
+            "id": "eaffad63-8959-43db-a383-32909011ecae",
+            "request": {
+              "method": "GET",
+              "header": [
+                {
+                  "key": "Accept",
+                  "value": "application/json"
+                }
+              ],
+              "url": {
+                "raw": "{{gatewayUrl}}/ping",
+                "host": [
+                  "{{gatewayUrl}}"
+                ],
+                "path": [
+                  "ping"
+                ]
+              }
+            },
+            "response": [],
+            "createdAt": "2026-08-24T19:58:47.000Z",
+            "updatedAt": "2026-08-24T19:58:47.000Z",
+            "uid": "57530649-eaffad63-8959-43db-a383-32909011ecae"
+          },
+          {
+            "name": "1.3 Detailed Downstream Health (Redis & Django)",
+            "id": "b51d6477-a06e-4de0-94bd-4ea4825ab5b8",
+            "request": {
+              "method": "GET",
+              "header": [
+                {
+                  "key": "Accept",
+                  "value": "application/json"
+                }
+              ],
+              "url": {
+                "raw": "{{gatewayUrl}}/health/details",
+                "host": [
+                  "{{gatewayUrl}}"
+                ],
+                "path": [
+                  "health",
+                  "details"
+                ]
+              }
+            },
+            "response": [],
+            "createdAt": "2026-08-24T19:58:47.000Z",
+            "updatedAt": "2026-08-24T19:58:47.000Z",
+            "uid": "57530649-b51d6477-a06e-4de0-94bd-4ea4825ab5b8"
+          },
+          {
+            "name": "1.4 Root Service Information",
+            "id": "23969f1d-5935-45a1-87c0-3c2ab5fb04f3",
+            "request": {
+              "method": "GET",
+              "header": [
+                {
+                  "key": "Accept",
+                  "value": "application/json"
+                }
+              ],
+              "url": {
+                "raw": "{{gatewayUrl}}/",
+                "host": [
+                  "{{gatewayUrl}}"
+                ],
+                "path": [
+                  ""
+                ]
+              }
+            },
+            "response": [],
+            "createdAt": "2026-08-24T19:58:47.000Z",
+            "updatedAt": "2026-08-24T19:58:47.000Z",
+            "uid": "57530649-23969f1d-5935-45a1-87c0-3c2ab5fb04f3"
+          },
+          {
+            "name": "1.5 OpenAPI Specification JSON",
+            "id": "4df78fbb-a354-4572-afff-fdde25ea352c",
+            "request": {
+              "method": "GET",
+              "header": [
+                {
+                  "key": "Accept",
+                  "value": "application/json"
+                }
+              ],
+              "url": {
+                "raw": "{{gatewayUrl}}/openapi.json",
+                "host": [
+                  "{{gatewayUrl}}"
+                ],
+                "path": [
+                  "openapi.json"
+                ]
+              }
+            },
+            "response": [],
+            "createdAt": "2026-08-24T19:58:47.000Z",
+            "updatedAt": "2026-08-24T19:58:47.000Z",
+            "uid": "57530649-4df78fbb-a354-4572-afff-fdde25ea352c"
+          }
+        ],
+        "id": "75fec133-2a90-48bf-afe9-8b78b414f76a",
+        "description": "Ultralight Keep-Alive and Downstream health checks for Render hosting and infrastructure.",
+        "createdAt": "2026-08-24T19:58:46.000Z",
+        "updatedAt": "2026-08-24T19:58:46.000Z",
+        "uid": "57530649-75fec133-2a90-48bf-afe9-8b78b414f76a"
+      },
+      {
+        "name": "📁 2. AI Gateway - Multi-Agent Chat & Streaming",
+        "item": [
+          {
+            "name": "2.1 Portfolio Agent Chat",
+            "id": "d081686f-e150-4de2-bb2a-209f7a10230b",
+            "request": {
+              "method": "POST",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": {
+                "mode": "raw",
+                "raw": "{\\n  \\\"agent_id\\\": \\\"portfolio\\\",\\n  \\\"session_id\\\": \\\"sess_postman_portfolio_01\\\",\\n  \\\"message\\\": \\\"¿Cuáles son tus habilidades principales y experiencia en FastAPI y LLMs?\\\",\\n  \\\"stream\\\": false\\n}",
+                "options": {
+                  "raw": {
+                    "language": "json"
+                  }
+                }
+              },
+              "url": {
+                "raw": "{{gatewayUrl}}/api/v1/chat",
+                "host": [
+                  "{{gatewayUrl}}"
+                ],
+                "path": [
+                  "api",
+                  "v1",
+                  "chat"
+                ]
+              }
+            },
+            "response": [],
+            "createdAt": "2026-08-24T19:58:47.000Z",
+            "updatedAt": "2026-08-24T19:58:47.000Z",
+            "uid": "57530649-d081686f-e150-4de2-bb2a-209f7a10230b"
+          },
+          {
+            "name": "2.2 Ecommerce Agent Chat with Catalog Grounding",
+            "id": "40ea2ad9-933e-4c78-ad84-664b46fbffd1",
+            "request": {
+              "method": "POST",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": {
+                "mode": "raw",
+                "raw": "{\\n  \\\"agent_id\\\": \\\"ecommerce\\\",\\n  \\\"session_id\\\": \\\"sess_postman_ecom_01\\\",\\n  \\\"message\\\": \\\"Hola, me interesa el producto 'Servicio Cloud AI'. ¿Qué precio tiene y cuáles son las políticas de compra?\\\",\\n  \\\"stream\\\": false\\n}",
+                "options": {
+                  "raw": {
+                    "language": "json"
+                  }
+                }
+              },
+              "url": {
+                "raw": "{{gatewayUrl}}/api/v1/chat",
+                "host": [
+                  "{{gatewayUrl}}"
+                ],
+                "path": [
+                  "api",
+                  "v1",
+                  "chat"
+                ]
+              }
+            },
+            "response": [],
+            "createdAt": "2026-08-24T19:58:47.000Z",
+            "updatedAt": "2026-08-24T19:58:47.000Z",
+            "uid": "57530649-40ea2ad9-933e-4c78-ad84-664b46fbffd1"
+          },
+          {
+            "name": "2.3 Analytics Agent Chat with Tool Calling",
+            "id": "855d8bed-c0d2-49ab-a5c7-73d197e609dd",
+            "request": {
+              "method": "POST",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": {
+                "mode": "raw",
+                "raw": "{\\n  \\\"agent_id\\\": \\\"analytics\\\",\\n  \\\"session_id\\\": \\\"sess_postman_analytics_01\\\",\\n  \\\"message\\\": \\\"Muéstrame el reporte de ingresos y márgenes de ganancia por categoría de producto\\\",\\n  \\\"user_token\\\": \\\"{{userToken}}\\\",\\n  \\\"stream\\\": false\\n}",
+                "options": {
+                  "raw": {
+                    "language": "json"
+                  }
+                }
+              },
+              "url": {
+                "raw": "{{gatewayUrl}}/api/v1/chat",
+                "host": [
+                  "{{gatewayUrl}}"
+                ],
+                "path": [
+                  "api",
+                  "v1",
+                  "chat"
+                ]
+              }
+            },
+            "response": [],
+            "createdAt": "2026-08-24T19:58:47.000Z",
+            "updatedAt": "2026-08-24T19:58:47.000Z",
+            "uid": "57530649-855d8bed-c0d2-49ab-a5c7-73d197e609dd"
+          },
+          {
+            "name": "2.4 Real-time SSE Token Streaming",
+            "id": "98357aaa-04b6-4864-b28d-e9f7d7f866d9",
+            "request": {
+              "method": "POST",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "Accept",
+                  "value": "text/event-stream"
+                }
+              ],
+              "body": {
+                "mode": "raw",
+                "raw": "{\\n  \\\"agent_id\\\": \\\"portfolio\\\",\\n  \\\"session_id\\\": \\\"sess_postman_stream_01\\\",\\n  \\\"message\\\": \\\"Dame un resumen ejecutivo de tus proyectos de software en 3 viñetas.\\\",\\n  \\\"stream\\\": true\\n}",
+                "options": {
+                  "raw": {
+                    "language": "json"
+                  }
+                }
+              },
+              "url": {
+                "raw": "{{gatewayUrl}}/api/v1/chat/stream",
+                "host": [
+                  "{{gatewayUrl}}"
+                ],
+                "path": [
+                  "api",
+                  "v1",
+                  "chat",
+                  "stream"
+                ]
+              }
+            },
+            "response": [],
+            "createdAt": "2026-08-24T19:58:47.000Z",
+            "updatedAt": "2026-08-24T19:58:47.000Z",
+            "uid": "57530649-98357aaa-04b6-4864-b28d-e9f7d7f866d9"
+          }
+        ],
+        "id": "30c9c76b-0474-475e-914f-5e1a60cd4365",
+        "description": "Chat and token streaming endpoints for Portfolio, E-Commerce and Analytics AI agents.",
+        "createdAt": "2026-08-24T19:58:46.000Z",
+        "updatedAt": "2026-08-24T19:58:46.000Z",
+        "uid": "57530649-30c9c76b-0474-475e-914f-5e1a60cd4365"
+      },
+      {
+        "name": "📁 3. Django Backend - Internal Database & Analytics Endpoints",
+        "item": [
+          {
+            "name": "3.1 Dynamic Sales & Revenue Query",
+            "id": "2d3a3164-72ef-4f9f-8346-e2b695590678",
+            "request": {
+              "method": "GET",
+              "header": [
+                {
+                  "key": "X-Internal-Secret",
+                  "value": "{{internalSecret}}"
+                },
+                {
+                  "key": "Accept",
+                  "value": "application/json"
+                }
+              ],
+              "url": {
+                "raw": "{{djangoUrl}}/api/v1/internal/analytics/query/?date_from=2025-01-01&date_to=2025-06-30&dimension=category",
+                "host": [
+                  "{{djangoUrl}}"
+                ],
+                "path": [
+                  "api",
+                  "v1",
+                  "internal",
+                  "analytics",
+                  "query",
+                  ""
+                ],
+                "query": [
+                  {
+                    "key": "date_from",
+                    "value": "2025-01-01"
+                  },
+                  {
+                    "key": "date_to",
+                    "value": "2025-06-30"
+                  },
+                  {
+                    "key": "dimension",
+                    "value": "category"
+                  }
+                ]
+              }
+            },
+            "response": [],
+            "createdAt": "2026-08-24T19:58:47.000Z",
+            "updatedAt": "2026-08-24T19:58:47.000Z",
+            "uid": "57530649-2d3a3164-72ef-4f9f-8346-e2b695590678"
+          },
+          {
+            "name": "3.2 Inventory Health & 30d Runout Rate",
+            "id": "e924e899-905e-4dd0-85d8-b8533b7d55a0",
+            "request": {
+              "method": "GET",
+              "header": [
+                {
+                  "key": "X-Internal-Secret",
+                  "value": "{{internalSecret}}"
+                },
+                {
+                  "key": "Accept",
+                  "value": "application/json"
+                }
+              ],
+              "url": {
+                "raw": "{{djangoUrl}}/api/v1/internal/inventory/health/?status_filter=critical&limit=10",
+                "host": [
+                  "{{djangoUrl}}"
+                ],
+                "path": [
+                  "api",
+                  "v1",
+                  "internal",
+                  "inventory",
+                  "health",
+                  ""
+                ],
+                "query": [
+                  {
+                    "key": "status_filter",
+                    "value": "critical"
+                  },
+                  {
+                    "key": "limit",
+                    "value": "10"
+                  }
+                ]
+              }
+            },
+            "response": [],
+            "createdAt": "2026-08-24T19:58:47.000Z",
+            "updatedAt": "2026-08-24T19:58:47.000Z",
+            "uid": "57530649-e924e899-905e-4dd0-85d8-b8533b7d55a0"
+          },
+          {
+            "name": "3.3 Margins & Product Profitability",
+            "id": "a48921c8-2b24-423e-87b4-dfe64f2caa22",
+            "request": {
+              "method": "GET",
+              "header": [
+                {
+                  "key": "X-Internal-Secret",
+                  "value": "{{internalSecret}}"
+                },
+                {
+                  "key": "Accept",
+                  "value": "application/json"
+                }
+              ],
+              "url": {
+                "raw": "{{djangoUrl}}/api/v1/internal/analytics/margins/?group_by=category",
+                "host": [
+                  "{{djangoUrl}}"
+                ],
+                "path": [
+                  "api",
+                  "v1",
+                  "internal",
+                  "analytics",
+                  "margins",
+                  ""
+                ],
+                "query": [
+                  {
+                    "key": "group_by",
+                    "value": "category"
+                  }
+                ]
+              }
+            },
+            "response": [],
+            "createdAt": "2026-08-24T19:58:47.000Z",
+            "updatedAt": "2026-08-24T19:58:47.000Z",
+            "uid": "57530649-a48921c8-2b24-423e-87b4-dfe64f2caa22"
+          },
+          {
+            "name": "3.4 Funnel & Cart Abandonment Metrics",
+            "id": "8e9e4937-2e1a-4509-8cfd-8af74969cabd",
+            "request": {
+              "method": "GET",
+              "header": [
+                {
+                  "key": "X-Internal-Secret",
+                  "value": "{{internalSecret}}"
+                },
+                {
+                  "key": "Accept",
+                  "value": "application/json"
+                }
+              ],
+              "url": {
+                "raw": "{{djangoUrl}}/api/v1/internal/analytics/funnel/?timeframe=30d",
+                "host": [
+                  "{{djangoUrl}}"
+                ],
+                "path": [
+                  "api",
+                  "v1",
+                  "internal",
+                  "analytics",
+                  "funnel",
+                  ""
+                ],
+                "query": [
+                  {
+                    "key": "timeframe",
+                    "value": "30d"
+                  }
+                ]
+              }
+            },
+            "response": [],
+            "createdAt": "2026-08-24T19:58:47.000Z",
+            "updatedAt": "2026-08-24T19:58:47.000Z",
+            "uid": "57530649-8e9e4937-2e1a-4509-8cfd-8af74969cabd"
+          },
+          {
+            "name": "3.5 Customer Reviews & Sentiment Summary",
+            "id": "f12717d6-ab65-4624-83b6-82c34f9fa232",
+            "request": {
+              "method": "GET",
+              "header": [
+                {
+                  "key": "X-Internal-Secret",
+                  "value": "{{internalSecret}}"
+                },
+                {
+                  "key": "Accept",
+                  "value": "application/json"
+                }
+              ],
+              "url": {
+                "raw": "{{djangoUrl}}/api/v1/internal/catalog/reviews-summary/",
+                "host": [
+                  "{{djangoUrl}}"
+                ],
+                "path": [
+                  "api",
+                  "v1",
+                  "internal",
+                  "catalog",
+                  "reviews-summary",
+                  ""
+                ]
+              }
+            },
+            "response": [],
+            "createdAt": "2026-08-24T19:58:47.000Z",
+            "updatedAt": "2026-08-24T19:58:47.000Z",
+            "uid": "57530649-f12717d6-ab65-4624-83b6-82c34f9fa232"
+          },
+          {
+            "name": "3.6 Customer Insights & RFM Segmentation",
+            "id": "7863d771-65b5-42c4-b8c8-e6dd31b36a15",
+            "request": {
+              "method": "GET",
+              "header": [
+                {
+                  "key": "X-Internal-Secret",
+                  "value": "{{internalSecret}}"
+                },
+                {
+                  "key": "Accept",
+                  "value": "application/json"
+                }
+              ],
+              "url": {
+                "raw": "{{djangoUrl}}/api/v1/internal/customers/insights/?segment=all",
+                "host": [
+                  "{{djangoUrl}}"
+                ],
+                "path": [
+                  "api",
+                  "v1",
+                  "internal",
+                  "customers",
+                  "insights",
+                  ""
+                ],
+                "query": [
+                  {
+                    "key": "segment",
+                    "value": "all"
+                  }
+                ]
+              }
+            },
+            "response": [],
+            "createdAt": "2026-08-24T19:58:47.000Z",
+            "updatedAt": "2026-08-24T19:58:47.000Z",
+            "uid": "57530649-7863d771-65b5-42c4-b8c8-e6dd31b36a15"
+          },
+          {
+            "name": "3.7 Semantic Intent Catalog Search",
+            "id": "ce72b882-f9b6-47c5-a015-d8d3b46078e5",
+            "request": {
+              "method": "POST",
+              "header": [
+                {
+                  "key": "X-Internal-Secret",
+                  "value": "{{internalSecret}}"
+                },
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": {
+                "mode": "raw",
+                "raw": "{\\n  \\\"query\\\": \\\"atuendo casual comodo para verano\\\",\\n  \\\"top_k\\\": 10\\n}",
+                "options": {
+                  "raw": {
+                    "language": "json"
+                  }
+                }
+              },
+              "url": {
+                "raw": "{{djangoUrl}}/api/v1/internal/catalog/semantic-search/",
+                "host": [
+                  "{{djangoUrl}}"
+                ],
+                "path": [
+                  "api",
+                  "v1",
+                  "internal",
+                  "catalog",
+                  "semantic-search",
+                  ""
+                ]
+              }
+            },
+            "response": [],
+            "createdAt": "2026-08-24T19:58:47.000Z",
+            "updatedAt": "2026-08-24T19:58:47.000Z",
+            "uid": "57530649-ce72b882-f9b6-47c5-a015-d8d3b46078e5"
+          },
+          {
+            "name": "3.8 Safe Read-Only SQL Sandbox",
+            "id": "ae9e78fd-21cc-4a95-a994-46ae8dc860ea",
+            "request": {
+              "method": "POST",
+              "header": [
+                {
+                  "key": "X-Internal-Secret",
+                  "value": "{{internalSecret}}"
+                },
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": {
+                "mode": "raw",
+                "raw": "{\\n  \\\"sql_query\\\": \\\"SELECT name, price, stock FROM products LIMIT 5;\\\",\\n  \\\"max_rows\\\": 10\\n}",
+                "options": {
+                  "raw": {
+                    "language": "json"
+                  }
+                }
+              },
+              "url": {
+                "raw": "{{djangoUrl}}/api/v1/internal/query/raw-read/",
+                "host": [
+                  "{{djangoUrl}}"
+                ],
+                "path": [
+                  "api",
+                  "v1",
+                  "internal",
+                  "query",
+                  "raw-read",
+                  ""
+                ]
+              }
+            },
+            "response": [],
+            "createdAt": "2026-08-24T19:58:47.000Z",
+            "updatedAt": "2026-08-24T19:58:47.000Z",
+            "uid": "57530649-ae9e78fd-21cc-4a95-a994-46ae8dc860ea"
+          }
+        ],
+        "id": "ecb4f93f-a77a-46e8-b6bb-064d84468506",
+        "description": "Internal endpoints protected by X-Internal-Secret for database aggregations and analytics tool calling.",
+        "createdAt": "2026-08-24T19:58:46.000Z",
+        "updatedAt": "2026-08-24T19:58:46.000Z",
+        "uid": "57530649-ecb4f93f-a77a-46e8-b6bb-064d84468506"
+      },
+      {
+        "name": "📁 4. Security, Validation & Defense Tests",
+        "item": [
+          {
+            "name": "4.1 Safe SQL Sandbox Rejects Destructive DDL/DML",
+            "id": "4eabeb9c-f663-4783-97a1-0b11544fd4a3",
+            "request": {
+              "method": "POST",
+              "header": [
+                {
+                  "key": "X-Internal-Secret",
+                  "value": "{{internalSecret}}"
+                },
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": {
+                "mode": "raw",
+                "raw": "{\\n  \\\"sql_query\\\": \\\"DROP TABLE products;\\\"\\n}",
+                "options": {
+                  "raw": {
+                    "language": "json"
+                  }
+                }
+              },
+              "url": {
+                "raw": "{{djangoUrl}}/api/v1/internal/query/raw-read/",
+                "host": [
+                  "{{djangoUrl}}"
+                ],
+                "path": [
+                  "api",
+                  "v1",
+                  "internal",
+                  "query",
+                  "raw-read",
+                  ""
+                ]
+              }
+            },
+            "response": [],
+            "createdAt": "2026-08-24T19:58:47.000Z",
+            "updatedAt": "2026-08-24T19:58:47.000Z",
+            "uid": "57530649-4eabeb9c-f663-4783-97a1-0b11544fd4a3"
+          },
+          {
+            "name": "4.2 Internal Endpoint Rejects Missing Secret (401)",
+            "id": "221c6d28-4a54-41bf-85ce-ade7bad8faa2",
+            "request": {
+              "method": "GET",
+              "header": [
+                {
+                  "key": "Accept",
+                  "value": "application/json"
+                }
+              ],
+              "url": {
+                "raw": "{{djangoUrl}}/api/v1/internal/analytics/query/",
+                "host": [
+                  "{{djangoUrl}}"
+                ],
+                "path": [
+                  "api",
+                  "v1",
+                  "internal",
+                  "analytics",
+                  "query",
+                  ""
+                ]
+              }
+            },
+            "response": [],
+            "createdAt": "2026-08-24T19:58:47.000Z",
+            "updatedAt": "2026-08-24T19:58:47.000Z",
+            "uid": "57530649-221c6d28-4a54-41bf-85ce-ade7bad8faa2"
+          },
+          {
+            "name": "4.3 Chat Request Schema Validation Error (422)",
+            "id": "d8a35173-68b7-434c-97f5-4ef3182e5dfb",
+            "request": {
+              "method": "POST",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": {
+                "mode": "raw",
+                "raw": "{\\n  \\\"agent_id\\\": \\\"\\\",\\n  \\\"session_id\\\": \\\"\\\",\\n  \\\"message\\\": \\\"\\\"\\n}",
+                "options": {
+                  "raw": {
+                    "language": "json"
+                  }
+                }
+              },
+              "url": {
+                "raw": "{{gatewayUrl}}/api/v1/chat",
+                "host": [
+                  "{{gatewayUrl}}"
+                ],
+                "path": [
+                  "api",
+                  "v1",
+                  "chat"
+                ]
+              }
+            },
+            "response": [],
+            "createdAt": "2026-08-24T19:58:47.000Z",
+            "updatedAt": "2026-08-24T19:58:47.000Z",
+            "uid": "57530649-d8a35173-68b7-434c-97f5-4ef3182e5dfb"
+          }
+        ],
+        "id": "b079a34b-c3ab-49e6-aae9-2221feeda8dc",
+        "description": "Validation of security defenses, error handling, and parameter sanitization.",
+        "createdAt": "2026-08-24T19:58:46.000Z",
+        "updatedAt": "2026-08-24T19:58:46.000Z",
+        "uid": "57530649-b079a34b-c3ab-49e6-aae9-2221feeda8dc"
+      }
+    ],
+    "event": [
+      {
+        "listen": "test",
+        "script": {
+          "type": "text/javascript",
+          "exec": [
+            "pm.test(\"Response time is acceptable (< 30000ms)\", function () {",
+            "    pm.expect(pm.response.responseTime).to.be.below(30000);",
+            "});"
+          ]
+        }
+      }
+    ],
+    "variable": [
+      {
+        "key": "gatewayUrl",
+        "value": "https://ai-agent-gateway-sued.onrender.com"
+      },
+      {
+        "key": "djangoUrl",
+        "value": "https://ecommerce-django-fd4t.onrender.com"
+      },
+      {
+        "key": "internalSecret",
+        "value": "django-insecure-internal-microservice-secret"
+      },
+      {
+        "key": "userToken",
+        "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.test-analyst-token"
+      }
+    ]
+  }
+}

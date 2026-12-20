@@ -1,0 +1,9 @@
+{
+  "version": "1",
+  "name": "Ecommerce AI - Complete Platform Test Suite",
+  "type": "collection",
+  "ignore": [
+    "node_modules",
+    ".git"
+  ]
+}

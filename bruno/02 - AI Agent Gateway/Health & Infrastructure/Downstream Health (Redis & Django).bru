@@ -1,0 +1,19 @@
+meta {
+  name: Downstream Health (Redis & Django)
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{gateway_url}}/health/details
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+assert {
+  res.status: eq 200
+}

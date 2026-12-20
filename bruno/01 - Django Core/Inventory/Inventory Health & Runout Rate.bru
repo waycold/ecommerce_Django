@@ -1,0 +1,25 @@
+meta {
+  name: Inventory Health & Runout Rate
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{django_url}}/api/v1/internal/inventory/health/
+  body: none
+  auth: none
+}
+
+params:query {
+  status_filter: critical
+  limit: 10
+}
+
+headers {
+  X-Internal-Secret: {{internal_secret}}
+  Accept: application/json
+}
+
+assert {
+  res.status: eq 200
+}
