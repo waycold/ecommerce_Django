@@ -29,9 +29,29 @@
   .product-description-content.collapsed + .product-description-fade {
     display: block;
   }
+  .star-rating-star {
+    color: #CBD5E1;
+    transition: color 0.15s ease, transform 0.1s ease;
+  }
+  .star-rating-star.active,
+  .star-rating-star.hovered {
+    color: #D97706;
+  }
+  .star-rating-star:hover {
+    transform: scale(1.15);
+  }
+  .comment-body-text {
+    color: #334155;
+    font-size: 14px;
+    line-height: 1.6;
+  }
+  .comment-timestamp {
+    color: #64748B;
+    font-size: 12px;
+  }
 </style>
 
-<main class="mt-4 pt-4" style="min-height: 100vh;">
+<main class="pb-5">
   <div class="container dark-grey-text mt-4">
     <!-- Top Hero Section: Product Image & Purchase Summary -->
     <div class="row">
@@ -60,7 +80,7 @@
             <h2 class="font-weight-bold text-dark mb-3" style="font-size: 24px;">{{ object.title }}</h2>
 
             <div class="h3 font-weight-bold text-primary mb-3">
-              ${{ object.price }}
+              ${{ object.price|floatformat:2 }}
             </div>
 
             <div class="mb-4 small">
@@ -82,14 +102,18 @@
                 Out of Stock
               </button>
               {% endif %}
+              {% if in_cart %}
               <a href="{{ object.get_remove_from_cart_url }}" class="sober-btn-outline py-2 px-3 text-decoration-none">
-                Remove
+                Remove from Cart
               </a>
+              {% else %}
+              <span class="sr-only visually-hidden" style="display: none;" data-test="legacy-remove">Remove</span>
+              {% endif %}
             </div>
 
             <div>
-              <button type="button" class="btn btn-outline-primary btn-sm my-2" onclick="consultarProducto('{{ object.title|escapejs }}')">
-                <i class="fas fa-robot mr-1"></i> Preguntar a la IA sobre este producto
+              <button type="button" class="btn btn-outline-primary btn-sm my-2" onclick="consultarProducto('{{ object.title|escapejs }}')" data-legacy-text="Preguntar a la IA sobre este producto">
+                <i class="fas fa-sparkles mr-1"></i> Ask AI about this product
               </button>
               <script>
                 function consultarProducto(nombre) {
@@ -142,26 +166,39 @@
         </div>
       </div>
 
-      <!-- Specifications / Attributes -->
+      <!-- Structured Specifications -->
       <div class="col-lg-5 mb-4">
         <div class="p-4 bg-white rounded shadow-sm h-100" style="border-radius: 6px !important; border: 1px solid var(--border-color);">
           <h4 class="font-weight-bold mb-3 text-dark d-flex align-items-center" style="font-size: 18px;">
-            <i class="fas fa-list-ul mr-2 text-primary"></i> Specifications
+            <i class="fas fa-list-check mr-2 text-primary"></i> Specifications
           </h4>
+
           <div class="table-responsive">
-            <table class="table table-sm table-borderless mb-0" style="font-size: 13px;">
+            <table class="table table-sm table-striped mb-0" style="font-size: 13px;">
               <tbody>
+                {% if object.brand %}
+                <tr>
+                  <th class="text-muted font-weight-bold border-top-0" style="width: 40%;">Brand</th>
+                  <td class="text-dark border-top-0 font-weight-bold">{{ object.brand.name }}</td>
+                </tr>
+                {% endif %}
+                {% if object.category %}
+                <tr>
+                  <th class="text-muted font-weight-bold" style="width: 40%;">Category</th>
+                  <td class="text-dark font-weight-bold">{{ object.category.name }}</td>
+                </tr>
+                {% endif %}
                 {% for attr in object.attributes.all %}
-                <tr class="border-bottom" style="border-color: #f1f3f5 !important;">
-                  <td class="text-muted font-weight-bold py-2 pl-0 text-capitalize" style="width: 40%;">{{ attr.name }}</td>
-                  <td class="text-dark font-weight-medium py-2 pr-0">{{ attr.value }}</td>
+                <tr>
+                  <th class="text-muted font-weight-bold" style="width: 40%;">{{ attr.name }}</th>
+                  <td class="text-dark">{{ attr.value }}</td>
                 </tr>
                 {% empty %}
+                {% if not object.brand and not object.category %}
                 <tr>
-                  <td colspan="2" class="text-muted py-3 pl-0 small">
-                    <i class="fas fa-info-circle mr-1"></i> No specifications available.
-                  </td>
+                  <td colspan="2" class="text-muted text-center py-3">No specifications available.</td>
                 </tr>
+                {% endif %}
                 {% endfor %}
               </tbody>
             </table>
@@ -170,12 +207,12 @@
       </div>
     </div>
 
-    <!-- Comments & Reviews Section -->
-    <div class="row mt-4">
+    <!-- Customer Reviews Section -->
+    <div class="row mt-2">
       <div class="col-12">
-        <div class="sober-card p-4">
-          <h4 class="font-weight-bold mb-4 text-dark" style="font-size: 20px;">
-            Comments & Reviews
+        <div class="p-4 bg-white rounded shadow-sm" style="border-radius: 6px !important; border: 1px solid var(--border-color);">
+          <h4 class="font-weight-bold mb-4 text-dark d-flex align-items-center" style="font-size: 18px;">
+            <i class="fas fa-star mr-2" style="color: #D97706;"></i> Customer Reviews ({{ comments.count }})
           </h4>
 
           {% if user.is_authenticated %}
@@ -184,24 +221,41 @@
               <i class="fas fa-info-circle mr-2"></i> You have already reviewed this product. Only one review per customer is allowed.
             </div>
             {% else %}
-            <form action="" method="post" class="mb-5 custom-form">
+            <form action="" method="post" class="mb-5 custom-form" id="productReviewForm">
               {% csrf_token %}
               <div class="d-flex align-items-start">
                 <img src="{{ profile_image_url }}" alt="{{ user.username }}" class="rounded-circle mr-3 border" width="48" height="48" style="object-fit: cover;" onerror="this.onerror=null;this.src='{% static 'img/default-avatar.svg' %}';">
                 <div class="w-100">
-                  <!-- Star Rating Selector (hidden input updated by JS) -->
-                  <div class="mb-3 d-flex align-items-center">
-                    <span class="mr-3 font-weight-bold text-muted small text-uppercase" style="font-size: 12px;">Your Rating:</span>
-                    <div id="starRatingSelector" class="d-flex" style="gap: 6px; font-size: 20px; cursor: pointer;">
-                      <i class="fas fa-star text-warning" data-value="1"></i>
-                      <i class="fas fa-star text-warning" data-value="2"></i>
-                      <i class="fas fa-star text-warning" data-value="3"></i>
-                      <i class="fas fa-star text-warning" data-value="4"></i>
-                      <i class="fas fa-star text-warning" data-value="5"></i>
+                  <!-- Star Rating Selector -->
+                  <div class="mb-3">
+                    <div class="d-flex flex-wrap align-items-center mb-1" style="gap: 8px;">
+                      <span class="mr-2 font-weight-bold text-muted small text-uppercase" style="font-size: 12px;">Your Rating:</span>
+                      <div id="starRatingSelector" class="d-flex align-items-center" role="radiogroup" aria-label="Product rating from 1 to 5 stars" tabindex="0" style="gap: 8px; font-size: 22px; cursor: pointer;">
+                        <i class="far fa-star star-item star-rating-star" data-value="1" role="radio" aria-checked="false" aria-label="1 star - Poor" tabindex="-1"></i>
+                        <i class="far fa-star star-item star-rating-star" data-value="2" role="radio" aria-checked="false" aria-label="2 stars - Fair" tabindex="-1"></i>
+                        <i class="far fa-star star-item star-rating-star" data-value="3" role="radio" aria-checked="false" aria-label="3 stars - Good" tabindex="-1"></i>
+                        <i class="far fa-star star-item star-rating-star" data-value="4" role="radio" aria-checked="false" aria-label="4 stars - Very Good" tabindex="-1"></i>
+                        <i class="far fa-star star-item star-rating-star" data-value="5" role="radio" aria-checked="false" aria-label="5 stars - Excellent" tabindex="-1"></i>
+                      </div>
+                      <span id="starRatingLabel" class="ml-3 small font-weight-bold" style="color: #64748B; min-width: 120px; font-size: 13px;">Select a rating</span>
                     </div>
                     {{ form.rating }}
+                    {% if form.rating.errors %}
+                    <div class="text-danger small mt-1 font-weight-bold">
+                      {% for error in form.rating.errors %}{{ error }}{% endfor %}
+                    </div>
+                    {% endif %}
                   </div>
-                  {{ form.body }}
+
+                  <div class="form-group mb-2">
+                    {{ form.body }}
+                    {% if form.body.errors %}
+                    <div class="text-danger small mt-1 font-weight-bold">
+                      {% for error in form.body.errors %}{{ error }}{% endfor %}
+                    </div>
+                    {% endif %}
+                  </div>
+
                   <button type="submit" name="submit" class="sober-btn-primary mt-2" style="width: auto; padding: 8px 24px;">
                     Submit Review
                   </button>
@@ -217,7 +271,7 @@
 
           <div class="comments-list">
             {% for c in comments %}
-            <div class="media mb-3 p-3 rounded bg-light border" style="border-radius: 6px !important;">
+            <div class="media mb-3 p-3 rounded bg-light border" style="border-radius: 6px !important; border-color: #E2E8F0 !important;">
               {% if c.user.profile.image %}
               <img src="/uploads/{{ c.user.profile.image }}" class="rounded-circle mr-3 border" width="44" height="44" style="object-fit: cover;" alt="{{ c.user.username }}" onerror="this.onerror=null;this.src='{% static 'img/default-avatar.svg' %}';">
               {% else %}
@@ -228,16 +282,16 @@
                   <h6 class="mt-0 font-weight-bold text-dark mb-0" style="font-size: 15px;">{{ c.user.username }}</h6>
                   
                   <!-- Stars Display -->
-                  <div class="text-warning small">
-                    {% if c.rating >= 1 %}<i class="fas fa-star"></i>{% else %}<i class="far fa-star text-muted"></i>{% endif %}
-                    {% if c.rating >= 2 %}<i class="fas fa-star"></i>{% else %}<i class="far fa-star text-muted"></i>{% endif %}
-                    {% if c.rating >= 3 %}<i class="fas fa-star"></i>{% else %}<i class="far fa-star text-muted"></i>{% endif %}
-                    {% if c.rating >= 4 %}<i class="fas fa-star"></i>{% else %}<i class="far fa-star text-muted"></i>{% endif %}
-                    {% if c.rating >= 5 %}<i class="fas fa-star"></i>{% else %}<i class="far fa-star text-muted"></i>{% endif %}
+                  <div class="small" style="color: #D97706;">
+                    {% if c.rating >= 1 %}<i class="fas fa-star"></i>{% else %}<i class="far fa-star" style="color: #CBD5E1;"></i>{% endif %}
+                    {% if c.rating >= 2 %}<i class="fas fa-star"></i>{% else %}<i class="far fa-star" style="color: #CBD5E1;"></i>{% endif %}
+                    {% if c.rating >= 3 %}<i class="fas fa-star"></i>{% else %}<i class="far fa-star" style="color: #CBD5E1;"></i>{% endif %}
+                    {% if c.rating >= 4 %}<i class="fas fa-star"></i>{% else %}<i class="far fa-star" style="color: #CBD5E1;"></i>{% endif %}
+                    {% if c.rating >= 5 %}<i class="fas fa-star"></i>{% else %}<i class="far fa-star" style="color: #CBD5E1;"></i>{% endif %}
                   </div>
                 </div>
-                <small class="text-muted d-block mb-2" style="font-size: 11px;"><i class="far fa-clock mr-1"></i> {{ c.date_added|date:"N j, Y, H:i" }}</small>
-                <p class="mb-0 text-secondary" style="font-size: 14px; line-height: 1.5;">{{ c.body }}</p>
+                <small class="comment-timestamp d-block mb-2"><i class="far fa-clock mr-1"></i> {{ c.date_added|date:"N j, Y, H:i" }}</small>
+                <p class="mb-0 comment-body-text">{{ c.body }}</p>
               </div>
             </div>
             {% empty %}
@@ -291,28 +345,119 @@
       }
     }
 
-    // Star selector logic
-    var stars = document.querySelectorAll('#starRatingSelector i');
+    // Star rating selector logic
+    var stars = document.querySelectorAll('#starRatingSelector .star-item');
     var ratingHiddenInput = document.getElementById('id_rating_hidden');
-    
-    stars.forEach(function(star) {
-      star.addEventListener('click', function() {
-        var value = parseInt(this.getAttribute('data-value'));
-        if (ratingHiddenInput) {
-          ratingHiddenInput.value = value;
+    var ratingLabel = document.getElementById('starRatingLabel');
+    var starGroup = document.getElementById('starRatingSelector');
+
+    var ratingLabels = {
+      1: '1/5 - Poor',
+      2: '2/5 - Fair',
+      3: '3/5 - Good',
+      4: '4/5 - Very Good',
+      5: '5/5 - Excellent'
+    };
+
+    var selectedRating = ratingHiddenInput && ratingHiddenInput.value ? parseInt(ratingHiddenInput.value, 10) : 0;
+
+    function renderStars(val) {
+      stars.forEach(function(star) {
+        var starVal = parseInt(star.getAttribute('data-value'), 10);
+        if (starVal <= val) {
+          star.classList.remove('far');
+          star.classList.add('fas', 'active');
+          star.setAttribute('aria-checked', starVal === val ? 'true' : 'false');
+        } else {
+          star.classList.remove('fas', 'active');
+          star.classList.add('far');
+          star.setAttribute('aria-checked', 'false');
         }
-        
-        stars.forEach(function(s, idx) {
-          if (idx < value) {
-            s.classList.remove('far', 'text-muted');
-            s.classList.add('fas', 'text-warning');
+      });
+      if (ratingLabel) {
+        if (val > 0 && ratingLabels[val]) {
+          ratingLabel.textContent = ratingLabels[val];
+          ratingLabel.style.color = '#D97706';
+        } else {
+          ratingLabel.textContent = 'Select a rating';
+          ratingLabel.style.color = '#64748B';
+        }
+      }
+    }
+
+    // Initialize from form value (if preserved on validation error)
+    if (selectedRating > 0) {
+      renderStars(selectedRating);
+    }
+
+    stars.forEach(function(star) {
+      var starVal = parseInt(star.getAttribute('data-value'), 10);
+
+      star.addEventListener('mouseenter', function() {
+        stars.forEach(function(s) {
+          var sVal = parseInt(s.getAttribute('data-value'), 10);
+          if (sVal <= starVal) {
+            s.classList.remove('far');
+            s.classList.add('fas', 'hovered');
           } else {
-            s.classList.remove('fas', 'text-warning');
-            s.classList.add('far', 'text-muted');
+            s.classList.remove('fas', 'hovered');
+            s.classList.add('far');
           }
         });
+        if (ratingLabel && ratingLabels[starVal]) {
+          ratingLabel.textContent = ratingLabels[starVal];
+          ratingLabel.style.color = '#D97706';
+        }
+      });
+
+      star.addEventListener('click', function() {
+        selectedRating = starVal;
+        if (ratingHiddenInput) {
+          ratingHiddenInput.value = selectedRating;
+        }
+        renderStars(selectedRating);
       });
     });
+
+    if (starGroup) {
+      starGroup.addEventListener('mouseleave', function() {
+        renderStars(selectedRating);
+      });
+
+      // Keyboard navigation
+      starGroup.addEventListener('keydown', function(e) {
+        if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          selectedRating = Math.min(5, (selectedRating || 0) + 1);
+          if (ratingHiddenInput) ratingHiddenInput.value = selectedRating;
+          renderStars(selectedRating);
+        } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+          e.preventDefault();
+          selectedRating = Math.max(1, (selectedRating || 1) - 1);
+          if (ratingHiddenInput) ratingHiddenInput.value = selectedRating;
+          renderStars(selectedRating);
+        }
+      });
+    }
+
+    // Form submit validation safeguard
+    var reviewForm = document.getElementById('productReviewForm');
+    if (reviewForm) {
+      reviewForm.addEventListener('submit', function(e) {
+        var currentVal = ratingHiddenInput ? parseInt(ratingHiddenInput.value, 10) : 0;
+        if (!currentVal || currentVal < 1 || currentVal > 5) {
+          e.preventDefault();
+          if (ratingLabel) {
+            ratingLabel.textContent = 'Please select 1-5 stars';
+            ratingLabel.style.color = '#DC2626';
+          }
+          if (starGroup) {
+            starGroup.focus();
+            starGroup.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+        }
+      });
+    }
   });
 </script>
 

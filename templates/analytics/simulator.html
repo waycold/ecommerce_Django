@@ -950,6 +950,21 @@
                    (parseFloat(s_t3_w.value) || 0) + (parseFloat(s_t4_w.value) || 0);
         }
 
+        function clampSalesWeight(activeSlider, activeInput) {
+            const sliders = [s_t1_w, s_t2_w, s_t3_w, s_t4_w];
+            let otherSum = 0;
+            sliders.forEach(s => {
+                if (s !== activeSlider) otherSum += (parseFloat(s.value) || 0);
+            });
+            const maxAllowed = Math.max(0, 100 - otherSum);
+            let val = parseFloat(activeSlider.value) || 0;
+            if (val > maxAllowed) {
+                val = maxAllowed;
+                activeSlider.value = val;
+                if (activeInput) activeInput.value = val;
+            }
+        }
+
         function applyWeightState(sum) {
             const diff = Math.abs(sum - 100);
             let state = 'state-ok', icon = 'fa-solid fa-circle-check';
@@ -960,19 +975,41 @@
             const cardValue = document.getElementById('weight-total-value');
             const cardIcon = document.getElementById('weight-total-icon');
             const cardFill = document.getElementById('weight-total-fill');
-            card.classList.remove('state-ok', 'state-warning', 'state-danger');
-            card.classList.add(state);
-            cardValue.innerText = sum + '%';
-            cardIcon.className = icon;
-            cardFill.style.width = Math.max(0, Math.min(100, sum)) + '%';
+            if (card) {
+                card.classList.remove('state-ok', 'state-warning', 'state-danger');
+                card.classList.add(state);
+            }
+            if (cardValue) cardValue.innerText = sum + '%';
+            if (cardIcon) cardIcon.className = icon;
+            if (cardFill) cardFill.style.width = Math.max(0, Math.min(100, sum)) + '%';
 
             const stickyRow = document.getElementById('sticky-weight-row');
             const stickyValue = document.getElementById('sticky-weight-value');
             const stickyIcon = document.getElementById('sticky-weight-icon');
-            stickyRow.classList.remove('state-ok', 'state-warning', 'state-danger');
-            stickyRow.classList.add(state);
-            stickyValue.innerText = sum + '%';
-            stickyIcon.className = icon;
+            if (stickyRow) {
+                stickyRow.classList.remove('state-ok', 'state-warning', 'state-danger');
+                stickyRow.classList.add(state);
+            }
+            if (stickyValue) stickyValue.innerText = sum + '%';
+            if (stickyIcon) stickyIcon.className = icon;
+
+            // Enforce generate button status based on exact 100% sales weight requirement
+            const genBtn = document.getElementById('generate-dataset-btn');
+            if (genBtn && !genBtn.dataset.running) {
+                if (diff !== 0) {
+                    genBtn.disabled = true;
+                    genBtn.classList.add('disabled');
+                    genBtn.style.opacity = '0.5';
+                    genBtn.style.cursor = 'not-allowed';
+                    genBtn.setAttribute('title', 'Sales Weight Total must equal exactly 100% (currently ' + sum + '%)');
+                } else {
+                    genBtn.disabled = false;
+                    genBtn.classList.remove('disabled');
+                    genBtn.style.opacity = '1';
+                    genBtn.style.cursor = 'pointer';
+                    genBtn.removeAttribute('title');
+                }
+            }
         }
 
         function updateWeightTotal() {
@@ -1076,12 +1113,43 @@
 
         // ---- Wire up all dual controls ----
         bindDual(s_t1_pct, i_t1_pct, 1, onTier1To3PctChange);
-        bindDual(s_t1_w, i_t1_w, 0, updateWeightTotal);
+        bindDual(s_t1_w, i_t1_w, 0, () => {
+            clampSalesWeight(s_t1_w, i_t1_w);
+            updateWeightTotal();
+        });
+        i_t1_w.addEventListener('input', () => {
+            clampSalesWeight(s_t1_w, i_t1_w);
+            updateWeightTotal();
+        });
+
         bindDual(s_t2_pct, i_t2_pct, 0, onTier1To3PctChange);
-        bindDual(s_t2_w, i_t2_w, 0, updateWeightTotal);
+        bindDual(s_t2_w, i_t2_w, 0, () => {
+            clampSalesWeight(s_t2_w, i_t2_w);
+            updateWeightTotal();
+        });
+        i_t2_w.addEventListener('input', () => {
+            clampSalesWeight(s_t2_w, i_t2_w);
+            updateWeightTotal();
+        });
+
         bindDual(s_t3_pct, i_t3_pct, 0, onTier1To3PctChange);
-        bindDual(s_t3_w, i_t3_w, 0, updateWeightTotal);
-        bindDual(s_t4_w, i_t4_w, 0, updateWeightTotal);
+        bindDual(s_t3_w, i_t3_w, 0, () => {
+            clampSalesWeight(s_t3_w, i_t3_w);
+            updateWeightTotal();
+        });
+        i_t3_w.addEventListener('input', () => {
+            clampSalesWeight(s_t3_w, i_t3_w);
+            updateWeightTotal();
+        });
+
+        bindDual(s_t4_w, i_t4_w, 0, () => {
+            clampSalesWeight(s_t4_w, i_t4_w);
+            updateWeightTotal();
+        });
+        i_t4_w.addEventListener('input', () => {
+            clampSalesWeight(s_t4_w, i_t4_w);
+            updateWeightTotal();
+        });
 
         catDefs.forEach(c => {
             bindDual(c.slider, c.input, 1, () => {

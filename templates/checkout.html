@@ -2,29 +2,33 @@
 {% load cart_template_tag %}
 
 {% block content %}
-
-<div class="container my-4">
+<div class="container my-4" style="max-width: 1040px;">
   <div class="d-flex align-items-center justify-content-between mb-4">
-    <h2 class="h4 font-weight-bold mb-0 text-dark">
-      Checkout
-    </h2>
-    <a href="{% url 'product:order_summary' %}" class="sober-btn-outline btn-sm text-decoration-none">
+    <div>
+      <h2 class="h4 font-weight-bold mb-1 text-dark">Checkout</h2>
+      <p class="text-muted small mb-0">Review your shipping details, select payment, and place your order.</p>
+    </div>
+    <a href="{% url 'orders:order_summary' %}" class="sober-btn-outline btn-sm text-decoration-none">
       <i class="fas fa-arrow-left mr-1"></i> Back to Cart
     </a>
   </div>
 
-  <form method="POST" action="">
+  <form method="POST" action="" id="checkout-form">
     {% csrf_token %}
     <div class="row">
       <!-- Left Column: Shipping & Payment -->
       <div class="col-lg-7 mb-4">
-        <!-- 1. Shipping Method -->
-        <div class="sober-card mb-4 p-4">
-          <h5 class="font-weight-bold mb-3 text-dark border-bottom pb-2">
-            1. Shipping Method
-          </h5>
 
-          <div class="p-3 border rounded bg-light mb-3 d-flex align-items-center justify-content-between" style="border-radius: 6px !important;">
+        <!-- 1. Shipping & Delivery Address -->
+        <div class="sober-card mb-4 p-4">
+          <div class="d-flex align-items-center justify-content-between border-bottom pb-2 mb-3">
+            <h5 class="font-weight-bold mb-0 text-dark" style="font-size: 16px;">
+              <span class="badge badge-secondary mr-2" style="border-radius: 4px; font-size: 12px; font-weight: 600;">1</span> Shipping & Delivery
+            </h5>
+            <span class="small font-weight-bold text-dark">${{ object.shipping_cost|floatformat:2 }}</span>
+          </div>
+
+          <div class="p-3 border rounded bg-light mb-3 d-flex align-items-center justify-content-between" style="border-radius: 6px !important; border-color: #E2E8F0 !important;">
             <div class="custom-control custom-radio">
               <input type="radio" id="shipping_flat" name="shipping_method" class="custom-control-input" checked disabled>
               <label class="custom-control-label font-weight-bold text-dark" for="shipping_flat">
@@ -32,49 +36,77 @@
               </label>
               <small class="d-block text-muted">Estimated delivery: 2 to 5 business days</small>
             </div>
-            <span class="font-weight-bold text-dark">${{ object.shipping_cost }}</span>
+            <span class="badge badge-light border text-muted px-2 py-1" style="font-size: 11px;">Flat Rate</span>
           </div>
 
-          <div class="pt-2">
-            <h6 class="font-weight-bold text-muted small text-uppercase mb-2"><i class="fas fa-map-marker-alt mr-1"></i> Delivery Address</h6>
-            <div class="row">
-              <div class="col-md-6 mb-2">
-                <small class="text-muted d-block">City:</small>
-                <strong class="text-dark">{{ user_profile.city|default:"Not specified" }}</strong>
+          <!-- Address State Card -->
+          {% if has_address %}
+          <div class="p-3 border rounded bg-white" style="border-radius: 6px !important; border-color: #CBD5E1 !important; background-color: #F8FAFC !important;">
+            <div class="d-flex align-items-start justify-content-between mb-2">
+              <div class="d-flex align-items-center">
+                <i class="fas fa-check-circle text-success mr-2" style="font-size: 16px;"></i>
+                <h6 class="font-weight-bold mb-0 text-dark" style="font-size: 14px;">Confirmed Delivery Address</h6>
               </div>
-              <div class="col-md-6 mb-2">
-                <small class="text-muted d-block">State / Country:</small>
-                <strong class="text-dark">{{ user_profile.province|default:"" }} {% if user_profile.country %}({{ user_profile.country }}){% endif %}</strong>
+              <a href="{{ user_profile.get_profile_url }}" class="small text-primary font-weight-bold text-decoration-none">
+                <i class="fas fa-edit mr-1"></i> Edit in Profile
+              </a>
+            </div>
+            <div class="pl-4 text-secondary small" style="line-height: 1.6;">
+              {% if user_profile.address_line %}
+              <div><strong>Address:</strong> {{ user_profile.address_line }}</div>
+              {% endif %}
+              <div>
+                <strong>Location:</strong>
+                {{ user_profile.city|default:"" }}{% if user_profile.province %}, {{ user_profile.province }}{% endif %}{% if user_profile.country %} ({{ user_profile.country }}){% endif %}
               </div>
-              <div class="col-12 mt-2">
-                <a href="{{ user_profile.get_profile_url }}" class="small text-primary font-weight-bold text-decoration-none">
-                  Update address in your profile
+              {% if user_profile.phone %}
+              <div><strong>Contact Phone:</strong> {{ user_profile.phone }}</div>
+              {% endif %}
+            </div>
+          </div>
+          {% else %}
+          <!-- Warning Card: Address Required -->
+          <div class="p-3 border rounded" style="border-radius: 6px !important; border-color: #FCD34D !important; background-color: #FFFBEB !important;">
+            <div class="d-flex align-items-start">
+              <i class="fas fa-exclamation-triangle mr-3 mt-1" style="color: #D97706; font-size: 18px;"></i>
+              <div class="w-100">
+                <h6 class="font-weight-bold mb-1" style="color: #92400E; font-size: 14px;">Delivery Address Required</h6>
+                <p class="mb-2 text-muted small" style="line-height: 1.5; color: #78350F !important;">
+                  You must have a delivery address registered in your profile before completing the order.
+                </p>
+                <a href="{{ user_profile.get_profile_url }}" class="btn btn-sm text-white font-weight-bold px-3 py-1" style="background-color: #D97706; border-radius: 6px; font-size: 13px;">
+                  <i class="fas fa-map-marker-alt mr-1"></i> Add Delivery Address
                 </a>
               </div>
             </div>
           </div>
+          {% endif %}
         </div>
 
         <!-- 2. Payment Method -->
         <div class="sober-card p-4">
-          <h5 class="font-weight-bold mb-3 text-dark border-bottom pb-2">
-            2. Payment Method
-          </h5>
+          <div class="d-flex align-items-center justify-content-between border-bottom pb-2 mb-3">
+            <h5 class="font-weight-bold mb-0 text-dark" style="font-size: 16px;">
+              <span class="badge badge-secondary mr-2" style="border-radius: 4px; font-size: 12px; font-weight: 600;">2</span> Payment Method
+            </h5>
+            <span class="small text-muted">Secure transaction</span>
+          </div>
 
           <div class="payment-options">
             {% for code, label in payment_methods %}
-            <div class="custom-control custom-radio p-3 border rounded mb-2 bg-white" style="border-radius: 6px !important; transition: all 0.2s;">
-              <input type="radio" id="pm_{{ code }}" name="payment_method" value="{{ code }}" class="custom-control-input" {% if forloop.first %}checked{% endif %}>
-              <label class="custom-control-label font-weight-bold d-flex align-items-center justify-content-between w-100 cursor-pointer text-dark" for="pm_{{ code }}">
-                <span>
+            <label class="custom-control custom-radio p-3 border rounded mb-2 bg-white d-flex align-items-center justify-content-between cursor-pointer payment-method-card" for="pm_{{ code }}" style="border-radius: 6px !important; border-color: #E2E8F0; transition: all 0.2s; margin-bottom: 8px;">
+              <div class="d-flex align-items-center">
+                <input type="radio" id="pm_{{ code }}" name="payment_method" value="{{ code }}" class="custom-control-input" {% if forloop.first %}checked{% endif %}>
+                <span class="custom-control-label font-weight-bold text-dark pl-2" for="pm_{{ code }}">
                   {% if code == 'CREDIT_CARD' %}<i class="fas fa-credit-card text-primary mr-2"></i>
                   {% elif code == 'DEBIT_CARD' %}<i class="far fa-credit-card text-primary mr-2"></i>
                   {% elif code == 'TRANSFER' %}<i class="fas fa-university text-primary mr-2"></i>
                   {% else %}<i class="fas fa-money-bill-wave text-primary mr-2"></i>{% endif %}
                   {{ label }}
                 </span>
-              </label>
-            </div>
+              </div>
+              <small class="text-muted text-uppercase" style="font-size: 11px;">Instant</small>
+            </label>
             {% endfor %}
           </div>
         </div>
@@ -83,24 +115,24 @@
       <!-- Right Column: Order Summary -->
       <div class="col-lg-5">
         <div class="sober-card p-4 position-sticky" style="top: 90px;">
-          <h5 class="font-weight-bold mb-4 text-dark border-bottom pb-2">
+          <h5 class="font-weight-bold mb-3 text-dark border-bottom pb-2" style="font-size: 16px;">
             <i class="fas fa-clipboard-list text-primary mr-2"></i> Order Summary
           </h5>
 
           <!-- Items list -->
           <div class="mb-3 pr-1" style="max-height: 220px; overflow-y: auto;">
             {% for order_item in object.items.all %}
-            <div class="d-flex align-items-center justify-content-between py-2 border-bottom">
-              <div class="d-flex align-items-center">
+            <div class="d-flex align-items-center justify-content-between py-2 border-bottom" style="border-color: #F1F5F9 !important;">
+              <div class="d-flex align-items-center" style="max-width: 70%;">
                 {% if order_item.item.img %}
-                <img src="/uploads/{{ order_item.item.img }}" alt="{{ order_item.item.title }}" class="mr-2 border rounded p-1" width="36" height="36" style="object-fit: contain; border-radius: 4px !important;">
+                <img src="/uploads/{{ order_item.item.img }}" alt="{{ order_item.item.title }}" class="mr-2 border rounded p-1" width="36" height="36" style="object-fit: contain; border-radius: 4px !important; flex-shrink: 0;">
                 {% endif %}
-                <div>
-                  <h6 class="mb-0 small font-weight-bold text-dark">{{ order_item.item.title }}</h6>
-                  <small class="text-muted">{{ order_item.quantity }} x ${{ order_item.item.price }}</small>
+                <div class="text-truncate">
+                  <h6 class="mb-0 small font-weight-bold text-dark text-truncate">{{ order_item.item.title }}</h6>
+                  <small class="text-muted">{{ order_item.quantity }} &times; ${{ order_item.item.price|floatformat:2 }}</small>
                 </div>
               </div>
-              <span class="font-weight-bold small">${{ order_item.get_total_item_price }}</span>
+              <span class="font-weight-bold small text-dark">${{ order_item.get_total_item_price|floatformat:2 }}</span>
             </div>
             {% endfor %}
           </div>
@@ -108,35 +140,55 @@
           <!-- Summary Breakdown -->
           <div class="d-flex justify-content-between mb-2 small">
             <span class="text-muted">Items Subtotal</span>
-            <span class="font-weight-bold">${{ object.get_items_subtotal }}</span>
+            <span class="font-weight-bold text-dark">${{ object.get_items_subtotal|floatformat:2 }}</span>
           </div>
 
           <div class="d-flex justify-content-between mb-2 small">
             <span class="text-muted">Shipping Fee</span>
-            <span class="font-weight-bold text-dark">${{ object.shipping_cost }}</span>
+            <span class="font-weight-bold text-dark">${{ object.shipping_cost|floatformat:2 }}</span>
           </div>
 
           {% if object.discount > 0 %}
           <div class="d-flex justify-content-between mb-2 text-success small">
             <span>Applied Discount</span>
-            <span class="font-weight-bold">-${{ object.discount }}</span>
+            <span class="font-weight-bold">-${{ object.discount|floatformat:2 }}</span>
           </div>
           {% endif %}
 
-          <hr class="my-3">
+          <hr class="my-3" style="border-color: #E2E8F0;">
 
-          <div class="d-flex justify-content-between mb-4">
-            <span class="font-weight-bold text-dark" style="font-size: 18px;">TOTAL</span>
-            <span class="font-weight-bold text-primary" style="font-size: 20px;">${{ object.total }}</span>
+          <div class="d-flex justify-content-between align-items-baseline mb-4">
+            <span class="font-weight-bold text-dark" style="font-size: 16px;">TOTAL</span>
+            <span class="font-weight-bold text-primary" style="font-size: 22px;">${{ object.total|floatformat:2 }}</span>
           </div>
 
-          <button type="submit" name="buy" class="sober-btn-primary btn-block text-center py-3">
+          {% if has_address %}
+          <button type="submit" name="buy" id="submit-order-btn" class="sober-btn-primary btn-block text-center py-3" style="font-weight: 600; font-size: 15px;">
             <i class="fas fa-lock mr-2"></i> Confirm and Place Order
           </button>
+          {% else %}
+          <button type="button" class="sober-btn-primary btn-block text-center py-3" style="font-weight: 600; font-size: 15px; opacity: 0.6; cursor: not-allowed;" disabled title="Please configure your delivery address first">
+            <i class="fas fa-exclamation-circle mr-2"></i> Address Required to Place Order
+          </button>
+          <div class="text-center mt-2">
+            <small class="text-muted" style="font-size: 12px;">
+              Please <a href="{{ user_profile.get_profile_url }}" class="font-weight-bold text-primary">add your delivery address</a> to enable checkout.
+            </small>
+          </div>
+          {% endif %}
         </div>
       </div>
     </div>
   </form>
 </div>
 
+<style>
+  .payment-method-card:has(input:checked) {
+    border-color: #2563EB !important;
+    background-color: #EFF6FF !important;
+  }
+  .payment-method-card:hover {
+    border-color: #94A3B8 !important;
+  }
+</style>
 {% endblock %}

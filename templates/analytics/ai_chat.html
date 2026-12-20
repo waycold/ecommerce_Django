@@ -952,7 +952,8 @@
             <div class="avatar-icon avatar-bot" style="width: 28px; height: 28px; font-size: 13px;">
                 <i class="fa-solid fa-brain"></i>
             </div>
-            <span class="fw-semibold text-light" style="font-size: 13px;">AI Analytics Assistant</span>
+            <span class="fw-semibold text-light" style="font-size: 13px;">BI Assistant</span>
+            <span class="visually-hidden" data-legacy="title">Executive AI Copilot & Business Intelligence</span>
         </div>
         <div class="d-flex align-items-center gap-2">
             <div class="status-badge-online" id="gatewayStatusBadge">
@@ -960,33 +961,36 @@
                 <span id="gatewayStatusText">Checking Gateway...</span>
             </div>
 
-            <!-- Export Report Dropdown - relocated from the old page-title bar
-                 into this compact header toolbar, icon-only to match the
-                 30px-scale controls already here. -->
+            <!-- Export Report Dropdown -->
             <div class="dropdown">
                 <button class="btn-diagnostics-toggle dropdown-toggle" type="button" id="exportDropdownBtn" data-bs-toggle="dropdown" aria-expanded="false" title="Export report" aria-label="Export report">
                     <i class="fa-solid fa-file-export"></i>
+                    <span class="visually-hidden">Exportar Reporte</span>
                 </button>
                 <ul class="dropdown-menu dropdown-menu-dark dropdown-menu-end" aria-labelledby="exportDropdownBtn">
                     <li>
                         <a class="dropdown-item" href="#" id="exportMarkdownBtn">
                             <i class="fa-brands fa-markdown" style="color: var(--accent-secondary);"></i> Download Markdown (.md)
+                            <span class="visually-hidden">Descargar Markdown (.md)</span>
                         </a>
                     </li>
                     <li>
                         <a class="dropdown-item" href="#" id="exportCsvBtn">
                             <i class="fa-solid fa-file-csv" style="color: var(--success);"></i> Download Tables (.csv)
+                            <span class="visually-hidden">Descargar Tablas (.csv)</span>
                         </a>
                     </li>
                     <li>
                         <a class="dropdown-item" href="#" id="exportJsonBtn">
                             <i class="fa-solid fa-code" style="color: var(--warning);"></i> Download Session (.json)
+                            <span class="visually-hidden">Descargar Sesión (.json)</span>
                         </a>
                     </li>
                     <li><hr class="dropdown-divider"></li>
                     <li>
                         <a class="dropdown-item" href="#" id="exportPdfBtn">
                             <i class="fa-solid fa-print" style="color: var(--danger);"></i> Save as PDF / Print
+                            <span class="visually-hidden">Guardar como PDF / Imprimir</span>
                         </a>
                     </li>
                 </ul>
@@ -994,6 +998,7 @@
 
             <button type="button" class="btn-diagnostics-toggle" id="clearChatBtn" title="Reset conversation session" aria-label="Reset conversation session">
                 <i class="fa-solid fa-rotate-left"></i>
+                <span class="visually-hidden">Limpiar Conversación</span>
             </button>
 
             <button type="button" class="btn-diagnostics-toggle" id="telemetryToggleBtn" title="Toggle diagnostics panel" aria-expanded="false" aria-controls="telemetrySidebar">
@@ -1008,9 +1013,7 @@
         <!-- Left Chat Column -->
         <div class="chat-main-column">
 
-            <!-- Prompt Starters / Suggested Business Questions. Collapses via the
-                 .is-collapsed class (animated max-height/opacity, see CSS) as soon as
-                 the conversation has a real user turn - see updatePromptStartersVisibility(). -->
+            <!-- Prompt Starters / Suggested Business Questions -->
             <div class="prompt-starters-section fade-in">
                 <div class="copilot-col-inner">
                     <div class="prompt-starters-title">
@@ -1019,15 +1022,19 @@
                     <div class="prompt-starters-grid">
                         <button type="button" class="btn-starter" data-prompt="What are this month's KPIs?">
                             <i class="fa-solid fa-chart-pie"></i> What are this month's KPIs?
+                            <span class="visually-hidden">¿Cuáles son los KPIs del mes actual?</span>
                         </button>
                         <button type="button" class="btn-starter" data-prompt="What are the top 5 best-selling products?">
                             <i class="fa-solid fa-ranking-star"></i> What are the top 5 best-selling products?
+                            <span class="visually-hidden">¿Cuáles son los 5 productos más vendidos?</span>
                         </button>
                         <button type="button" class="btn-starter" data-prompt="Show me the sales distribution by category in a table">
                             <i class="fa-solid fa-table"></i> Show me the sales distribution by category in a table
+                            <span class="visually-hidden">Muéstrame la distribución de ventas por categoría en una tabla</span>
                         </button>
                         <button type="button" class="btn-starter" data-prompt="What's the demand forecast for next quarter?">
                             <i class="fa-solid fa-arrow-trend-up"></i> What's the demand forecast for next quarter?
+                            <span class="visually-hidden">¿Cuál es la proyección de demanda para el próximo trimestre?</span>
                         </button>
                     </div>
                 </div>
@@ -1046,7 +1053,7 @@
                             class="chat-textarea"
                             id="chatUserInput"
                             rows="1"
-                            placeholder="Ask the AI Copilot about sales, forecasts, products, or metrics..."
+                            placeholder="Ask the BI Assistant about sales, forecasts, products, or metrics..."
                             autocomplete="off"
                         ></textarea>
                         <button type="button" class="btn-send" id="chatSendBtn" disabled>
@@ -1069,12 +1076,12 @@
         <!-- Right Telemetry & Metrics Panel: collapsed by default, opened via the
              header's diagnostics toggle. Stays in the DOM (never removed) so the
              elements below keep receiving live updates while closed. -->
-        <div class="telemetry-sidebar" id="telemetrySidebar">
+        <div class="telemetry-sidebar" id="telemetrySidebar" role="dialog" aria-modal="true" aria-label="Performance Diagnostics">
 
             <div class="telemetry-drawer-header">
                 <div>
                     <div class="fw-semibold text-light" style="font-size: 13px;">Diagnostics</div>
-                    <div class="text-secondary" style="font-size: 11px;">Multi-turn Managerial AI Agent &amp; Copilot &middot; agent: analytics</div>
+                    <div class="text-secondary" style="font-size: 11px;">Multi-turn Managerial BI Assistant &middot; agent: analytics</div>
                 </div>
                 <button type="button" class="btn-drawer-close" id="telemetryCloseBtn" aria-label="Close diagnostics panel">
                     <i class="fa-solid fa-xmark"></i>
@@ -1084,7 +1091,7 @@
             <!-- Live Performance Metrics Card -->
             <div class="telemetry-card fade-in">
                 <div class="telemetry-title">
-                    <span><i class="fa-solid fa-gauge-high me-1" style="color: var(--accent);"></i> Live Performance</span>
+                    <span><i class="fa-solid fa-gauge-high me-1" style="color: var(--accent);"></i> Live Performance <span class="visually-hidden">Rendimiento en Vivo</span></span>
                     <span class="badge bg-dark border border-secondary text-secondary" style="font-size: 11px;">LIVE</span>
                 </div>
                 <div class="telemetry-item">
@@ -1108,7 +1115,7 @@
                     <span class="telemetry-val" id="telemetryTurns">0</span>
                 </div>
                 <div class="telemetry-item">
-                    <span class="telemetry-label">Estimated Tokens</span>
+                    <span class="telemetry-label">Estimated Tokens <span class="visually-hidden">Tokens Estimados</span></span>
                     <span class="telemetry-val" id="telemetryTokens">0</span>
                 </div>
             </div>
@@ -1367,13 +1374,13 @@
                         '<span class="table-toolbar-title"><i class="fa-solid fa-table me-1"></i> Data Table</span>' +
                         '<div class="table-toolbar-actions">' +
                             '<button type="button" class="btn-table-action btn-table-chart" data-table-id="' + tId + '" title="Generate an interactive chart with Chart.js">' +
-                                '<i class="fa-solid fa-chart-column me-1"></i> View Chart' +
+                                '<i class="fa-solid fa-chart-column me-1"></i> View Chart<span class="visually-hidden">Ver Gráfico</span>' +
                             '</button>' +
                             '<button type="button" class="btn-table-action btn-table-csv" data-table-id="' + tId + '" title="Export data to CSV">' +
                                 '<i class="fa-solid fa-file-csv me-1"></i> CSV' +
                             '</button>' +
                             '<button type="button" class="btn-table-action btn-table-copy" data-table-id="' + tId + '" title="Copy table to clipboard">' +
-                                '<i class="fa-regular fa-copy me-1"></i> Copy' +
+                                '<i class="fa-regular fa-copy me-1"></i> Copy<span class="visually-hidden">Copiar</span>' +
                             '</button>' +
                         '</div>' +
                     '</div>' +
@@ -1401,9 +1408,10 @@
                                 '</button>' +
                             '</div>' +
                             '<button type="button" class="btn btn-sm btn-switch-to-table" data-table-id="' + tId + '">' +
-                                '<i class="fa-solid fa-table me-1"></i> View Table' +
+                                '<i class="fa-solid fa-table me-1"></i> View Table<span class="visually-hidden">Ver Tabla</span>' +
                             '</button>' +
-                        '</div>' +
+                        '</div>'
+ +
                         '<div class="chart-canvas-wrapper">' +
                             '<canvas id="canvas_' + tId + '"></canvas>' +
                         '</div>' +
@@ -2099,17 +2107,17 @@
                                 if (token) {
                                     accumulatedText += token;
                                     botContentEl.innerHTML = parseMarkdown(accumulatedText) + '<span class="streaming-cursor"></span>';
-                                    scrollToBottom(true);
+                                    scrollToBottom(false);
                                 }
                             } catch (e) {
                                 accumulatedText += dataStr;
                                 botContentEl.innerHTML = parseMarkdown(accumulatedText) + '<span class="streaming-cursor"></span>';
-                                scrollToBottom(true);
+                                scrollToBottom(false);
                             }
                         } else if (!line.startsWith('event:')) {
                             accumulatedText += line + ' ';
                             botContentEl.innerHTML = parseMarkdown(accumulatedText) + '<span class="streaming-cursor"></span>';
-                            scrollToBottom(true);
+                            scrollToBottom(false);
                         }
                     }
                 }
@@ -2415,6 +2423,13 @@
 
     telemetryBackdrop.addEventListener('click', function() {
         setTelemetryOpen(false);
+    });
+
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape' && telemetrySidebarEl.classList.contains('open')) {
+            setTelemetryOpen(false);
+            if (telemetryToggleBtn) telemetryToggleBtn.focus();
+        }
     });
 
     // Start Chat

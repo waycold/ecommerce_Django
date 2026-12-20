@@ -54,3 +54,6 @@ analytics/scratch/
 apps/analytics/scratch/
 scratch/
 apps/analytics/data/
+
+# Design & Local Documentation
+DESIGN.md

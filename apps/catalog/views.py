@@ -8,6 +8,7 @@ from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
 from django.http import JsonResponse
 from apps.catalog.models import Item, Comments, Category, Brand, Supplier
 from apps.catalog.forms import comments_form, product_form, edit_product_form
+from apps.orders.models import Order, OrderStatus
 
 
 def superuser_required(view_func):
@@ -70,12 +71,18 @@ class ProductDetailView(DetailView):
         context = super().get_context_data(**kwargs)
         context['items'] = Item.objects.filter(slug=self.kwargs['slug'])
         context['comments'] = self.object.comments.all()
-        context['form'] = comments_form()
+        if 'form' not in context:
+            context['form'] = comments_form()
 
         user_already_commented = False
+        in_cart = False
         if self.request.user.is_authenticated:
             user_already_commented = any(c.user_id == self.request.user.id for c in self.object.comments.all())
+            active_order = Order.objects.filter(user=self.request.user, status=OrderStatus.PENDING).first()
+            if active_order:
+                in_cart = active_order.items.filter(item=self.object).exists()
         context['user_already_commented'] = user_already_commented
+        context['in_cart'] = in_cart
         return context
 
     def post(self, request, *args, **kwargs):
@@ -106,8 +113,14 @@ class ProductDetailView(DetailView):
                     body=form.cleaned_data['body'],
                     rating=form.cleaned_data['rating'],
                 )
+                messages.success(request, 'Your review has been submitted successfully.')
+                return redirect('catalog:product', slug=slug)
             else:
-                messages.error(request, 'Could not post your comment.')
+                for error_list in form.errors.values():
+                    for err in error_list:
+                        messages.error(request, err)
+                context = self.get_context_data(object=self.object, form=form)
+                return self.render_to_response(context)
 
         return redirect('catalog:product', slug=slug)
 

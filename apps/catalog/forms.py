@@ -5,12 +5,19 @@ from apps.catalog.models import Comments, Item, Category, Brand, Supplier
 class comments_form(forms.ModelForm):
     body = forms.CharField(
         label='',
-        widget=forms.Textarea(attrs={'placeholder': 'Write your comment here...', 'rows': 3, 'class': 'form-control'})
+        required=True,
+        error_messages={'required': 'Please enter your review.'},
+        widget=forms.Textarea(attrs={'placeholder': 'Write your review here...', 'rows': 3, 'class': 'form-control', 'id': 'id_comment_body'})
     )
     rating = forms.IntegerField(
         min_value=1,
         max_value=5,
-        initial=5,
+        required=True,
+        error_messages={
+            'required': 'Please select a star rating from 1 to 5.',
+            'min_value': 'Rating must be at least 1 star.',
+            'max_value': 'Rating cannot exceed 5 stars.',
+        },
         widget=forms.HiddenInput(attrs={'id': 'id_rating_hidden'})
     )
 

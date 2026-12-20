@@ -115,6 +115,14 @@ class CheckoutView(LoginRequiredMixin, View):
     def _get_active_order(self, user):
         return Order.objects.filter(user=user, status=OrderStatus.PENDING).first()
 
+    def _has_valid_address(self, profile):
+        if not profile:
+            return False
+        return bool(
+            (profile.address_line and profile.address_line.strip()) or
+            (profile.city and profile.city.strip())
+        )
+
     def get(self, request, *args, **kwargs):
         order = self._get_active_order(request.user)
 
@@ -127,14 +135,26 @@ class CheckoutView(LoginRequiredMixin, View):
         order.save()
 
         user_profile, created = Profile.objects.get_or_create(user=request.user)
+        has_address = self._has_valid_address(user_profile)
 
         return render(request, 'checkout.html', {
             'object': order,
             'payment_methods': PaymentMethod.choices,
             'user_profile': user_profile,
+            'has_address': has_address,
         })
 
     def post(self, request, *args, **kwargs):
+        order = self._get_active_order(request.user)
+        if not order or not order.items.exists():
+            messages.info(request, 'Your cart is empty. Add products before proceeding to checkout.')
+            return redirect('orders:order_summary')
+
+        user_profile, created = Profile.objects.get_or_create(user=request.user)
+        if not self._has_valid_address(user_profile):
+            messages.error(request, 'Please configure your delivery address before placing an order.')
+            return redirect('orders:checkout')
+
         payment_method = request.POST.get('payment_method', PaymentMethod.CREDIT_CARD)
         success, msg = process_checkout_service(request.user, payment_method)
         if success:

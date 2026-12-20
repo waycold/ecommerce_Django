@@ -6,30 +6,13 @@
 {% block extra_head %}
 <style>
     .chart-panel {
-        height: 400px;
+        height: clamp(240px, 30vh, 290px);
         position: relative;
     }
     .chart-panel--compact {
-        height: 260px;
+        height: 190px;
         position: relative;
     }
-    /* Keep the category bar chart from stretching into awkward whitespace
-       when there are few categories — it centers within the taller panel
-       instead of the bars ballooning to fill the extra height.
-
-       This div carries BOTH `.chart-panel` and `.category-chart-wrap` — do not
-       give this class its own `height`. `.chart-panel` already sets a solid
-       `height: 400px` on the same element; a second `height: 100%` here used to
-       win the cascade (equal specificity, declared later in the file), which
-       replaced that fixed 400px with a percentage anchored to nothing solid
-       (the ancestor chain is Bootstrap flex-stretch + `.analytics-card {height:
-       100%}`, itself not fixed). Chart.js's ResizeObserver measures this same
-       box to size the canvas, so an unanchored height feeds back into itself:
-       container size -> canvas size -> container size, growing without bound.
-       min-height/min-width: 0 are also load-bearing (a flex item's default
-       min-height is content-based, which is its own route into the same loop)
-       but do not by themselves fix an unanchored height — both fixes are
-       required together. */
     .category-chart-wrap {
         min-height: 0;
         display: flex;
@@ -43,15 +26,20 @@
     .section-subtitle {
         font-size: 11px;
         color: var(--text-tertiary);
-        margin-top: -12px;
-        margin-bottom: 14px;
+        margin-top: -8px;
+        margin-bottom: 12px;
     }
-    /* Subtle hover lift, using the border-color/transform transition already
-       declared on .analytics-card in base_analytics.html — this page just
-       opts in with the actual :hover state. */
     .analytics-card:hover {
         border-color: var(--accent-dim);
         transform: translateY(-2px);
+    }
+    .kpi-delta-positive {
+        color: var(--success);
+        background: rgba(34, 197, 94, 0.12);
+    }
+    .kpi-delta-negative {
+        color: var(--danger);
+        background: rgba(239, 68, 68, 0.12);
     }
 </style>
 {% endblock %}
@@ -59,7 +47,7 @@
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-4">
     <div>
-        <h4 class="fw-bold mb-1 text-light">Forecast & Trends</h4>
+        <h4 class="fw-bold mb-1 text-light">Forecast &amp; Trends</h4>
         <p class="text-secondary mb-0 text-xs">Predictive demand modeling, time-series projections, and category distribution.</p>
     </div>
 </div>
@@ -78,8 +66,12 @@
     <div class="col-md-4">
         <div class="analytics-card fade-in">
             <span class="kpi-title">MoM Revenue Growth</span>
-            <div class="kpi-value">
-                {% if forecast_data.mom_growth >= 0 %}+{% endif %}{{ forecast_data.mom_growth }}%
+            <div class="kpi-value d-flex align-items-baseline gap-2">
+                <span>{% if forecast_data.mom_growth >= 0 %}+{% endif %}{{ forecast_data.mom_growth }}%</span>
+                <span class="kpi-delta {% if forecast_data.mom_growth >= 0 %}kpi-delta-positive{% else %}kpi-delta-negative{% endif %}" style="font-size: 11px; padding: 2px 6px; border-radius: 4px; font-weight: 600;">
+                    <i class="fa-solid {% if forecast_data.mom_growth >= 0 %}fa-arrow-trend-up{% else %}fa-arrow-trend-down{% endif %} me-1"></i>
+                    {% if forecast_data.mom_growth >= 0 %}Expansion{% else %}Contraction{% endif %}
+                </span>
             </div>
             <div class="kpi-meta">
                 <span class="kpi-indicator {% if forecast_data.mom_growth >= 0 %}kpi-dot-positive{% else %}kpi-dot-negative{% endif %}"></span> Month-over-Month
@@ -101,7 +93,7 @@
 <div class="row g-3 mb-4">
     <div class="col-lg-7">
         <div class="analytics-card fade-in">
-            <div class="section-title">24-Month Sales Trend & 3-Month Forecast (All-Time)</div>
+            <div class="section-title">24-Month Sales Trend &amp; 3-Month Forecast</div>
             <div class="chart-panel">
                 <canvas id="forecastChart"></canvas>
             </div>
@@ -109,7 +101,7 @@
     </div>
     <div class="col-lg-5">
         <div class="analytics-card fade-in">
-            <div class="section-title">Revenue by Category (All-Time Historical)</div>
+            <div class="section-title">Revenue by Category</div>
             <div class="chart-panel category-chart-wrap">
                 <canvas id="categoryChart"></canvas>
             </div>
@@ -117,15 +109,51 @@
     </div>
 </div>
 
-<!-- MoM Variation Panel -->
+<!-- MoM Variation & Model Diagnostics Row -->
 <div class="row g-3 mb-4">
-    <div class="col-12">
-        <div class="analytics-card fade-in">
+    <div class="col-lg-8">
+        <div class="analytics-card fade-in h-100">
             <div class="section-title">Month-over-Month Revenue Variation (%)</div>
-            <p class="section-subtitle">Percentage change in revenue versus the prior month, derived from the historical trend above.</p>
+            <p class="section-subtitle">Percentage change in revenue versus the prior month, derived from historical trend data.</p>
             <div class="chart-panel--compact">
                 <canvas id="momVariationChart"></canvas>
             </div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="analytics-card fade-in h-100 d-flex flex-column justify-content-between">
+            <div>
+                <div class="section-title mb-3">Predictive Model Diagnostics</div>
+                
+                <div class="mb-3 pb-2 border-bottom" style="border-color: var(--border-color) !important;">
+                    <span class="text-secondary d-block mb-1" style="font-size: 11px; text-transform: uppercase; font-weight: 600;">3-Month Projected Revenue</span>
+                    <span class="fw-bold text-light" style="font-size: 18px;">${{ forecast_data.cumulative_3m_projected|floatformat:2|intcomma }}</span>
+                    <small class="text-secondary d-block" style="font-size: 11px;">Aggregated demand across next 3 months</small>
+                </div>
+
+                <div class="mb-3 pb-2 border-bottom" style="border-color: var(--border-color) !important;">
+                    <span class="text-secondary d-block mb-1" style="font-size: 11px; text-transform: uppercase; font-weight: 600;">Confidence Margin (&plusmn;)</span>
+                    <span class="fw-bold" style="font-size: 16px; color: var(--accent-secondary);">&plusmn;${{ forecast_data.confidence_margin|floatformat:2|intcomma }}</span>
+                    <small class="text-secondary d-block" style="font-size: 11px;">Standard error bounds on projection baseline</small>
+                </div>
+
+                <div class="mb-3">
+                    <span class="text-secondary d-block mb-1" style="font-size: 11px; text-transform: uppercase; font-weight: 600;">Peak Seasonality Anchor</span>
+                    <span class="fw-bold text-light" style="font-size: 15px;">{{ forecast_data.peak_seasonality_month }}</span>
+                </div>
+            </div>
+
+            {% if forecast_data.current_month_is_partial %}
+            <div class="p-2 rounded mt-2" style="background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.25);">
+                <div class="d-flex align-items-center gap-1 mb-1">
+                    <i class="fa-solid fa-circle-info" style="color: #f59e0b; font-size: 12px;"></i>
+                    <span class="fw-semibold" style="color: #f59e0b; font-size: 11px;">Ongoing Month (MTD)</span>
+                </div>
+                <p class="mb-0 text-secondary" style="font-size: 11px; line-height: 1.4;">
+                    Day {{ forecast_data.current_month_days_elapsed }} of {{ forecast_data.current_month_total_days }}. Linear regression excludes partial sales to avoid trend cliffs. Prorated run-rate: <strong class="text-light">${{ forecast_data.current_month_prorated_revenue|floatformat:2|intcomma }}</strong>.
+                </p>
+            </div>
+            {% endif %}
         </div>
     </div>
 </div>
@@ -192,11 +220,6 @@
                             order: 1
                         },
                         {
-                            // Drawn first (order: 2, higher = later... Chart.js draws lower
-                            // `order` last/on top, so these two sit under the trend lines)
-                            // and filled toward the Lower Bound dataset immediately after it
-                            // to render the confidence range as a shaded band, not two
-                            // near-invisible dashed lines.
                             label: 'Upper Bound',
                             data: upperSeries,
                             borderColor: theme.accentSecondary + '55',
@@ -225,14 +248,28 @@
                     interaction: { mode: 'index', intersect: false },
                     plugins: {
                         legend: {
-                            labels: { color: theme.textSecondary, font: { size: 12 }, usePointStyle: true, boxWidth: 8 }
+                            labels: {
+                                color: theme.textSecondary,
+                                font: { size: 12 },
+                                usePointStyle: true,
+                                boxWidth: 8,
+                                filter: function(legendItem, chartData) {
+                                    return legendItem.text !== 'Upper Bound' && legendItem.text !== 'Lower Bound';
+                                }
+                            }
                         },
                         tooltip: {
                             callbacks: {
                                 label: function(ctx) {
                                     const val = ctx.parsed.y;
                                     if (val === null || val === undefined) return undefined;
-                                    return `${ctx.dataset.label}: $${val.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+                                    let label = `${ctx.dataset.label}: $${val.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+                                    if (ctx.label && ctx.label.includes('(MTD)') && ctx.dataset.label === 'Historical Sales ($)') {
+                                        if (forecastData.current_month_prorated_revenue) {
+                                            label += ` (Prorated: $${forecastData.current_month_prorated_revenue.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})})`;
+                                        }
+                                    }
+                                    return label;
                                 }
                             }
                         }
@@ -296,9 +333,7 @@
             });
         }
 
-        // Chart 3: Month-over-Month Revenue Variation (%) — computed client-side
-        // from the same historical_revenue series used in Chart 1. No new
-        // backend data; first month has no prior month to compare against.
+        // Chart 3: Month-over-Month Revenue Variation (%)
         const ctxMom = document.getElementById('momVariationChart');
         if (ctxMom) {
             const hist = forecastData.historical_revenue || [];
