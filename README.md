@@ -233,9 +233,9 @@ Core pinned dependencies from [requirements.txt](requirements.txt):
 - **Media & Hosting:** `Pillow==10.4.0`, `django-cloudinary-storage==0.3.0`, `cloudinary==1.45.0`, `gunicorn==21.2.0`, `whitenoise==6.6.0`
 
 ### Multi-Environment Settings (`config/settings/`)
-- `local.py` — Development (`DEBUG=True`, SQLite fallback if `DATABASE_URL` is blank).
+- `local.py` — Development (`DEBUG=True`, SQLite fallback if `DATABASE_URL` is blank, `StaticFilesStorage` with `WHITENOISE_AUTOREFRESH=True` for uncached static edits).
 - `production.py` — Fail-fast validation for required secrets/services, SSL redirect, secure cookies, WhiteNoise manifest storage, Cloudinary media backend, and dedicated read-only DB connection.
-- `testing.py` — Fast SQLite test configuration used automatically by `pytest`.
+- `testing.py` — Fast SQLite test configuration with `DummyCache` (prevents cross-test cache pollution), used automatically by `pytest`.
 
 ### Environment Variables (`.env.example`)
 | Variable | Local | Production | Purpose |
@@ -262,7 +262,7 @@ python -m pytest -q
 
 Latest verified result:
 ```text
-355 passed, 9 subtests passed in 30.53s
+355 passed, 9 subtests passed in 19.41s
 ```
 
 Key coverage across `apps/` and `tests/`:
@@ -352,7 +352,7 @@ python manage.py runserver
 
 ## Author
 
-Built by **Facundo Rossi** — Full-Stack Software Engineer & Solutions Architect.
+Built by **Facundo Rizzato** — Full-Stack Software Engineer & Solutions Architect.
 
-- **LinkedIn:** [linkedin.com/in/facundo-rossi](https://linkedin.com/in/facundo-rossi)
-- **GitHub:** [@facur](https://github.com/facur)
+- **LinkedIn:** [linkedin.com/in/facundo-rizzato-63a055259](https://www.linkedin.com/in/facundo-rizzato-63a055259/)
+- **GitHub:** [@waycold](https://github.com/waycold)
