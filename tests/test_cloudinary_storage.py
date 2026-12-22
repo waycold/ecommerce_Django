@@ -116,9 +116,13 @@ class TestLocalAndTestingKeepFileSystemStorage:
 
 
 class TestCloudinaryAppsRegistered:
-    """INSTALLED_APPS ordering required by django-cloudinary-storage:
-    cloudinary_storage before django.contrib.staticfiles, cloudinary before
-    this project's own apps."""
+    """INSTALLED_APPS ordering for django-cloudinary-storage on Django 5.2:
+    django.contrib.staticfiles must come BEFORE cloudinary_storage because this
+    project serves static files via WhiteNoise (STORAGES['staticfiles']) and
+    only uses Cloudinary for media (STORAGES['default']). Otherwise
+    django-cloudinary-storage==0.3.0 shadows collectstatic with an override that
+    reads the removed settings.STATICFILES_STORAGE setting. cloudinary must
+    still load before this project's own apps."""
 
     def test_installed_apps_ordering(self):
         from django.conf import settings
@@ -126,5 +130,12 @@ class TestCloudinaryAppsRegistered:
         apps = settings.INSTALLED_APPS
         assert 'cloudinary_storage' in apps
         assert 'cloudinary' in apps
-        assert apps.index('cloudinary_storage') < apps.index('django.contrib.staticfiles')
+        assert apps.index('django.contrib.staticfiles') < apps.index('cloudinary_storage')
         assert apps.index('cloudinary') < apps.index('apps.core')
+
+    def test_collectstatic_command_uses_django_staticfiles(self):
+        """Regression guard: django-cloudinary-storage==0.3.0 must not shadow
+        Django's built-in collectstatic command."""
+        from django.core.management import get_commands
+
+        assert get_commands()['collectstatic'] == 'django.contrib.staticfiles'

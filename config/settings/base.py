@@ -37,12 +37,17 @@ INSTALLED_APPS = [
     'django.contrib.contenttypes',
     'django.contrib.sessions',
     'django.contrib.messages',
-    # cloudinary_storage must be registered before django.contrib.staticfiles
-    # (library requirement); cloudinary must load before our own apps below.
-    # See config/settings/production.py for where this actually gets wired
-    # into STORAGES['default'] -- local/testing keep FileSystemStorage.
-    'cloudinary_storage',
     'django.contrib.staticfiles',
+    # Intentionally placed AFTER django.contrib.staticfiles so Django's built-in
+    # collectstatic command takes precedence over django-cloudinary-storage==0.3.0's
+    # override. This project serves static files via WhiteNoise
+    # (STORAGES['staticfiles']) and only uses Cloudinary for media
+    # (STORAGES['default']); the library's collectstatic accesses the removed
+    # settings.STATICFILES_STORAGE setting in Django 5.2 (and skips copying files
+    # unless StaticCloudinaryStorage or --upload-unhashed-files is used).
+    # See config/settings/production.py for where Cloudinary is wired into
+    # STORAGES['default'] -- local/testing keep FileSystemStorage.
+    'cloudinary_storage',
     'cloudinary',
     'django.contrib.humanize',
 
