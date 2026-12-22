@@ -278,7 +278,7 @@ Key coverage across `apps/` and `tests/`:
 
 ```bash
 # 1. Clone and enter the repository
-git clone https://github.com/facur/ecommerce_Django.git
+git clone https://github.com/waycold/ecommerce_Django.git
 cd ecommerce_Django
 
 # 2. Create and activate a virtual environment
