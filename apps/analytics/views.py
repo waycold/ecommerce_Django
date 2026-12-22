@@ -34,7 +34,51 @@ class DashboardView(View):
     template_name = 'analytics/dashboard.html'
 
     def get(self, request):
-        context = get_dashboard_kpis()
+        context = get_dashboard_kpis(
+            range_key=request.GET.get('range'),
+            start_date=request.GET.get('start'),
+            end_date=request.GET.get('end'),
+            month=request.GET.get('month'),
+            category=request.GET.get('category'),
+        )
+        if (
+            request.GET.get('format') == 'json'
+            or request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+        ):
+            payload = {
+                'active_range': context['active_range'],
+                'active_range_label': context['active_range_label'],
+                'active_month_key': context['active_month_key'],
+                'is_partial_month': context['is_partial_month'],
+                'active_category': context['active_category'],
+                'comparison_label': context['comparison_label'],
+                'filter_start': context['filter_start'],
+                'filter_end': context['filter_end'],
+                'available_months': context['available_months'],
+                'product_categories': context['product_categories'],
+                'total_catalog_skus': context['total_catalog_skus'],
+                'total_matching_products': context['total_matching_products'],
+                'monthly_revenue': context['monthly_revenue'],
+                'monthly_revenue_mom_pct': context['monthly_revenue_mom_pct'],
+                'gross_profit': context['gross_profit'],
+                'gross_margin_pct': context['gross_margin_pct'],
+                'monthly_orders_count': context['monthly_orders_count'],
+                'monthly_orders_mom_pct': context['monthly_orders_mom_pct'],
+                'active_customers_count': context['active_customers_count'],
+                'avg_units_per_order': context['avg_units_per_order'],
+                'avg_order_value': context['avg_order_value'],
+                'avg_order_value_mom_pct': context['avg_order_value_mom_pct'],
+                'historical_avg_aov': context['historical_avg_aov'],
+                'abandoned_carts_count': context['abandoned_carts_count'],
+                'abandonment_rate_pct': context['abandonment_rate_pct'],
+                'abandoned_potential_revenue': context['abandoned_potential_revenue'],
+                'abandonment_rate_delta_pp': context['abandonment_rate_delta_pp'],
+                'signals': context['signals'],
+                'category_breakdown': context['category_breakdown'],
+                'trend_data': json.loads(context['trend_data_json']),
+                'products_tabs': json.loads(context['products_tabs_json']),
+            }
+            return JsonResponse(payload)
         return render(request, self.template_name, context)
 
 
@@ -48,7 +92,13 @@ class ProductPerformanceView(View):
     monthly revenue/units time series plus core product data for a single item.
     """
     def get(self, request, item_id):
-        data = get_product_performance_series(item_id)
+        data = get_product_performance_series(
+            item_id,
+            range_key=request.GET.get('range'),
+            start_date=request.GET.get('start'),
+            end_date=request.GET.get('end'),
+            month=request.GET.get('month'),
+        )
         if data is None:
             return JsonResponse({'status': 'error', 'message': 'Product not found.'}, status=404)
         return JsonResponse(data)

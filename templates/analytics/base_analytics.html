@@ -1,72 +1,29 @@
-<!DOCTYPE html>
+{% load static %}<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}Analytics Portal{% endblock %}</title>
-    <!-- Bootstrap 5 CSS -->
+    <!-- Google Fonts: DM Sans & DM Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Bootstrap 5 CSS (retained for unmigrated legacy views) -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <!-- FontAwesome Icons -->
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
-    <!-- Chart.js CDN -->
+    <!-- Chart.js CDN & Shared Chart Theme -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="{% static 'js/chartTheme.js' %}?v=2.3"></script>
+    <!-- Legacy styles retained for Forecast & Trends, Data Simulator, and AI Copilot -->
     <style>
-        :root {
-            /* Background depth scale — deliberately spaced apart so cards visibly
-               lift off the page instead of blending into it (3-4% steps read as
-               one flat surface at typical monitor brightness). */
-            --bg-primary: #0a0b0d;
-            --bg-secondary: #14161b;
-            --bg-card: #1a1d24;
-            --bg-elevated: #20242c;
-            --border-color: #262b35;
-            --text-primary: #f8fafc;
-            --text-secondary: #8a97ab;
-            --text-tertiary: #5b6576;
-
-            /* Brand accent — reserved for actions, nav state and focus. Not to be
-               reused as a "neutral data" color; see semantic tokens below. */
-            --accent: #3b82f6;
-            --accent-dim: #1d4ed8;
-            /* Secondary cold accent for chart series that aren't the primary metric. */
-            --accent-secondary: #14b8a6;
-
-            /* Semantic signal colors — positive / caution / critical. Use these
-               instead of the brand accent whenever a value carries meaning. */
-            --success: #22c55e;
-            --success-dim: #16a34a;
-            --warning: #f59e0b;
-            --warning-dim: #d97706;
-            --danger: #ef4444;
-            --danger-dim: #dc2626;
-        }
         .text-xs { font-size: 12px; }
         .text-2xs { font-size: 11px; }
-        a:focus-visible, button:focus-visible, input:focus-visible,
-        textarea:focus-visible, select:focus-visible, [tabindex]:focus-visible {
-            outline: 2px solid var(--accent);
-            outline-offset: 2px;
-            border-radius: 2px;
-        }
         .kpi-dot-positive { background-color: var(--success) !important; }
         .kpi-dot-warning { background-color: var(--warning) !important; }
         .kpi-dot-negative { background-color: var(--danger) !important; }
         .kpi-dot-neutral { background-color: var(--text-tertiary) !important; }
 
-        /* Wider content well than Bootstrap's default .container breakpoints —
-           this is a data-dense analytics portal, not a marketing page, so the
-           extra horizontal room is worth more than the classic reading-width cap. */
-        .container-analytics {
-            width: 100%;
-            max-width: 1600px;
-            margin-left: auto;
-            margin-right: auto;
-            padding-left: 24px;
-            padding-right: 24px;
-        }
-
-        /* Shared, restrained motion — a fade/rise on mount for cards and panels,
-           and a subtle hover lift so the UI feels responsive without being showy. */
         @keyframes fadeInUp {
             from { opacity: 0; transform: translateY(8px); }
             to { opacity: 1; transform: translateY(0); }
@@ -76,8 +33,8 @@
             transition: border-color 0.15s ease, transform 0.15s ease;
         }
         body {
-            background-color: var(--bg-primary);
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-canvas);
+            font-family: var(--font-sans);
             color: var(--text-primary);
             font-size: 14px;
             line-height: 1.5;
@@ -102,7 +59,6 @@
             border-radius: 4px;
             font-weight: 600;
         }
-        /* Custom Navbar Links */
         .nav-custom-group {
             display: flex;
             gap: 4px;
@@ -194,7 +150,8 @@
             color: var(--text-primary);
             margin-bottom: 8px;
             line-height: 1.2;
-            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-family: var(--font-mono);
+            font-variant-numeric: tabular-nums;
         }
         .kpi-meta {
             font-size: 12px;
@@ -299,7 +256,7 @@
             font-size: 12px;
             font-weight: 600;
             color: var(--accent);
-            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-family: var(--font-mono);
         }
         .form-range {
             accent-color: var(--accent);
@@ -328,7 +285,7 @@
         .log-feed {
             max-height: 160px;
             overflow-y: auto;
-            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-family: var(--font-mono);
             font-size: 12px;
             color: var(--text-secondary);
             background-color: var(--bg-primary);
@@ -337,68 +294,88 @@
             padding: 10px;
         }
     </style>
+    <!-- Design Tokens, Layout Shell & Reusable Primitives (loaded after Bootstrap & legacy styles) -->
+    <link rel="stylesheet" href="{% static 'css/tokens.css' %}?v=2.3">
+    <link rel="stylesheet" href="{% static 'css/layout.css' %}?v=2.3">
+    <link rel="stylesheet" href="{% static 'css/components.css' %}?v=2.3">
     {% block extra_head %}{% endblock %}
 </head>
 <body>
 
-    <!-- Header / Navbar -->
-    <nav class="navbar navbar-expand-lg navbar-custom py-0 mb-4">
-        <div class="container-analytics d-flex justify-content-between align-items-center">
-            <div class="d-flex align-items-center gap-4 py-2">
-                <span class="brand-text me-2">Analytics Portal</span>
-                
-                <!-- URL Navigation Buttons -->
-                <div class="nav-custom-group">
-                    <a href="{% url 'analytics:dashboard' %}" class="nav-link-custom {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}">
-                        Dashboard
-                    </a>
-                    <a href="{% url 'analytics:forecast' %}" class="nav-link-custom {% if request.resolver_match.url_name == 'forecast' %}active{% endif %}">
-                        Forecast & Trends
-                    </a>
-                    <a href="{% url 'analytics:simulator' %}" class="nav-link-custom {% if request.resolver_match.url_name == 'simulator' %}active{% endif %}">
-                        Data Simulator
-                    </a>
-                    <a href="{% url 'analytics:ai_chat' %}" class="nav-link-custom {% if request.resolver_match.url_name == 'ai_chat' %}active{% endif %}">
-                        BI Assistant
-                        <span class="visually-hidden" data-legacy="nav">AI Copilot <i class="fa-solid fa-robot"></i></span>
-                    </a>
-                </div>
-            </div>
-            <div class="d-flex align-items-center gap-2">
-                <span class="badge-restricted">Staff Only</span>
-                <a href="/" class="btn-minimal">
-                    <i class="fa-solid fa-arrow-left me-1"></i> Store
-                </a>
+    <!-- Persistent Icon Rail Navigation -->
+    <aside class="bi-rail" aria-label="Analytics Navigation">
+        <a href="{% url 'analytics:dashboard' %}" class="bi-rail-brand" data-tooltip="Analytics Portal" aria-label="Analytics Portal Home">
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <rect x="2.5" y="10.5" width="3.5" height="7" rx="1" fill="currentColor" fill-opacity="0.72"/>
+                <rect x="8.25" y="6.5" width="3.5" height="11" rx="1" fill="currentColor"/>
+                <rect x="14" y="2.5" width="3.5" height="15" rx="1" fill="currentColor" fill-opacity="0.88"/>
+            </svg>
+        </a>
+        <div class="bi-rail-divider" aria-hidden="true"></div>
+        <nav class="bi-rail-nav" aria-label="Primary Views">
+            <a href="{% url 'analytics:dashboard' %}" class="bi-rail-link nav-link-custom {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}" data-tooltip="Dashboard" aria-label="Dashboard">
+                <i class="fa-solid fa-table-cells-large" aria-hidden="true"></i>
+                <span class="visually-hidden">Dashboard</span>
+            </a>
+            <a href="{% url 'analytics:forecast' %}" class="bi-rail-link nav-link-custom {% if request.resolver_match.url_name == 'forecast' %}active{% endif %}" data-tooltip="Forecast &amp; Trends" aria-label="Forecast &amp; Trends">
+                <i class="fa-solid fa-chart-line" aria-hidden="true"></i>
+                <span class="visually-hidden">Forecast &amp; Trends</span>
+            </a>
+            <a href="{% url 'analytics:simulator' %}" class="bi-rail-link nav-link-custom {% if request.resolver_match.url_name == 'simulator' %}active{% endif %}" data-tooltip="Data Simulator" aria-label="Data Simulator">
+                <i class="fa-solid fa-sliders" aria-hidden="true"></i>
+                <span class="visually-hidden">Data Simulator</span>
+            </a>
+            <a href="{% url 'analytics:ai_chat' %}" class="bi-rail-link nav-link-custom {% if request.resolver_match.url_name == 'ai_chat' %}active{% endif %}" data-tooltip="AI Copilot" aria-label="AI Copilot">
+                <i class="fa-solid fa-robot" aria-hidden="true"></i>
+                <span class="visually-hidden">AI Copilot</span>
+            </a>
+        </nav>
+        <div class="bi-rail-bottom">
+            <div class="bi-rail-divider" aria-hidden="true"></div>
+            <a href="/" class="bi-rail-link" data-tooltip="Back to Store" aria-label="Back to Store">
+                <i class="fa-solid fa-store" aria-hidden="true"></i>
+            </a>
+            <div class="bi-rail-avatar" title="{{ request.user.username|default:'Staff' }} (Staff Only)" aria-label="Staff user {{ request.user.username|default:'Staff' }}">
+                {{ request.user.username|default:'ST'|slice:":2"|upper }}
             </div>
         </div>
-    </nav>
+    </aside>
 
-    <!-- Main Container -->
-    <div class="container-analytics mb-5">
-        {% block content %}{% endblock %}
-    </div>
+    <!-- Main Shell Container -->
+    <main class="bi-shell-main">
+        <div class="container-analytics">
+            {% block content %}{% endblock %}
+        </div>
+    </main>
 
-    <!-- Bootstrap 5 JS Bundle -->
+    <!-- Bootstrap 5 JS Bundle (retained for legacy views) -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 
-    <!-- Shared theme palette for Chart.js configs — keep in sync with the CSS
-         custom properties above so charts never drift from the design tokens. -->
+    <!-- Shared theme palette for Chart.js configs — synced with static/css/tokens.css -->
     <script>
         window.AnalyticsTheme = {
-            bgPrimary: '#0a0b0d',
-            bgSecondary: '#14161b',
-            bgCard: '#1a1d24',
-            bgElevated: '#20242c',
-            border: '#262b35',
-            textPrimary: '#f8fafc',
-            textSecondary: '#8a97ab',
-            textTertiary: '#5b6576',
-            accent: '#3b82f6',
-            accentDim: '#1d4ed8',
-            accentSecondary: '#14b8a6',
-            success: '#22c55e',
-            warning: '#f59e0b',
-            danger: '#ef4444'
+            bgPrimary: '#09090C',
+            bgRail: '#070709',
+            bgSecondary: '#101014',
+            bgCard: '#17171D',
+            bgElevated: '#21212A',
+            bgActive: '#2B2B36',
+            border: 'rgba(255, 255, 255, 0.08)',
+            textPrimary: '#F2F2F5',
+            textSecondary: '#9A9AA6',
+            textTertiary: '#656572',
+            accent: '#5B8DEF',
+            accentDim: '#4674CE',
+            accentSecondary: '#34B37E',
+            success: '#34B37E',
+            warning: '#D99B26',
+            danger: '#E05260',
+            catElectronics: '#5B8DEF',
+            catHomeGarden: '#34B37E',
+            catVideoGames: '#D99B26',
+            catOther: '#6E7385',
+            fontSans: "'DM Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+            fontMono: "'DM Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace"
         };
     </script>
 
@@ -408,11 +385,11 @@
             e.preventDefault();
             const btn = this;
             const originalContent = btn.innerHTML;
-            
+
             btn.classList.add('disabled');
             btn.style.opacity = '0.7';
-            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-2"></i> Exporting...';
-            
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> <span>Exporting...</span>';
+
             fetch(btn.href)
                 .then(response => {
                     if (!response.ok) throw new Error('Export failed');
@@ -433,16 +410,16 @@
                     document.body.appendChild(a);
                     a.click();
                     window.URL.revokeObjectURL(url);
-                    
+
                     btn.classList.remove('disabled');
                     btn.style.opacity = '1';
-                    btn.innerHTML = '<i class="fa-solid fa-check me-2"></i> Exported';
+                    btn.innerHTML = '<i class="fa-solid fa-check" aria-hidden="true"></i> <span>Exported</span>';
                     setTimeout(() => { btn.innerHTML = originalContent; }, 2500);
                 })
-                .catch(err => {
+                .catch(() => {
                     btn.classList.remove('disabled');
                     btn.style.opacity = '1';
-                    btn.innerHTML = '<i class="fa-solid fa-xmark me-2"></i> Error';
+                    btn.innerHTML = '<i class="fa-solid fa-xmark" aria-hidden="true"></i> <span>Error</span>';
                     setTimeout(() => { btn.innerHTML = originalContent; }, 2500);
                 });
         });

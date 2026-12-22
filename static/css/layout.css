@@ -1,0 +1,310 @@
+/*
+ * static/css/layout.css
+ *
+ * App shell, fixed Icon Rail, fluid container, responsive grids,
+ * and mobile bottom navigation bar for the Analytics Portal.
+ */
+
+html,
+body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    margin: 0;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+/* ==========================================================================
+   Persistent Icon Rail (Desktop >= 768px)
+   ========================================================================== */
+.bi-rail {
+    position: fixed;
+    inset-block: 0;
+    inset-inline-start: 0;
+    width: var(--rail-width);
+    background-color: var(--bg-rail);
+    border-right: 1px solid var(--border-structural);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 12px 0;
+    z-index: 100;
+}
+
+.bi-rail-brand {
+    position: relative;
+    width: 34px;
+    height: 34px;
+    border-radius: var(--radius-sm);
+    background-color: var(--accent-primary-muted);
+    color: var(--accent-primary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+    flex-shrink: 0;
+    transition: background-color var(--ease-ui), color var(--ease-ui);
+}
+
+.bi-rail-brand:hover {
+    background-color: rgba(91, 141, 239, 0.22);
+    color: var(--accent-primary-hover);
+}
+
+.bi-rail-divider {
+    width: 28px;
+    height: 1px;
+    background-color: var(--border-subtle);
+    margin: 12px 0;
+    flex-shrink: 0;
+}
+
+.bi-rail-nav {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+}
+
+/* Reset legacy .nav-link-custom styling so icon rail links remain pixel-clean */
+.bi-rail-link,
+.bi-rail-link.nav-link-custom {
+    position: relative;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: none;
+    border-bottom: none;
+    border-radius: var(--radius-sm);
+    background-color: transparent;
+    color: var(--text-secondary);
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 15px;
+    line-height: 1;
+    transition: background-color var(--ease-ui), color var(--ease-ui);
+}
+
+.bi-rail-link:hover,
+.bi-rail-link.nav-link-custom:hover {
+    background-color: var(--bg-elevated);
+    color: var(--text-primary);
+}
+
+.bi-rail-link.active,
+.bi-rail-link.nav-link-custom.active {
+    background-color: var(--accent-primary-muted);
+    color: var(--accent-primary);
+    border-bottom: none;
+}
+
+.bi-rail-link.active::before,
+.bi-rail-link.nav-link-custom.active::before {
+    content: "";
+    position: absolute;
+    left: -10px;
+    top: 7px;
+    bottom: 7px;
+    width: 3px;
+    border-radius: 0 3px 3px 0;
+    background-color: var(--accent-primary);
+}
+
+/* Pure CSS tooltips to the right of the Icon Rail */
+.bi-rail-brand::after,
+.bi-rail-link::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    left: calc(100% + 14px);
+    top: 50%;
+    transform: translateY(-50%) translateX(-4px);
+    background-color: var(--bg-elevated);
+    border: 1px solid var(--border-structural);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    padding: 7px 10px;
+    border-radius: var(--radius-sm);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    z-index: 200;
+    transition: opacity 0.14s ease, transform 0.14s ease, visibility 0.14s ease;
+}
+
+.bi-rail-brand:hover::after,
+.bi-rail-brand:focus-visible::after,
+.bi-rail-link:hover::after,
+.bi-rail-link:focus-visible::after {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(-50%) translateX(0);
+}
+
+.bi-rail-bottom {
+    margin-top: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+}
+
+.bi-rail-bottom .bi-rail-divider {
+    margin: 2px 0;
+}
+
+.bi-rail-avatar {
+    width: 32px;
+    height: 32px;
+    border-radius: var(--radius-full);
+    background-color: var(--bg-elevated);
+    color: var(--text-primary);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: default;
+    user-select: none;
+}
+
+/* ==========================================================================
+   Main Content Shell & Fluid Container
+   ========================================================================== */
+.bi-shell-main {
+    margin-left: var(--rail-width);
+    min-height: 100vh;
+    background-color: var(--bg-canvas);
+}
+
+.container-analytics {
+    width: 100%;
+    max-width: var(--container-max);
+    margin: 0 auto;
+    padding: var(--space-page-y) var(--space-page-x);
+}
+
+/* ==========================================================================
+   Responsive Analytical Grids
+   ========================================================================== */
+.grid-kpis {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-grid-gap);
+}
+
+.grid-bento {
+    display: grid;
+    grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr);
+    gap: var(--space-grid-gap);
+}
+
+.grid-signals {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-grid-gap);
+}
+
+/* Accessible focus outline aligned with Steel Blue accent */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+[tabindex]:focus-visible {
+    outline: 2px solid var(--accent-primary);
+    outline-offset: 2px;
+    border-radius: 4px;
+}
+
+/* ==========================================================================
+   Responsive Breakpoints
+   ========================================================================== */
+@media (max-width: 1024px) {
+    .grid-kpis {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .grid-bento {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 900px) {
+    .grid-signals {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Mobile: transform Icon Rail into fixed bottom navigation bar */
+@media (max-width: 767.98px) {
+    .bi-rail {
+        top: auto;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        width: 100%;
+        height: var(--mobile-nav-height);
+        flex-direction: row;
+        justify-content: space-around;
+        padding: 0 8px;
+        border-right: none;
+        border-top: 1px solid var(--border-structural);
+    }
+
+    .bi-rail-brand,
+    .bi-rail-divider,
+    .bi-rail-avatar {
+        display: none;
+    }
+
+    .bi-rail-nav,
+    .bi-rail-bottom {
+        flex-direction: row;
+        margin: 0;
+        width: auto;
+        gap: 4px;
+    }
+
+    .bi-rail-link.active::before,
+    .bi-rail-link.nav-link-custom.active::before {
+        left: 8px;
+        right: 8px;
+        top: -8px;
+        bottom: auto;
+        width: auto;
+        height: 3px;
+        border-radius: 0 0 3px 3px;
+    }
+
+    .bi-rail-brand::after,
+    .bi-rail-link::after {
+        display: none;
+    }
+
+    .bi-shell-main {
+        margin-left: 0;
+        padding-bottom: 72px;
+    }
+
+    .container-analytics {
+        padding: 16px;
+    }
+}
+
+@media (max-width: 480px) {
+    .grid-kpis {
+        grid-template-columns: 1fr;
+    }
+}

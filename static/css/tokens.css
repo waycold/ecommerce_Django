@@ -1,0 +1,82 @@
+/*
+ * static/css/tokens.css
+ *
+ * Official design tokens for the Analytics Portal ("Sober, Analytical & Anti-AI Slop").
+ * Source of truth: DESIGN.md Section 3.3.
+ * Backward-compatible legacy aliases are retained at the bottom for unmigrated views
+ * (Scenario Lab / Forecast & Trends, Data Simulator, AI Copilot).
+ */
+
+:root {
+    /* === Surfaces (Tonal Elevation — No Borders on Cards) === */
+    --bg-canvas: #09090C;
+    --bg-rail: #070709;
+    --bg-surface: #17171D;
+    --bg-elevated: #21212A;
+    --bg-active: #2B2B36;
+
+    /* === Structural Hairlines (Strict Scope Only) === */
+    --border-structural: rgba(255, 255, 255, 0.08); /* Icon Rail, Slide-Over Drawer, tooltips, major dividers */
+    --border-subtle: rgba(255, 255, 255, 0.05);     /* Table row separators, horizontal chart gridlines */
+
+    /* === Typography === */
+    --font-sans: 'DM Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-mono: 'DM Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+    --text-primary: #F2F2F5;
+    --text-secondary: #9A9AA6;
+    --text-muted: #656572;
+
+    /* === Primary Brand / Interaction Accent (Institutional Steel Blue) === */
+    --accent-primary: #5B8DEF;
+    --accent-primary-hover: #73A0F5;
+    --accent-primary-muted: rgba(91, 141, 239, 0.14);
+
+    /* === Semantic Status (Desaturated for Dark Mode) === */
+    --semantic-positive: #34B37E;
+    --semantic-positive-bg: rgba(52, 179, 126, 0.12);
+    --semantic-warning: #D99B26;
+    --semantic-warning-bg: rgba(217, 155, 38, 0.12);
+    --semantic-negative: #E05260;
+    --semantic-negative-bg: rgba(224, 82, 96, 0.12);
+
+    /* === Categorical Data Palette (Distinct Hues, Matched Luminance) === */
+    --cat-1: #5B8DEF;     /* Steel Blue */
+    --cat-2: #34B37E;     /* Sage Emerald */
+    --cat-3: #D99B26;     /* Warm Amber */
+    --cat-4: #D96B78;     /* Muted Coral */
+    --cat-5: #4EA8B8;     /* Slate Teal */
+    --cat-other: #6E7385; /* Always reserved for "Other" */
+
+    /* === Spacing & Radii === */
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-full: 9999px;
+    --space-page-x: 32px;
+    --space-page-y: 24px;
+    --space-grid-gap: 16px;
+
+    /* === Layout Geometry === */
+    --rail-width: 60px;
+    --mobile-nav-height: 56px;
+    --container-max: 1600px;
+
+    /* === Motion === */
+    --ease-ui: 0.16s ease;
+
+    /* === Backward-Compatible Legacy Aliases (for unmigrated views) === */
+    --bg-primary: var(--bg-canvas);
+    --bg-secondary: #101014;
+    --bg-card: var(--bg-surface);
+    --border-color: var(--border-structural);
+    --text-tertiary: var(--text-muted);
+    --accent: var(--accent-primary);
+    --accent-dim: #4674CE;
+    --accent-secondary: var(--cat-2);
+    --success: var(--semantic-positive);
+    --success-dim: #269164;
+    --warning: var(--semantic-warning);
+    --warning-dim: #B57F1A;
+    --danger: var(--semantic-negative);
+    --danger-dim: #BD3E4B;
+}

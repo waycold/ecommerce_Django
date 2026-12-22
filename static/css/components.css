@@ -1,0 +1,707 @@
+/*
+ * static/css/components.css
+ *
+ * Reusable UI primitives for the Analytics Portal ("Sober, Analytical & Anti-AI Slop").
+ * Strictly borderless cards separated via tonal elevation.
+ * Only structural hairlines appear on the Slide-Over Drawer edge and table row dividers.
+ */
+
+[hidden] {
+    display: none !important;
+}
+
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+/* ==========================================================================
+   Buttons
+   ========================================================================== */
+.btn-ui {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    height: 36px;
+    padding: 0 13px;
+    border: none;
+    border-radius: var(--radius-sm);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color var(--ease-ui), color var(--ease-ui);
+}
+
+.btn-ui--ghost {
+    background-color: transparent;
+    color: var(--text-secondary);
+}
+
+.btn-ui--ghost:hover {
+    background-color: var(--bg-elevated);
+    color: var(--text-primary);
+}
+
+.btn-ui--surface {
+    background-color: var(--bg-surface);
+    color: var(--text-primary);
+    height: 36px;
+    padding: 0 13px;
+}
+
+.btn-ui--surface:hover {
+    background-color: var(--bg-elevated);
+    color: var(--text-primary);
+}
+
+.btn-ui--secondary {
+    background-color: var(--bg-elevated);
+    color: var(--text-primary);
+}
+
+.btn-ui--secondary:hover {
+    background-color: var(--bg-active);
+    color: var(--text-primary);
+}
+
+.btn-ui--secondary.disabled,
+.btn-ui--secondary:disabled {
+    pointer-events: none;
+    opacity: 0.6;
+}
+
+.btn-ui--primary {
+    background-color: var(--accent-primary);
+    color: var(--bg-canvas);
+    font-weight: 600;
+}
+
+.btn-ui--primary:hover {
+    background-color: var(--accent-primary-hover);
+    color: var(--bg-canvas);
+}
+
+/* ==========================================================================
+   Surface Card (Strictly Borderless)
+   ========================================================================== */
+.surface-card {
+    background-color: var(--bg-surface);
+    border: none;
+    border-radius: var(--radius-md);
+    padding: 20px;
+    min-width: 0;
+}
+
+.card-title-ui {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--font-sans);
+    font-size: 15px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    color: var(--text-primary);
+    margin: 0;
+}
+
+.card-subtitle-ui {
+    font-family: var(--font-sans);
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin: 3px 0 0;
+}
+
+/* ==========================================================================
+   KPI Card (No Icons, No Sparklines, Borderless Surface)
+   ========================================================================== */
+.kpi-card {
+    background-color: var(--bg-surface);
+    border: none;
+    border-radius: var(--radius-md);
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+    transition: background-color var(--ease-ui);
+}
+
+.kpi-card:hover {
+    background-color: #1C1C24;
+}
+
+.kpi-card__label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-secondary);
+    line-height: 1.2;
+}
+
+.kpi-card__value-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.kpi-card__value {
+    font-family: var(--font-mono);
+    font-size: 28px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+    color: var(--text-primary);
+    text-align: right;
+    overflow-wrap: anywhere;
+}
+
+.kpi-card__meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: auto;
+    min-width: 0;
+    flex-wrap: wrap;
+}
+
+.kpi-card__context {
+    font-family: var(--font-sans);
+    font-size: 12px;
+    color: var(--text-secondary);
+    line-height: 1.3;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+/* ==========================================================================
+   Semantic Delta Pill
+   ========================================================================== */
+.delta-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: var(--radius-sm);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.35;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.delta-pill.positive {
+    color: var(--semantic-positive);
+    background-color: var(--semantic-positive-bg);
+}
+
+.delta-pill.warning {
+    color: var(--semantic-warning);
+    background-color: var(--semantic-warning-bg);
+}
+
+.delta-pill.negative {
+    color: var(--semantic-negative);
+    background-color: var(--semantic-negative-bg);
+}
+
+.delta-pill.neutral {
+    color: var(--text-secondary);
+    background-color: var(--bg-elevated);
+}
+
+/* ==========================================================================
+   Business Signals Strip (3-col Diagnostic Insights)
+   ========================================================================== */
+.signal-strip {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-grid-gap);
+}
+
+.signal-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    width: 100%;
+    text-align: left;
+    background-color: var(--bg-surface);
+    border: none;
+    border-radius: var(--radius-md);
+    padding: 14px 18px;
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    text-decoration: none;
+    cursor: pointer;
+    min-width: 0;
+    transition: background-color var(--ease-ui);
+}
+
+.signal-item:hover {
+    background-color: var(--bg-elevated);
+}
+
+.signal-item__body {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.signal-item__label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-secondary);
+}
+
+.signal-item__dot {
+    width: 6px;
+    height: 6px;
+    border-radius: var(--radius-full);
+    background-color: var(--accent-primary);
+    flex-shrink: 0;
+}
+
+.signal-item__text {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.signal-item__chevron {
+    font-size: 16px;
+    line-height: 1;
+    color: var(--text-muted);
+    flex-shrink: 0;
+    transition: transform var(--ease-ui), color var(--ease-ui);
+}
+
+.signal-item:hover .signal-item__chevron {
+    transform: translateX(2px);
+    color: var(--text-primary);
+}
+
+.signal-item.is-warning .signal-item__dot {
+    background-color: var(--semantic-warning);
+}
+
+.signal-item.is-warning .signal-item__label {
+    color: var(--semantic-warning);
+}
+
+@media (max-width: 900px) {
+    .signal-strip {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* ==========================================================================
+   Segmented Control (Metric & Tab Switchers)
+   ========================================================================== */
+.segmented-control {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 3px;
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-elevated);
+    flex-shrink: 0;
+}
+
+.segmented-control__btn {
+    border: none;
+    background-color: transparent;
+    color: var(--text-secondary);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 5px 11px;
+    border-radius: 4px;
+    line-height: 1.2;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color var(--ease-ui), color var(--ease-ui);
+}
+
+.segmented-control__btn:hover {
+    color: var(--text-primary);
+}
+
+.segmented-control__btn.is-active,
+.segmented-control__btn[aria-pressed="true"],
+.segmented-control__btn[aria-selected="true"] {
+    background-color: var(--bg-active);
+    color: var(--text-primary);
+}
+
+/* ==========================================================================
+   Active Cross-Filter Chip
+   ========================================================================== */
+.filter-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 26px;
+    padding: 0 10px 0 11px;
+    border-radius: var(--radius-full);
+    background-color: var(--accent-primary-muted);
+    color: var(--accent-primary-hover);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background-color var(--ease-ui), color var(--ease-ui);
+}
+
+.filter-chip:hover {
+    background-color: rgba(91, 141, 239, 0.22);
+    color: var(--text-primary);
+}
+
+.filter-chip__close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    line-height: 1;
+    opacity: 0.85;
+}
+
+/* ==========================================================================
+   Data Table & Scroll Container
+   ========================================================================== */
+.table-scroll {
+    overflow-x: auto;
+    max-inline-size: 100%;
+    container-type: inline-size;
+}
+
+.data-table {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 820px;
+}
+
+.data-table thead th {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+    background-color: var(--bg-surface);
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-secondary);
+    padding: 12px 14px;
+    text-align: left;
+    white-space: nowrap;
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.data-table thead th:first-child,
+.data-table tbody td:first-child {
+    padding-left: 20px;
+}
+
+.data-table thead th:last-child,
+.data-table tbody td:last-child {
+    padding-right: 20px;
+}
+
+.data-table thead th.num,
+.data-table tbody td.num {
+    text-align: right;
+}
+
+.data-table tbody tr {
+    height: 48px;
+}
+
+.data-table tbody td {
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--border-subtle);
+    font-size: 13px;
+    color: var(--text-secondary);
+    vertical-align: middle;
+}
+
+.data-table tbody tr.product-row {
+    cursor: pointer;
+    transition: background-color var(--ease-ui);
+}
+
+.data-table tbody tr.product-row:hover {
+    background-color: var(--bg-elevated);
+}
+
+.data-table tbody tr.product-row:hover td:first-child {
+    box-shadow: inset 3px 0 0 var(--accent-primary);
+}
+
+.data-table tbody tr.product-row.is-selected {
+    background-color: var(--accent-primary-muted);
+}
+
+.data-table tbody tr.product-row.is-selected td:first-child {
+    box-shadow: inset 3px 0 0 var(--accent-primary);
+}
+
+.data-table td.num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    color: var(--text-primary);
+}
+
+.cat-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 9px;
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-elevated);
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 1.3;
+    white-space: nowrap;
+}
+
+.cat-pill__dot {
+    width: 6px;
+    height: 6px;
+    border-radius: var(--radius-full);
+    flex-shrink: 0;
+}
+
+.rev-bar-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 5px;
+    min-width: 112px;
+}
+
+.rev-bar-track {
+    width: 100%;
+    height: 3px;
+    border-radius: var(--radius-full);
+    background-color: var(--accent-primary-muted);
+    overflow: hidden;
+}
+
+.rev-bar-fill {
+    height: 100%;
+    border-radius: var(--radius-full);
+    background-color: var(--accent-primary);
+}
+
+.row-chevron {
+    display: inline-block;
+    font-size: 16px;
+    line-height: 1;
+    color: var(--text-muted);
+    transition: transform var(--ease-ui), color var(--ease-ui);
+}
+
+.data-table tbody tr.product-row:hover .row-chevron,
+.data-table tbody tr.product-row.is-selected .row-chevron {
+    transform: translateX(2px);
+    color: var(--accent-primary-hover);
+}
+
+/* ==========================================================================
+   Non-Modal Slide-Over Drawer (<dialog>)
+   ========================================================================== */
+dialog.slide-drawer {
+    position: fixed;
+    inset-block: 0;
+    inset-inline-end: 0;
+    inset-inline-start: auto;
+    width: min(500px, 100vw);
+    height: 100vh;
+    height: 100dvh;
+    max-height: 100vh;
+    max-width: 100vw;
+    margin: 0;
+    padding: 0;
+    background-color: var(--bg-surface);
+    color: var(--text-primary);
+    border: none;
+    border-left: 1px solid var(--border-structural);
+    box-shadow: -20px 0 48px rgba(0, 0, 0, 0.5);
+    z-index: 150;
+    opacity: 0;
+    transform: translateX(24px);
+    transition:
+        opacity 0.2s ease,
+        transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+        display 0.22s allow-discrete;
+}
+
+/* Scope display strictly to [open] so closed <dialog> stays hidden */
+dialog.slide-drawer[open] {
+    display: flex;
+    flex-direction: column;
+    opacity: 1;
+    transform: translateX(0);
+}
+
+dialog.slide-drawer::backdrop {
+    background-color: rgba(0, 0, 0, 0.5);
+}
+
+@starting-style {
+    dialog.slide-drawer[open] {
+        opacity: 0;
+        transform: translateX(24px);
+    }
+}
+
+/* ==========================================================================
+   Custom Range Slider (shared primitive for upcoming views)
+   ========================================================================== */
+.range-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 4px;
+    border-radius: var(--radius-full);
+    background-color: var(--bg-elevated);
+    outline: none;
+    cursor: pointer;
+}
+
+.range-slider::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: var(--radius-full);
+    background: transparent;
+}
+
+.range-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: var(--radius-full);
+    background-color: var(--accent-primary);
+    border: none;
+    margin-top: -5px;
+    cursor: pointer;
+    transition: background-color var(--ease-ui), transform var(--ease-ui);
+}
+
+.range-slider::-webkit-slider-thumb:hover {
+    background-color: var(--accent-primary-hover);
+    transform: scale(1.1);
+}
+
+.range-slider::-moz-range-track {
+    height: 4px;
+    border-radius: var(--radius-full);
+    background-color: var(--bg-elevated);
+}
+
+.range-slider::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    border-radius: var(--radius-full);
+    background-color: var(--accent-primary);
+    border: none;
+    cursor: pointer;
+}
+
+/* ==========================================================================
+   Methodology Info Tooltips (.info-tip & shared .bi-info-popover)
+   ========================================================================== */
+.info-tip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 15px;
+    height: 15px;
+    margin-left: 0;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: var(--radius-full);
+    background-color: transparent;
+    color: var(--text-secondary);
+    font-family: var(--font-sans);
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1;
+    cursor: help;
+    flex-shrink: 0;
+    transition: color var(--ease-ui), border-color var(--ease-ui), background-color var(--ease-ui);
+}
+
+.info-tip:hover,
+.info-tip:focus-visible {
+    color: var(--text-primary);
+    border-color: rgba(255, 255, 255, 0.34);
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+.bi-info-popover {
+    position: fixed;
+    max-width: 240px;
+    background-color: var(--bg-elevated);
+    border: 1px solid var(--border-structural);
+    border-radius: var(--radius-sm);
+    padding: 8px 10px;
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 1.45;
+    color: var(--text-secondary);
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
+    z-index: 300;
+    pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    dialog.slide-drawer,
+    .kpi-card,
+    .signal-item,
+    .signal-item__chevron,
+    .row-chevron,
+    .info-tip,
+    .range-slider::-webkit-slider-thumb {
+        transition: none;
+    }
+}
