@@ -20,25 +20,9 @@ runs again against the current os.environ, while config.settings.base stays
 cached (its own load_dotenv() already ran once at pytest-django startup).
 """
 
-import importlib
-import sys
-
 import pytest
 
-
-def _import_fresh_production_settings():
-    sys.modules.pop('config.settings.production', None)
-    return importlib.import_module('config.settings.production')
-
-
-def _import_fresh_testing_settings():
-    sys.modules.pop('config.settings.testing', None)
-    return importlib.import_module('config.settings.testing')
-
-
-def _import_fresh_local_settings():
-    sys.modules.pop('config.settings.local', None)
-    return importlib.import_module('config.settings.local')
+from tests.conftest import import_fresh_settings
 
 
 def _set_other_required_production_env(monkeypatch):
@@ -58,7 +42,7 @@ class TestProductionUsesCloudinaryWhenConfigured:
         monkeypatch.setenv('CLOUDINARY_API_KEY', 'test-cloudinary-api-key')
         monkeypatch.setenv('CLOUDINARY_API_SECRET', 'test-cloudinary-api-secret')
 
-        module = _import_fresh_production_settings()
+        module = import_fresh_settings(monkeypatch, 'config.settings.production')
 
         assert module.STORAGES['default']['BACKEND'] == 'cloudinary_storage.storage.MediaCloudinaryStorage'
         assert module.CLOUDINARY_STORAGE == {
@@ -84,7 +68,7 @@ class TestProductionCloudinaryFailFast:
         monkeypatch.delenv('CLOUDINARY_API_SECRET', raising=False)
 
         with pytest.raises(ValueError, match='CLOUDINARY'):
-            _import_fresh_production_settings()
+            import_fresh_settings(monkeypatch, 'config.settings.production')
 
     def test_missing_only_api_secret_raises(self, monkeypatch):
         """All three are required -- two out of three set is still a
@@ -95,7 +79,7 @@ class TestProductionCloudinaryFailFast:
         monkeypatch.delenv('CLOUDINARY_API_SECRET', raising=False)
 
         with pytest.raises(ValueError, match='CLOUDINARY'):
-            _import_fresh_production_settings()
+            import_fresh_settings(monkeypatch, 'config.settings.production')
 
 
 class TestLocalAndTestingKeepFileSystemStorage:
@@ -110,7 +94,7 @@ class TestLocalAndTestingKeepFileSystemStorage:
         monkeypatch.setenv('CLOUDINARY_API_KEY', 'test-cloudinary-api-key')
         monkeypatch.setenv('CLOUDINARY_API_SECRET', 'test-cloudinary-api-secret')
 
-        module = _import_fresh_testing_settings()
+        module = import_fresh_settings(monkeypatch, 'config.settings.testing')
 
         assert module.STORAGES['default']['BACKEND'] == 'django.core.files.storage.FileSystemStorage'
 
@@ -119,7 +103,7 @@ class TestLocalAndTestingKeepFileSystemStorage:
         monkeypatch.setenv('CLOUDINARY_API_KEY', 'test-cloudinary-api-key')
         monkeypatch.setenv('CLOUDINARY_API_SECRET', 'test-cloudinary-api-secret')
 
-        module = _import_fresh_local_settings()
+        module = import_fresh_settings(monkeypatch, 'config.settings.local')
 
         assert module.STORAGES['default']['BACKEND'] == 'django.core.files.storage.FileSystemStorage'
 

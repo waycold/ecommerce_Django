@@ -20,7 +20,7 @@ import hashlib
 import json
 
 from django.conf import settings
-from django.test import TestCase, Client
+from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
@@ -59,56 +59,58 @@ class RagServiceFixtureMixin:
     unrelated 'Books' item, one inactive item (should never surface),
     and one item deliberately left without an embedding."""
 
-    def _build_catalog(self):
-        self.electronics = Category.objects.create(name="Electronics")
-        self.books = Category.objects.create(name="Books")
-        self.toys = Category.objects.create(name="Toys")
+    @classmethod
+    def _build_catalog(cls):
+        cls.electronics = Category.objects.create(name="Electronics")
+        cls.books = Category.objects.create(name="Books")
+        cls.toys = Category.objects.create(name="Toys")
 
-        self.sony = Brand.objects.create(name="Sony")
-        self.generic = Brand.objects.create(name="Generic")
-        self.zeta = Brand.objects.create(name="Zeta")
+        cls.sony = Brand.objects.create(name="Sony")
+        cls.generic = Brand.objects.create(name="Generic")
+        cls.zeta = Brand.objects.create(name="Zeta")
 
-        self.supplier = Supplier.objects.create(name="Acme", country="USA")
+        cls.supplier = Supplier.objects.create(name="Acme", country="USA")
 
-        self.item_a = Item.objects.create(
+        cls.item_a = Item.objects.create(
             title="Wireless Headphones", description="Great sound", price=50, cost=20,
-            stock=10, category=self.electronics, brand=self.sony, supplier=self.supplier,
+            stock=10, category=cls.electronics, brand=cls.sony, supplier=cls.supplier,
         )
-        self.item_b = Item.objects.create(
+        cls.item_b = Item.objects.create(
             title="Bluetooth Speaker", description="Loud and portable", price=80, cost=30,
-            stock=0, category=self.electronics, brand=self.sony, supplier=self.supplier,
+            stock=0, category=cls.electronics, brand=cls.sony, supplier=cls.supplier,
         )
-        self.item_c = Item.objects.create(
+        cls.item_c = Item.objects.create(
             title="Mystery Novel", description="A thrilling read", price=15, cost=5,
-            stock=5, category=self.books, brand=self.generic, supplier=self.supplier,
+            stock=5, category=cls.books, brand=cls.generic, supplier=cls.supplier,
         )
-        self.item_d_inactive = Item.objects.create(
+        cls.item_d_inactive = Item.objects.create(
             title="Discontinued Toy", price=9, cost=3, stock=3,
-            category=self.toys, brand=self.zeta, supplier=self.supplier, is_active=False,
+            category=cls.toys, brand=cls.zeta, supplier=cls.supplier, is_active=False,
         )
-        self.item_e_no_embedding = Item.objects.create(
+        cls.item_e_no_embedding = Item.objects.create(
             title="No Embedding Yet", price=25, cost=10, stock=1,
-            category=self.electronics, brand=self.sony, supplier=self.supplier,
+            category=cls.electronics, brand=cls.sony, supplier=cls.supplier,
         )
 
-        self.vec_a = _vector(0, 1.0)
-        self.vec_b = _vector(0, 0.9)
-        self.vec_b[1] = 0.1  # close to A, not identical
-        self.vec_c = _vector(EMBEDDING_DIM - 1, 1.0)  # orthogonal to A/B
-        self.vec_d = _vector(0, 1.0)  # would match the query if is_active weren't filtered
+        cls.vec_a = _vector(0, 1.0)
+        cls.vec_b = _vector(0, 0.9)
+        cls.vec_b[1] = 0.1  # close to A, not identical
+        cls.vec_c = _vector(EMBEDDING_DIM - 1, 1.0)  # orthogonal to A/B
+        cls.vec_d = _vector(0, 1.0)  # would match the query if is_active weren't filtered
 
         now = timezone.now()
-        ItemEmbedding.objects.create(item=self.item_a, vector=self.vec_a, content_hash="a" * 64, source_updated_at=now)
-        ItemEmbedding.objects.create(item=self.item_b, vector=self.vec_b, content_hash="b" * 64, source_updated_at=now)
-        ItemEmbedding.objects.create(item=self.item_c, vector=self.vec_c, content_hash="c" * 64, source_updated_at=now)
-        ItemEmbedding.objects.create(item=self.item_d_inactive, vector=self.vec_d, content_hash="d" * 64, source_updated_at=now)
+        ItemEmbedding.objects.create(item=cls.item_a, vector=cls.vec_a, content_hash="a" * 64, source_updated_at=now)
+        ItemEmbedding.objects.create(item=cls.item_b, vector=cls.vec_b, content_hash="b" * 64, source_updated_at=now)
+        ItemEmbedding.objects.create(item=cls.item_c, vector=cls.vec_c, content_hash="c" * 64, source_updated_at=now)
+        ItemEmbedding.objects.create(item=cls.item_d_inactive, vector=cls.vec_d, content_hash="d" * 64, source_updated_at=now)
 
-        self.query_vector = _vector(0, 1.0)  # identical to vec_a
+        cls.query_vector = _vector(0, 1.0)  # identical to vec_a
 
 
 class VectorSearchServiceTests(RagServiceFixtureMixin, TestCase):
-    def setUp(self):
-        self._build_catalog()
+    @classmethod
+    def setUpTestData(cls):
+        cls._build_catalog()
 
     def test_orders_by_similarity_and_excludes_inactive_and_unembedded(self):
         result, status = vector_search_service(
@@ -179,8 +181,9 @@ class VectorSearchServiceTests(RagServiceFixtureMixin, TestCase):
 
 
 class SimilarItemsServiceTests(RagServiceFixtureMixin, TestCase):
-    def setUp(self):
-        self._build_catalog()
+    @classmethod
+    def setUpTestData(cls):
+        cls._build_catalog()
 
     def test_excludes_reference_item_and_orders_by_similarity(self):
         result, status = find_similar_items_service(item_id=self.item_a.id, top_k=5, exclude_out_of_stock=False)
@@ -386,15 +389,16 @@ class MarkEmbeddingErrorServiceTests(TestCase):
 
 
 class VerifyItemsServiceTests(TestCase):
-    def setUp(self):
+    @classmethod
+    def setUpTestData(cls):
         category = Category.objects.create(name="Electronics")
         brand = Brand.objects.create(name="Sony")
         supplier = Supplier.objects.create(name="Acme", country="USA")
-        self.item_a = Item.objects.create(
+        cls.item_a = Item.objects.create(
             title="Widget A", price=10, cost=5, stock=1, category=category, brand=brand,
             supplier=supplier, slug="widget-a",
         )
-        self.item_b = Item.objects.create(
+        cls.item_b = Item.objects.create(
             title="Widget B", price=20, cost=8, stock=2, category=category, brand=brand,
             supplier=supplier, slug="widget-b",
         )
@@ -438,20 +442,21 @@ class VerifyItemsServiceTests(TestCase):
 
 
 class CatalogFacetsServiceTests(TestCase):
-    def setUp(self):
-        self.electronics = Category.objects.create(name="Electronics")
-        self.books = Category.objects.create(name="Books")
-        self.toys = Category.objects.create(name="Toys")  # only ever reachable via an inactive item
+    @classmethod
+    def setUpTestData(cls):
+        cls.electronics = Category.objects.create(name="Electronics")
+        cls.books = Category.objects.create(name="Books")
+        cls.toys = Category.objects.create(name="Toys")  # only ever reachable via an inactive item
 
-        self.sony = Brand.objects.create(name="Sony")
-        self.generic = Brand.objects.create(name="Generic")
-        self.zeta = Brand.objects.create(name="Zeta")  # only ever reachable via an inactive item
+        cls.sony = Brand.objects.create(name="Sony")
+        cls.generic = Brand.objects.create(name="Generic")
+        cls.zeta = Brand.objects.create(name="Zeta")  # only ever reachable via an inactive item
 
         supplier = Supplier.objects.create(name="Acme", country="USA")
 
-        Item.objects.create(title="A", price=10, cost=5, stock=1, category=self.electronics, brand=self.sony, supplier=supplier, is_active=True)
-        Item.objects.create(title="B", price=10, cost=5, stock=1, category=self.books, brand=self.generic, supplier=supplier, is_active=True)
-        Item.objects.create(title="C", price=10, cost=5, stock=1, category=self.toys, brand=self.zeta, supplier=supplier, is_active=False)
+        Item.objects.create(title="A", price=10, cost=5, stock=1, category=cls.electronics, brand=cls.sony, supplier=supplier, is_active=True)
+        Item.objects.create(title="B", price=10, cost=5, stock=1, category=cls.books, brand=cls.generic, supplier=supplier, is_active=True)
+        Item.objects.create(title="C", price=10, cost=5, stock=1, category=cls.toys, brand=cls.zeta, supplier=supplier, is_active=False)
 
     def test_both_facets_exclude_values_with_no_active_item(self):
         result, status = get_catalog_facets_service(facet="both")
@@ -484,18 +489,18 @@ class RagInternalViewsWiringTests(TestCase):
     thorough service-level tests above (which is where the actual business
     logic is exercised)."""
 
-    def setUp(self):
-        self.client = Client()
-        self.auth_headers = {'HTTP_X_INTERNAL_SECRET': settings.INTERNAL_API_SECRET}
+    @classmethod
+    def setUpTestData(cls):
+        cls.auth_headers = {'HTTP_X_INTERNAL_SECRET': settings.INTERNAL_API_SECRET}
 
         category = Category.objects.create(name="Electronics")
         brand = Brand.objects.create(name="Sony")
         supplier = Supplier.objects.create(name="Acme", country="USA")
-        self.item = Item.objects.create(
+        cls.item = Item.objects.create(
             title="Widget", price=10, cost=5, stock=1, category=category, brand=brand, supplier=supplier,
         )
         ItemEmbedding.objects.create(
-            item=self.item, vector=_vector(0, 1.0), content_hash="a" * 64, source_updated_at=timezone.now(),
+            item=cls.item, vector=_vector(0, 1.0), content_hash="a" * 64, source_updated_at=timezone.now(),
         )
 
     def test_vector_search_end_to_end_success(self):

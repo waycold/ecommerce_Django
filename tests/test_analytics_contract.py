@@ -158,13 +158,12 @@ class TestAnalyticsContract:
         assert response.status_code == 200
         data = response.json()
 
-        assert 'monthly_revenue' in data
-        assert 'avg_order_value' in data
+        assert data['monthly_revenue'] == 500.0
+        assert data['avg_order_value'] == 250.0
         assert 'current_month' in data
-        # Check either monthly_orders or monthly_orders_count
-        assert ('monthly_orders' in data or 'monthly_orders_count' in data)
-        assert ('active_customers' in data or 'active_customers_count' in data)
-        assert ('abandoned_carts' in data or 'abandoned_carts_count' in data)
+        assert data['monthly_orders'] == 2
+        assert data['active_customers'] == 2
+        assert data['abandoned_carts'] == 1
 
     def test_analytics_metrics_explicit_overview_and_kpis(self, client, analytics_sample_data):
         """
@@ -228,10 +227,10 @@ class TestAnalyticsContract:
         assert len(data['top_products']) > 0
 
         first_product = data['top_products'][0]
-        assert 'product_id' in first_product or 'item__id' in first_product or 'id' in first_product
-        assert 'title' in first_product
-        assert 'total_units_sold' in first_product
-        assert 'total_revenue_generated' in first_product
+        assert first_product['product_id'] == analytics_sample_data['item_1'].id
+        assert first_product['title'] == 'Smart Display 10'
+        assert first_product['total_units_sold'] == 2
+        assert first_product['total_revenue_generated'] == 400.0
 
     def test_analytics_metrics_all(self, client, analytics_sample_data):
         """
@@ -271,19 +270,16 @@ class TestAnalyticsContract:
         assert data['monthly_revenue'] == 500.0
 
         # Expected: 2 paid orders
-        monthly_orders = data.get('monthly_orders', data.get('monthly_orders_count'))
-        assert monthly_orders == 2
+        assert data['monthly_orders'] == 2
 
         # Expected: $500 / 2 orders = $250.0 average order value
         assert data['avg_order_value'] == 250.0
 
         # Expected: 2 distinct active customers (user_1 and user_2)
-        active_customers = data.get('active_customers', data.get('active_customers_count'))
-        assert active_customers == 2
+        assert data['active_customers'] == 2
 
         # Expected: 1 abandoned cart (order_pending)
-        abandoned_carts = data.get('abandoned_carts', data.get('abandoned_carts_count'))
-        assert abandoned_carts == 1
+        assert data['abandoned_carts'] == 1
 
         # Star product should be Smart Display 10 (2 units sold, $400 generated)
         star = data.get('top_product_star')

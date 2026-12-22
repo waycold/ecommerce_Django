@@ -29,6 +29,7 @@ repo's real apps/analytics/data/weights_config.json.
 import io
 import json
 import sys
+from unittest.mock import MagicMock
 
 import pytest
 from django.contrib.auth.models import User
@@ -186,13 +187,19 @@ class TestGenerateDataInteractiveGuardrail:
         assert Category.objects.count() == len(generator_service.CATEGORIES_LIST)
         assert "Successfully completed data generation!" in out.getvalue()
 
-    def test_force_alias_also_skips_confirmation(self, monkeypatch, fast_generation_tiny_config):
+    def test_force_alias_also_skips_confirmation(self, monkeypatch):
         monkeypatch.setattr("builtins.input", _unexpected_input)
+        mock_pipeline = MagicMock()
+        monkeypatch.setattr(
+            "apps.analytics.management.commands.generate_data.generate_dataset_pipeline",
+            mock_pipeline,
+        )
 
         out = io.StringIO()
         call_command("generate_data", "--force", "--seed", "1", stdout=out)
 
-        assert Item.objects.count() == len(FAKE_AMAZON_DATA["products"])
+        mock_pipeline.assert_called_once()
+        assert mock_pipeline.call_args.kwargs["seed"] == 1
         assert "Successfully completed data generation!" in out.getvalue()
 
 

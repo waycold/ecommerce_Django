@@ -1,24 +1,12 @@
-from django.test import TestCase
+from django.test import SimpleTestCase
 
 from apps.catalog.attribute_mapping import map_details_to_attributes
-from apps.catalog.models import Brand, Category, Item, ProductAttribute, Supplier
+from apps.catalog.models import Item, ProductAttribute
 
 
-class MapDetailsToAttributesTests(TestCase):
+class MapDetailsToAttributesTests(SimpleTestCase):
     def setUp(self):
-        self.brand = Brand.objects.create(name="Generic")
-        self.category = Category.objects.create(name="Electronics")
-        self.supplier = Supplier.objects.create(name="Acme", country="USA")
-        self.item = Item.objects.create(
-            title="Test Item",
-            price=10.00,
-            cost=5.00,
-            stock=1,
-            minimum_stock=1,
-            category=self.category,
-            brand=self.brand,
-            supplier=self.supplier,
-        )
+        self.item = Item(title="Test")
 
     def test_normal_details_dict_with_known_keys(self):
         details = {

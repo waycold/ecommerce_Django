@@ -135,7 +135,7 @@ class TestRequeuedTaskIsVisibleAgain:
         # this is exactly the "lost forever" bug.
         result, status_code = get_pending_embedding_tasks_service()
         assert status_code == 200
-        assert stale.pk not in [t['task_id'] for t in result['tasks']] and result['count'] == 0
+        assert str(stale.pk) not in [t['task_id'] for t in result['tasks']] and result['count'] == 0
 
         call_command("requeue_stale_embedding_tasks", "--minutes", "30")
 

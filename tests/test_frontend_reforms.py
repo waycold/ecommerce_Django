@@ -5,19 +5,15 @@ Comprehensive test suite validating:
 1. In-place profile address confirmation and submission guard on CheckoutView.
 2. Mandatory star rating selection (1-5) and comment body retention on validation failure.
 3. Conditional 'Remove from Cart' button visibility based on active order membership.
-4. Forecast service partial ongoing month (MTD) detection, proration, and regression slope protection.
 """
 
 from decimal import Decimal
-import calendar
 import pytest
 from django.contrib.auth.models import User
 from django.urls import reverse
-from django.utils import timezone
 
 from apps.catalog.models import Item, Comments, Category
 from apps.orders.models import Order, OrderItem, OrderStatus, Profile, PaymentMethod
-from apps.analytics.services.forecast_service import get_forecast_data
 
 
 @pytest.fixture
@@ -116,7 +112,11 @@ class TestCheckoutAddressEnforcement:
         assert response.url == '/'
 
         order.refresh_from_db()
-        assert order.status in [OrderStatus.PAID, OrderStatus.SHIPPED]
+        product_item.refresh_from_db()
+        assert order.status == OrderStatus.PAID
+        assert product_item.stock == 14
+        assert order.payment_method == PaymentMethod.CREDIT_CARD
+        assert order.ordered_date is not None
 
 
 @pytest.mark.django_db
@@ -160,6 +160,7 @@ class TestProductReviewReforms:
         resp1 = client.get(url)
         assert resp1.status_code == 200
         assert resp1.context['in_cart'] is False
+        assert "Remove from Cart" not in resp1.content.decode("utf-8")
 
         # Add to cart
         order = Order.objects.create(user=test_user, status=OrderStatus.PENDING)
@@ -169,31 +170,3 @@ class TestProductReviewReforms:
         assert resp2.status_code == 200
         assert resp2.context['in_cart'] is True
         assert "Remove from Cart" in resp2.content.decode("utf-8")
-
-
-@pytest.mark.django_db
-class TestForecastPartialMonthAndDiagnostics:
-    def test_forecast_returns_diagnostics_structure(self, db):
-        """get_forecast_data returns all expected diagnostic and partial-month keys."""
-        data = get_forecast_data()
-        assert 'cumulative_3m_projected' in data
-        assert 'confidence_margin' in data
-        assert 'peak_seasonality_month' in data
-        assert 'current_month_is_partial' in data
-        assert 'current_month_prorated_revenue' in data
-        assert isinstance(data['current_month_is_partial'], bool)
-
-    def test_forecast_service_prorates_ongoing_month(self, db, test_user, product_item):
-        """When an order exists in the ongoing month, current_month_is_partial is True and revenue is prorated."""
-        now = timezone.now()
-        Order.objects.create(
-            user=test_user,
-            status=OrderStatus.PAID,
-            total=Decimal("150.00"),
-            ordered_date=now,
-        )
-
-        data = get_forecast_data()
-        assert data['current_month_is_partial'] is True
-        assert data['current_month_prorated_revenue'] >= 150.0
-        assert any('(MTD)' in label for label in data['months_labels'])

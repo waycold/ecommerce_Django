@@ -16,15 +16,21 @@ import logging
 
 import httpx
 import pytest
+from django.conf import settings
 from django.test import override_settings
 
 from apps.catalog.models import EmbeddingSyncTask, Item
 
 
-@override_settings(AI_AGENT_GATEWAY_URL="http://gateway.invalid")
-def test_wake_failure_is_logged_as_warning(db, django_capture_on_commit_callbacks, caplog):
+def test_wake_failure_is_logged_as_warning(db, monkeypatch, django_capture_on_commit_callbacks, caplog):
     """A Gateway wake ping that raises must produce a visible warning log,
     not silence the exception."""
+
+    def _connect_error(*args, **kwargs):
+        raise httpx.ConnectError("connection refused")
+
+    monkeypatch.setattr(httpx, "post", _connect_error)
+
     with caplog.at_level(logging.WARNING, logger="apps.catalog.signals"):
         with django_capture_on_commit_callbacks(execute=True):
             Item.objects.create(
@@ -41,64 +47,120 @@ def test_wake_failure_is_logged_as_warning(db, django_capture_on_commit_callback
     assert "wake" in message.lower()
     assert "Gateway" in message
     # exc_info=True must be attached so the actual exception (connection
-    # error, timeout, whatever) is visible to whoever reads the logs.
+    # error, timeout, HTTP error, etc.) is visible to whoever reads the logs.
     assert warnings[0].exc_info is not None
 
 
-def test_item_save_does_not_raise_when_wake_ping_fails(db, monkeypatch, django_capture_on_commit_callbacks):
+@pytest.mark.parametrize(
+    "exc,title",
+    [
+        (httpx.ConnectError("connection refused"), "Gaming Mouse"),
+        (httpx.TimeoutException("timed out"), "USB-C Hub"),
+    ],
+    ids=["connect_error", "timeout"],
+)
+def test_item_save_does_not_raise_when_wake_ping_fails(
+    db, monkeypatch, django_capture_on_commit_callbacks, caplog, exc, title
+):
     """Creating/editing a product must never fail because the Gateway is
-    unreachable -- the wake ping is best-effort only."""
+    unreachable or times out -- the wake ping is best-effort only, the outbox
+    row is still created, and the failure is logged as a warning."""
 
     def _boom(*args, **kwargs):
-        raise httpx.ConnectError("connection refused")
+        raise exc
 
     monkeypatch.setattr(httpx, "post", _boom)
-
-    with django_capture_on_commit_callbacks(execute=True):
-        item = Item.objects.create(
-            title="Gaming Mouse",
-            description="High DPI optical sensor",
-            price=30,
-            cost=10,
-            stock=7,
-        )
-
-    # The save completed and the outbox row was still created despite the
-    # wake ping raising inside the on_commit callback.
-    assert item.pk is not None
-    assert EmbeddingSyncTask.objects.filter(item=item).exists()
-
-
-def test_item_save_does_not_raise_on_slow_unreachable_gateway(db, monkeypatch, django_capture_on_commit_callbacks, caplog):
-    """Simulates a hanging/unreachable Gateway (httpx raises its own timeout
-    exception) and confirms the save still completes and the failure is
-    logged -- this is the scenario the reduced WAKE_TIMEOUT_SECONDS bounds
-    in production."""
-
-    def _timeout(*args, **kwargs):
-        raise httpx.TimeoutException("timed out")
-
-    monkeypatch.setattr(httpx, "post", _timeout)
 
     with caplog.at_level(logging.WARNING, logger="apps.catalog.signals"):
         with django_capture_on_commit_callbacks(execute=True):
             item = Item.objects.create(
-                title="USB-C Hub",
-                description="Multiport adapter",
-                price=25,
-                cost=8,
-                stock=15,
+                title=title,
+                description="Wake failure regression item",
+                price=30,
+                cost=10,
+                stock=7,
             )
 
     assert item.pk is not None
     assert EmbeddingSyncTask.objects.filter(item=item).exists()
-    assert any(r.levelno == logging.WARNING for r in caplog.records)
+    warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
+    assert warnings
+    assert warnings[0].exc_info is not None
 
 
-@override_settings(AI_AGENT_GATEWAY_URL="http://gateway.invalid")
-def test_irrelevant_field_update_does_not_trigger_wake_or_log(db, django_capture_on_commit_callbacks, caplog):
+def test_wake_5xx_response_is_logged_as_warning(db, monkeypatch, django_capture_on_commit_callbacks, caplog):
+    """An HTTP 5xx response from the Gateway wake endpoint must raise via
+    raise_for_status() and be logged as a warning with exc_info attached,
+    while still allowing the Item save and outbox row to succeed."""
+
+    def _server_error(*args, **kwargs):
+        return httpx.Response(
+            500,
+            request=httpx.Request("POST", "http://test/internal/embeddings/wake"),
+        )
+
+    monkeypatch.setattr(httpx, "post", _server_error)
+
+    with caplog.at_level(logging.WARNING, logger="apps.catalog.signals"):
+        with django_capture_on_commit_callbacks(execute=True):
+            item = Item.objects.create(
+                title="Mechanical Numpad",
+                description="Bluetooth macro pad",
+                price=40,
+                cost=15,
+                stock=4,
+            )
+
+    assert item.pk is not None
+    assert EmbeddingSyncTask.objects.filter(item=item).exists()
+    warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
+    assert warnings, "expected a warning log record for the 5xx wake response"
+    assert warnings[0].exc_info is not None
+
+
+@override_settings(
+    AI_AGENT_GATEWAY_URL="http://gateway.test",
+    INTERNAL_API_SECRET="test-wake-secret",
+)
+def test_wake_ping_calls_expected_url_headers_and_timeout(db, monkeypatch, django_capture_on_commit_callbacks):
+    """Verify the wake ping targets the configured Gateway endpoint with the
+    internal shared-secret header and the bounded 0.5s timeout."""
+    captured = {}
+
+    def _capture(url, **kwargs):
+        captured["url"] = url
+        captured["kwargs"] = kwargs
+        return httpx.Response(200, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", _capture)
+
+    with django_capture_on_commit_callbacks(execute=True):
+        Item.objects.create(
+            title="Ergonomic Stand",
+            description="Adjustable aluminum laptop stand",
+            price=45,
+            cost=18,
+            stock=12,
+        )
+
+    assert captured["url"] == f"{settings.AI_AGENT_GATEWAY_URL}/internal/embeddings/wake"
+    assert captured["kwargs"]["headers"] == {"X-Internal-Secret": settings.INTERNAL_API_SECRET}
+    assert captured["kwargs"]["timeout"] == 0.5
+
+
+def test_irrelevant_field_update_does_not_trigger_wake_or_log(
+    db, monkeypatch, django_capture_on_commit_callbacks, caplog
+):
     """A save whose update_fields don't touch the embedded text should skip
     the whole _enqueue closure -- no task, no wake attempt, no log noise."""
+    calls = []
+
+    def _record(*args, **kwargs):
+        calls.append((args, kwargs))
+        return httpx.Response(200, request=httpx.Request("POST", "http://test/internal/embeddings/wake"))
+
+    monkeypatch.setattr(httpx, "post", _record)
+
     item = Item.objects.create(
         title="Desk Lamp",
         description="LED lamp",
@@ -107,6 +169,7 @@ def test_irrelevant_field_update_does_not_trigger_wake_or_log(db, django_capture
         stock=20,
     )
     EmbeddingSyncTask.objects.all().delete()
+    calls.clear()
     caplog.clear()
 
     with caplog.at_level(logging.WARNING, logger="apps.catalog.signals"):
@@ -115,4 +178,5 @@ def test_irrelevant_field_update_does_not_trigger_wake_or_log(db, django_capture
             item.save(update_fields=["stock"])
 
     assert not EmbeddingSyncTask.objects.filter(item=item).exists()
+    assert calls == []
     assert not any(r.levelno == logging.WARNING for r in caplog.records)

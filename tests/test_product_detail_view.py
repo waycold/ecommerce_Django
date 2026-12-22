@@ -67,8 +67,14 @@ class TestProductDetailViewImplementation:
         """
         url = reverse("catalog:product", kwargs={"slug": product_with_attributes_and_comments.slug})
         
-        # When rendering the detail view with prefetching, query count is bounded
-        response = client.get(url)
+        # Expect exactly 5 queries:
+        # 1. Item + select_related(category, supplier, brand)
+        # 2. Prefetch attributes
+        # 3. Prefetch comments
+        # 4. Prefetch comments__user
+        # 5. Prefetch comments__user__profile
+        with django_assert_num_queries(5):
+            response = client.get(url)
         assert response.status_code == 200
 
         # Validate that prefetched objects are accessible in the template context
@@ -77,11 +83,14 @@ class TestProductDetailViewImplementation:
         assert "attributes" in obj._prefetched_objects_cache
         assert "comments" in obj._prefetched_objects_cache
 
-        # Accessing attributes and comments uses cached queryset
-        attributes = list(obj.attributes.all())
-        assert len(attributes) == 5
-        comments = list(obj.comments.all())
-        assert len(comments) == 2
+        # Accessing attributes, comments, users, and user profiles must trigger zero extra queries
+        with django_assert_num_queries(0):
+            attributes = list(obj.attributes.all())
+            assert len(attributes) == 5
+            comments = list(obj.comments.all())
+            assert len(comments) == 2
+            cities = {c.user.profile.city for c in comments}
+            assert cities == {"San Francisco", "Austin"}
 
     def test_product_detail_hero_section_layout(self, client, product_with_attributes_and_comments):
         """
@@ -101,7 +110,8 @@ class TestProductDetailViewImplementation:
         assert "Available Stock:" in html
         assert "25 units" in html
         assert "Add to Cart" in html
-        assert "Remove" in html
+        assert "Remove from Cart" not in html
+        assert "legacy-remove" not in html
 
     def test_product_detail_expandable_description_section(self, client, product_with_attributes_and_comments):
         """
@@ -169,7 +179,9 @@ class TestProductDetailViewImplementation:
         html = response.content.decode("utf-8")
 
         assert "consultarProducto" in html
-        assert "Preguntar a la IA sobre este producto" in html
+        assert "Ask AI about this product" in html
+        assert "data-legacy-text" not in html
+        assert "Preguntar a la IA sobre este producto" not in html
         assert "window.AiChatWidget" in html
         assert "window.AiChatWidget.sendMessage" in html
         assert "Google Pixel 8 Pro" in html
@@ -193,3 +205,29 @@ class TestProductDetailViewImplementation:
         html_admin = resp_admin.content.decode("utf-8")
         assert "Admin Options" in html_admin
         assert "Edit Product" in html_admin
+
+
+@pytest.mark.django_db
+class TestProductDetailAIPromptCleanliness:
+    def test_product_detail_passes_clean_prompt_without_price_in_quotes(
+        self, client, product_with_attributes_and_comments
+    ):
+        """
+        Verify that consultarProducto passes the exact expected prompt string
+        without injecting the product price inside the title quotes.
+        """
+        url = reverse("catalog:product", kwargs={"slug": product_with_attributes_and_comments.slug})
+        response = client.get(url)
+        assert response.status_code == 200
+
+        html = response.content.decode("utf-8")
+        assert "consultarProducto" in html
+
+        expected_call = (
+            "window.AiChatWidget.sendMessage("
+            "'Hola, me interesa el producto \"' + nombre + '\". "
+            "¿Podrías darme más detalles, recomendaciones y disponibilidad?');"
+        )
+        assert expected_call in html
+        assert "Precio: $" not in html
+

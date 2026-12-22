@@ -1,7 +1,12 @@
-import pytest
 from decimal import Decimal
+import pytest
 from django.conf import settings
 from apps.catalog.models import Brand, Category, Item, Supplier
+from apps.catalog.services import (
+    detect_category_synonym_and_price_intent,
+    normalize_and_tokenize_query,
+    search_catalog_service,
+)
 
 
 @pytest.fixture
@@ -88,6 +93,7 @@ def catalog_setup(db):
         'brand_corsair': brand_corsair,
         'brand_logitech': brand_logitech,
         'brand_intel': brand_intel,
+        'supplier': supplier,
         'item_laptop': item_laptop,
         'item_keyboard': item_keyboard,
         'item_mouse': item_mouse,
@@ -96,24 +102,65 @@ def catalog_setup(db):
     }
 
 
-def _extract_items(data):
+class TestQueryNormalizationAndTokenization:
     """
-    Helper to extract items list from response dictionary or list.
+    Unit tests for normalize_and_tokenize_query service helper.
     """
-    if isinstance(data, list):
-        return data
-    if isinstance(data, dict):
-        if 'items' in data:
-            return data['items']
-        if 'results' in data:
-            return data['results']
-    return []
+
+    def test_normalize_empty_and_none_queries(self):
+        cleaned, tokens = normalize_and_tokenize_query(None)
+        assert cleaned == ""
+        assert tokens == []
+
+        cleaned, tokens = normalize_and_tokenize_query("")
+        assert cleaned == ""
+        assert tokens == []
+
+        cleaned, tokens = normalize_and_tokenize_query("    ")
+        assert cleaned == ""
+        assert tokens == []
+
+    def test_normalize_removes_price_prefix(self):
+        cleaned, tokens = normalize_and_tokenize_query("Gaming Laptop ROG (Precio: $1499.99)")
+        assert "Precio:" not in cleaned
+        assert "1499.99" in cleaned
+        assert "$" not in cleaned
+        assert "(" not in cleaned and ")" not in cleaned
+        assert "Gaming" in tokens
+        assert "Laptop" in tokens
+        assert "ROG" in tokens
+
+    def test_normalize_filters_stop_words(self):
+        query = "hola, busco una laptop para gaming con el mejor precio"
+        cleaned, tokens = normalize_and_tokenize_query(query)
+        lowered = [t.lower() for t in tokens]
+        assert "hola" not in lowered
+        assert "una" not in lowered
+        assert "para" not in lowered
+        assert "con" not in lowered
+        assert "el" not in lowered
+        assert "precio" not in lowered
+        assert "laptop" in lowered
+        assert "gaming" in lowered
+
+    def test_normalize_strips_punctuation_characters(self):
+        query = 'Core i9-13900K! "Processor": ($580.00)?'
+        cleaned, tokens = normalize_and_tokenize_query(query)
+        assert "!" not in cleaned
+        assert '"' not in cleaned
+        assert ":" not in cleaned
+        assert "$" not in cleaned
+        assert "?" not in cleaned
+        assert "Core" in tokens
+        assert "i9-13900K" in tokens
+        assert "Processor" in tokens
 
 
 @pytest.mark.django_db
 class TestCatalogSearchContract:
     """
-    Test suite for Contract 1: Catalog Search API (GET /api/v1/internal/catalog/search/).
+    Consolidated contract and refinement test suite for Catalog Search API
+    (GET /api/v1/internal/catalog/search/).
     """
 
     SEARCH_URL = '/api/v1/internal/catalog/search/'
@@ -133,7 +180,7 @@ class TestCatalogSearchContract:
         """
         response = client.get(
             self.SEARCH_URL,
-            HTTP_X_INTERNAL_SECRET='wrong-secret-token'
+            HTTP_X_INTERNAL_SECRET='wrong-secret-token',
         )
         assert response.status_code == 401
         data = response.json()
@@ -147,20 +194,20 @@ class TestCatalogSearchContract:
         response_post = client.post(
             self.SEARCH_URL,
             data={'q': 'Laptop'},
-            HTTP_X_INTERNAL_SECRET=secret
+            HTTP_X_INTERNAL_SECRET=secret,
         )
         assert response_post.status_code == 405
 
         response_put = client.put(
             self.SEARCH_URL,
             data={'q': 'Laptop'},
-            HTTP_X_INTERNAL_SECRET=secret
+            HTTP_X_INTERNAL_SECRET=secret,
         )
         assert response_put.status_code == 405
 
         response_delete = client.delete(
             self.SEARCH_URL,
-            HTTP_X_INTERNAL_SECRET=secret
+            HTTP_X_INTERNAL_SECRET=secret,
         )
         assert response_delete.status_code == 405
 
@@ -171,11 +218,10 @@ class TestCatalogSearchContract:
         secret = settings.INTERNAL_API_SECRET
         response = client.get(
             f"{self.SEARCH_URL}?q=Strix",
-            HTTP_X_INTERNAL_SECRET=secret
+            HTTP_X_INTERNAL_SECRET=secret,
         )
         assert response.status_code == 200
-        data = response.json()
-        items = _extract_items(data)
+        items = response.json()['items']
         assert len(items) == 1
         assert items[0]['id'] == catalog_setup['item_laptop'].id
         assert 'Gaming Laptop ROG Strix' in items[0]['title']
@@ -187,11 +233,10 @@ class TestCatalogSearchContract:
         secret = settings.INTERNAL_API_SECRET
         response = client.get(
             f"{self.SEARCH_URL}?q=Corsair",
-            HTTP_X_INTERNAL_SECRET=secret
+            HTTP_X_INTERNAL_SECRET=secret,
         )
         assert response.status_code == 200
-        data = response.json()
-        items = _extract_items(data)
+        items = response.json()['items']
         assert len(items) == 1
         assert items[0]['id'] == catalog_setup['item_keyboard'].id
 
@@ -202,11 +247,10 @@ class TestCatalogSearchContract:
         secret = settings.INTERNAL_API_SECRET
         response = client.get(
             f"{self.SEARCH_URL}?q=Processors",
-            HTTP_X_INTERNAL_SECRET=secret
+            HTTP_X_INTERNAL_SECRET=secret,
         )
         assert response.status_code == 200
-        data = response.json()
-        items = _extract_items(data)
+        items = response.json()['items']
         assert len(items) == 1
         assert items[0]['id'] == catalog_setup['item_cpu'].id
 
@@ -217,11 +261,10 @@ class TestCatalogSearchContract:
         secret = settings.INTERNAL_API_SECRET
         response = client.get(
             f"{self.SEARCH_URL}?q=powerhouse",
-            HTTP_X_INTERNAL_SECRET=secret
+            HTTP_X_INTERNAL_SECRET=secret,
         )
         assert response.status_code == 200
-        data = response.json()
-        items = _extract_items(data)
+        items = response.json()['items']
         assert len(items) == 1
         assert items[0]['id'] == catalog_setup['item_laptop'].id
 
@@ -232,12 +275,11 @@ class TestCatalogSearchContract:
         secret = settings.INTERNAL_API_SECRET
         response = client.get(
             f"{self.SEARCH_URL}?q=nonexistentitem12345",
-            HTTP_X_INTERNAL_SECRET=secret
+            HTTP_X_INTERNAL_SECRET=secret,
         )
         assert response.status_code == 200
         data = response.json()
-        items = _extract_items(data)
-        assert len(items) == 0
+        assert len(data['items']) == 0
         assert data.get('total_found', 0) == 0
 
     def test_catalog_search_filter_by_category_id(self, client, catalog_setup):
@@ -248,15 +290,16 @@ class TestCatalogSearchContract:
         cat_id = catalog_setup['cat_peripherals'].id
         response = client.get(
             f"{self.SEARCH_URL}?category={cat_id}",
-            HTTP_X_INTERNAL_SECRET=secret
+            HTTP_X_INTERNAL_SECRET=secret,
         )
         assert response.status_code == 200
-        data = response.json()
-        items = _extract_items(data)
+        items = response.json()['items']
         assert len(items) == 2
         item_ids = {r['id'] for r in items}
-        assert catalog_setup['item_keyboard'].id in item_ids
-        assert catalog_setup['item_mouse'].id in item_ids
+        assert item_ids == {
+            catalog_setup['item_keyboard'].id,
+            catalog_setup['item_mouse'].id,
+        }
 
     def test_catalog_search_filter_by_category_name(self, client, catalog_setup):
         """
@@ -265,15 +308,16 @@ class TestCatalogSearchContract:
         secret = settings.INTERNAL_API_SECRET
         response = client.get(
             f"{self.SEARCH_URL}?category=peripherals",
-            HTTP_X_INTERNAL_SECRET=secret
+            HTTP_X_INTERNAL_SECRET=secret,
         )
         assert response.status_code == 200
-        data = response.json()
-        items = _extract_items(data)
+        items = response.json()['items']
         assert len(items) == 2
         item_ids = {r['id'] for r in items}
-        assert catalog_setup['item_keyboard'].id in item_ids
-        assert catalog_setup['item_mouse'].id in item_ids
+        assert item_ids == {
+            catalog_setup['item_keyboard'].id,
+            catalog_setup['item_mouse'].id,
+        }
 
     def test_catalog_search_filter_by_nonexistent_category(self, client, catalog_setup):
         """
@@ -282,11 +326,10 @@ class TestCatalogSearchContract:
         secret = settings.INTERNAL_API_SECRET
         response = client.get(
             f"{self.SEARCH_URL}?category=NonExistentCategory",
-            HTTP_X_INTERNAL_SECRET=secret
+            HTTP_X_INTERNAL_SECRET=secret,
         )
         assert response.status_code == 200
-        data = response.json()
-        items = _extract_items(data)
+        items = response.json()['items']
         assert len(items) == 0
 
     def test_catalog_search_limit_parameter(self, client, catalog_setup):
@@ -296,12 +339,11 @@ class TestCatalogSearchContract:
         secret = settings.INTERNAL_API_SECRET
         response = client.get(
             f"{self.SEARCH_URL}?limit=2",
-            HTTP_X_INTERNAL_SECRET=secret
+            HTTP_X_INTERNAL_SECRET=secret,
         )
         assert response.status_code == 200
         data = response.json()
-        items = _extract_items(data)
-        assert len(items) == 2
+        assert len(data['items']) == 2
         assert data.get('limit') == 2
 
     def test_catalog_search_limit_invalid_string(self, client, catalog_setup):
@@ -311,7 +353,7 @@ class TestCatalogSearchContract:
         secret = settings.INTERNAL_API_SECRET
         response = client.get(
             f"{self.SEARCH_URL}?limit=invalid_number",
-            HTTP_X_INTERNAL_SECRET=secret
+            HTTP_X_INTERNAL_SECRET=secret,
         )
         assert response.status_code == 400
         data = response.json()
@@ -324,13 +366,13 @@ class TestCatalogSearchContract:
         secret = settings.INTERNAL_API_SECRET
         response_zero = client.get(
             f"{self.SEARCH_URL}?limit=0",
-            HTTP_X_INTERNAL_SECRET=secret
+            HTTP_X_INTERNAL_SECRET=secret,
         )
         assert response_zero.status_code == 400
 
         response_negative = client.get(
             f"{self.SEARCH_URL}?limit=-5",
-            HTTP_X_INTERNAL_SECRET=secret
+            HTTP_X_INTERNAL_SECRET=secret,
         )
         assert response_negative.status_code == 400
 
@@ -340,7 +382,7 @@ class TestCatalogSearchContract:
         """
         brand = Brand.objects.create(name="BulkBrand")
         category = Category.objects.create(name="BulkCat")
-        items = [
+        bulk_items = [
             Item(
                 title=f"Bulk Item {i}",
                 slug=f"bulk-item-{i}",
@@ -353,17 +395,16 @@ class TestCatalogSearchContract:
             )
             for i in range(60)
         ]
-        Item.objects.bulk_create(items)
+        Item.objects.bulk_create(bulk_items)
 
         secret = settings.INTERNAL_API_SECRET
         response = client.get(
             f"{self.SEARCH_URL}?limit=100",
-            HTTP_X_INTERNAL_SECRET=secret
+            HTTP_X_INTERNAL_SECRET=secret,
         )
         assert response.status_code == 200
         data = response.json()
-        items = _extract_items(data)
-        assert len(items) <= 50
+        assert len(data['items']) == 50
         assert data.get('limit') == 50
 
     def test_catalog_search_availability_and_absolute_urls(self, client, catalog_setup):
@@ -373,12 +414,11 @@ class TestCatalogSearchContract:
         secret = settings.INTERNAL_API_SECRET
         response = client.get(
             self.SEARCH_URL,
-            HTTP_X_INTERNAL_SECRET=secret
+            HTTP_X_INTERNAL_SECRET=secret,
         )
         assert response.status_code == 200
-        data = response.json()
-        items = _extract_items(data)
-        assert len(items) >= 4
+        items = response.json()['items']
+        assert len(items) == 4
 
         results_by_id = {r['id']: r for r in items}
 
@@ -396,27 +436,26 @@ class TestCatalogSearchContract:
         assert mouse_data['stock'] == 0
         assert mouse_data['url'].startswith('http://') or mouse_data['url'].startswith('https://')
 
-    def test_catalog_search_excludes_inactive_items(self, client, catalog_setup):
+    def test_search_excludes_inactive_items_even_with_exact_keyword_match(self, client, catalog_setup):
         """
-        Inactive items (is_active=False) must never be returned in search results.
+        Inactive items (is_active=False) must never be returned, even with an exact keyword match.
         """
         secret = settings.INTERNAL_API_SECRET
         response = client.get(
-            f"{self.SEARCH_URL}?q=Discontinued",
-            HTTP_X_INTERNAL_SECRET=secret
+            f"{self.SEARCH_URL}?q=Discontinued+Legacy",
+            HTTP_X_INTERNAL_SECRET=secret,
         )
         assert response.status_code == 200
-        data = response.json()
-        items = _extract_items(data)
+        items = response.json()['items']
         assert len(items) == 0
 
         # Also verify inactive item is not present in general catalog search
         response_all = client.get(
             f"{self.SEARCH_URL}?limit=50",
-            HTTP_X_INTERNAL_SECRET=secret
+            HTTP_X_INTERNAL_SECRET=secret,
         )
-        data_all = response_all.json()
-        items_all = _extract_items(data_all)
+        items_all = response_all.json()['items']
+        assert len(items_all) == 4
         all_ids = {r['id'] for r in items_all}
         assert catalog_setup['item_inactive'].id not in all_ids
 
@@ -427,30 +466,30 @@ class TestCatalogSearchContract:
         """
         secret = settings.INTERNAL_API_SECRET
         response = client.get(
-            f"{self.SEARCH_URL}?q=Gaming+Laptop+ROG+Strix+(Precio:+$1499.99)",
-            HTTP_X_INTERNAL_SECRET=secret
+            f"{self.SEARCH_URL}?q=Gaming+Laptop+ROG+Strix+(Precio:+%241499.99)",
+            HTTP_X_INTERNAL_SECRET=secret,
         )
         assert response.status_code == 200
-        data = response.json()
-        items = _extract_items(data)
+        items = response.json()['items']
         assert len(items) >= 1
         assert items[0]['id'] == catalog_setup['item_laptop'].id
 
     def test_catalog_search_multi_token_across_fields(self, client, catalog_setup):
         """
-        Queries with multiple tokens matching across title and brand (e.g. 'laptop rog asus')
+        Disordered multi-token queries across title and brand (e.g. 'laptop strix rog asus')
         successfully match the item and rank it at the top.
         """
         secret = settings.INTERNAL_API_SECRET
         response = client.get(
-            f"{self.SEARCH_URL}?q=laptop+rog+asus",
-            HTTP_X_INTERNAL_SECRET=secret
+            f"{self.SEARCH_URL}?q=laptop+strix+rog+asus",
+            HTTP_X_INTERNAL_SECRET=secret,
         )
         assert response.status_code == 200
-        data = response.json()
-        items = _extract_items(data)
+        items = response.json()['items']
         assert len(items) >= 1
         assert items[0]['id'] == catalog_setup['item_laptop'].id
+        assert items[0]['title'] == "Gaming Laptop ROG Strix"
+        assert items[0]['brand'] == "Asus"
 
     def test_catalog_search_stop_words_filtering(self, client, catalog_setup):
         """
@@ -459,26 +498,213 @@ class TestCatalogSearchContract:
         secret = settings.INTERNAL_API_SECRET
         response = client.get(
             f"{self.SEARCH_URL}?q=hola+me+interesa+el+producto+Mechanical+Keyboard+RGB",
-            HTTP_X_INTERNAL_SECRET=secret
+            HTTP_X_INTERNAL_SECRET=secret,
         )
         assert response.status_code == 200
-        data = response.json()
-        items = _extract_items(data)
+        items = response.json()['items']
         assert len(items) >= 1
         assert items[0]['id'] == catalog_setup['item_keyboard'].id
 
     def test_catalog_search_exact_match_priority(self, client, catalog_setup):
         """
-        Exact title matches are ranked higher than partial description/token matches.
+        Exact title matches are ranked higher than newer items whose description
+        contains the search tokens.
         """
+        # Created after item_keyboard so it has a higher ID; if ranking broke and
+        # fell back to -id ordering, this item would erroneously rank first.
+        desc_match_item = Item.objects.create(
+            title="USB Desk Hub",
+            description="Compatible with Mechanical Keyboard RGB setups",
+            price=Decimal("45.00"),
+            cost=Decimal("20.00"),
+            stock=10,
+            category=catalog_setup['cat_peripherals'],
+            brand=catalog_setup['brand_logitech'],
+            supplier=catalog_setup['supplier'],
+            is_active=True,
+        )
+
         secret = settings.INTERNAL_API_SECRET
         response = client.get(
             f"{self.SEARCH_URL}?q=Mechanical+Keyboard+RGB",
-            HTTP_X_INTERNAL_SECRET=secret
+            HTTP_X_INTERNAL_SECRET=secret,
+        )
+        assert response.status_code == 200
+        items = response.json()['items']
+        assert len(items) == 2
+        assert items[0]['id'] == catalog_setup['item_keyboard'].id
+        assert items[1]['id'] == desc_match_item.id
+
+    def test_search_with_brand_and_category_combination(self, client, catalog_setup):
+        """
+        Search combining brand and category names: 'Intel Processors Desktop'
+        must match Core i9 processor item.
+        """
+        secret = settings.INTERNAL_API_SECRET
+        response = client.get(
+            f"{self.SEARCH_URL}?q=Intel+Processors+Desktop",
+            HTTP_X_INTERNAL_SECRET=secret,
+        )
+        assert response.status_code == 200
+        items = response.json()['items']
+        assert len(items) >= 1
+        assert items[0]['id'] == catalog_setup['item_cpu'].id
+        assert items[0]['brand'] == "Intel"
+        assert items[0]['category'] == "Processors"
+
+    def test_search_partial_keywords_case_insensitive(self, client, catalog_setup):
+        """
+        Search with uppercase and lowercase variations: 'KEYBOARD rgb CORSAIR'
+        must match Corsair Mechanical Keyboard.
+        """
+        secret = settings.INTERNAL_API_SECRET
+        response = client.get(
+            f"{self.SEARCH_URL}?q=KEYBOARD+rgb+CORSAIR",
+            HTTP_X_INTERNAL_SECRET=secret,
+        )
+        assert response.status_code == 200
+        items = response.json()['items']
+        assert len(items) >= 1
+        assert items[0]['id'] == catalog_setup['item_keyboard'].id
+        assert items[0]['brand'] == "Corsair"
+
+    def test_search_structured_payload_fields(self, client, catalog_setup):
+        """
+        Verify that all mandatory fields are present in the response schema.
+        """
+        secret = settings.INTERNAL_API_SECRET
+        response = client.get(
+            f"{self.SEARCH_URL}?q=ROG+Strix",
+            HTTP_X_INTERNAL_SECRET=secret,
         )
         assert response.status_code == 200
         data = response.json()
-        items = _extract_items(data)
-        assert len(items) >= 1
-        assert items[0]['id'] == catalog_setup['item_keyboard'].id
+        assert 'total_found' in data
+        assert 'limit' in data
+        assert 'items' in data
 
+        item = data['items'][0]
+        for field in ['id', 'title', 'description', 'price', 'stock', 'is_available', 'category', 'brand', 'url']:
+            assert field in item, f"Missing expected field '{field}' in search item payload"
+
+    def test_search_empty_query_returns_latest_active_items(self, client, catalog_setup):
+        """
+        Query with whitespace only returns active catalog items up to limit.
+        """
+        secret = settings.INTERNAL_API_SECRET
+        response = client.get(
+            f"{self.SEARCH_URL}?q=+++",
+            HTTP_X_INTERNAL_SECRET=secret,
+        )
+        assert response.status_code == 200
+        items = response.json()['items']
+        assert len(items) == 4
+        matched_ids = [item['id'] for item in items]
+        assert catalog_setup['item_inactive'].id not in matched_ids
+
+
+@pytest.mark.django_db
+class TestCategorySynonymAndIntentMapping:
+    """
+    Validates English/Spanish synonym mappings and price intent modifiers.
+    Specifically tests queries like 'dime un libro barato' -> mapped to 'Books' category with budget sorting.
+    """
+
+    def test_synonym_normalization_and_category_detection(self):
+        cleaned, tokens = normalize_and_tokenize_query("dime un libro barato")
+        category, price_intent = detect_category_synonym_and_price_intent("dime un libro barato")
+        assert category == "Books"
+        assert price_intent == "asc"
+        assert "libro" in cleaned
+        assert "libro" in tokens
+
+    def test_search_catalog_with_libro_barato_query(self, db):
+        cat_books = Category.objects.create(name="Books")
+        cat_tech = Category.objects.create(name="Electronics")
+        brand = Brand.objects.create(name="Penguin")
+        supplier = Supplier.objects.create(name="BookDistributor", country="UK")
+
+        book_cheap = Item.objects.create(
+            title="Clean Code: A Handbook of Agile Software Craftsmanship",
+            description="Classic programming book on writing clean software",
+            price=Decimal("19.99"),
+            cost=Decimal("10.00"),
+            stock=10,
+            category=cat_books,
+            brand=brand,
+            supplier=supplier,
+            is_active=True,
+        )
+        book_expensive = Item.objects.create(
+            title="The Art of Computer Programming (Collector Edition)",
+            description="Comprehensive multi-volume algorithms reference book",
+            price=Decimal("199.99"),
+            cost=Decimal("120.00"),
+            stock=5,
+            category=cat_books,
+            brand=brand,
+            supplier=supplier,
+            is_active=True,
+        )
+        tech_item = Item.objects.create(
+            title="Wireless Mouse",
+            description="Optical mouse with USB receiver",
+            price=Decimal("15.00"),
+            cost=Decimal("8.00"),
+            stock=20,
+            category=cat_tech,
+            brand=brand,
+            supplier=supplier,
+            is_active=True,
+        )
+
+        res = search_catalog_service("dime un libro barato")
+        assert res["total_found"] == 2
+        assert res["mapped_category"] == "Books"
+        assert res["price_intent"] == "asc"
+
+        returned_ids = {item["id"] for item in res["items"]}
+        assert returned_ids == {book_cheap.id, book_expensive.id}
+        assert tech_item.id not in returned_ids
+
+        # The cheap book should be ranked first due to budget intent
+        first_item = res["items"][0]
+        assert first_item["id"] == book_cheap.id
+        assert first_item["price"] == 19.99
+
+    def test_search_catalog_with_spanish_synonyms(self, db):
+        cat_phones = Category.objects.create(name="Cell_Phones_and_Accessories")
+        cat_games = Category.objects.create(name="Video_Games")
+        brand = Brand.objects.create(name="Sony")
+        supplier = Supplier.objects.create(name="SupplierA", country="Japan")
+
+        phone = Item.objects.create(
+            title="Galaxy Ultra 5G",
+            description="Smartphone with AMOLED display",
+            price=Decimal("899.00"),
+            cost=Decimal("600.00"),
+            stock=8,
+            category=cat_phones,
+            brand=brand,
+            supplier=supplier,
+            is_active=True,
+        )
+        game = Item.objects.create(
+            title="Elden Ring",
+            description="Fantasy action RPG game",
+            price=Decimal("59.99"),
+            cost=Decimal("30.00"),
+            stock=15,
+            category=cat_games,
+            brand=brand,
+            supplier=supplier,
+            is_active=True,
+        )
+
+        res_celular = search_catalog_service("quiero comprar un celular")
+        assert res_celular["mapped_category"] == "Cell_Phones_and_Accessories"
+        assert any(item["id"] == phone.id for item in res_celular["items"])
+
+        res_juego = search_catalog_service("recomiéndame un videojuego")
+        assert res_juego["mapped_category"] == "Video_Games"
+        assert any(item["id"] == game.id for item in res_juego["items"])

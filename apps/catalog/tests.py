@@ -6,7 +6,6 @@ from apps.catalog.models import (
     Category,
     Brand,
     Supplier,
-    Comments,
     ItemEmbedding,
     ProductAttribute,
     EMBEDDING_DIM,
@@ -14,23 +13,24 @@ from apps.catalog.models import (
     EMBEDDING_TEXT_VERSION,
     build_embedding_text,
 )
-from apps.catalog.services import search_catalog_service, normalize_and_tokenize_query
+from apps.catalog.services import search_catalog_service
 
 
 class CatalogModelTests(TestCase):
-    def setUp(self):
-        self.brand = Brand.objects.create(name="Intel")
-        self.category = Category.objects.create(name="CPU")
-        self.supplier = Supplier.objects.create(name="TechCorp", country="USA")
-        self.item = Item.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        cls.brand = Brand.objects.create(name="Intel")
+        cls.category = Category.objects.create(name="CPU")
+        cls.supplier = Supplier.objects.create(name="TechCorp", country="USA")
+        cls.item = Item.objects.create(
             title="Core i7 13700K",
             price=450.00,
             cost=350.00,
             stock=10,
             minimum_stock=2,
-            category=self.category,
-            brand=self.brand,
-            supplier=self.supplier
+            category=cls.category,
+            brand=cls.brand,
+            supplier=cls.supplier
         )
 
     def test_item_creation(self):
@@ -76,18 +76,20 @@ class ItemEmbeddingModelTests(TestCase):
     of a real pgvector extension on SQLite (no similarity search is exercised
     here, just field storage, defaults, and relations)."""
 
-    def setUp(self):
-        self.brand = Brand.objects.create(name="Intel")
-        self.category = Category.objects.create(name="CPU")
-        self.item = Item.objects.create(
+    @classmethod
+    def setUpTestData(cls):
+        cls.brand = Brand.objects.create(name="Intel")
+        cls.category = Category.objects.create(name="CPU")
+        cls.supplier = Supplier.objects.create(name="TechCorp", country="USA")
+        cls.item = Item.objects.create(
             title="Core i7 13700K",
             description="A high-performance desktop processor.",
             price=450.00,
             cost=350.00,
             stock=10,
-            category=self.category,
-            brand=self.brand,
-            supplier=Supplier.objects.create(name="TechCorp", country="USA"),
+            category=cls.category,
+            brand=cls.brand,
+            supplier=cls.supplier,
         )
 
     def test_create_item_embedding(self):
@@ -135,10 +137,19 @@ class ItemEmbeddingModelTests(TestCase):
         self.assertEqual(text.count("Core i7 13700K"), 2)
 
     def test_build_embedding_text_excludes_supplier_and_label(self):
-        self.item.label = "P"  # 'primary' - a UI badge style, not a product attribute
-        self.item.save()
+        labeled_item = Item.objects.create(
+            title="Core i7 13700K Labeled",
+            description="A high-performance desktop processor.",
+            price=450.00,
+            cost=350.00,
+            stock=10,
+            category=self.category,
+            brand=self.brand,
+            supplier=self.supplier,
+            label="P",  # 'primary' - a UI badge style, not a product attribute
+        )
 
-        text = build_embedding_text(self.item)
+        text = build_embedding_text(labeled_item)
 
         self.assertNotIn("TechCorp", text)
         self.assertNotIn("primary", text)

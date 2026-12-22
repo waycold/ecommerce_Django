@@ -29,61 +29,15 @@ explicit enforce_csrf_checks=True client to close that blind spot.
 import json
 
 import pytest
-from django.conf import settings
 from django.contrib.auth.models import User
-from django.test import Client
 from django.urls import reverse
 
+from apps.catalog.internal_views import catalog_items_verify_view
+from apps.catalog.models import EMBEDDING_DIM
 from apps.core import internal_urls
 from apps.core.authentication.services import generate_user_jwt_token
 from apps.core.authentication.views import validate_token_view
-from apps.catalog.internal_views import catalog_items_verify_view
-from apps.catalog.models import EMBEDDING_DIM
-
-
-# Expected HTTP method per apps.core.internal_urls route `name` -- duplicated
-# from tests/test_database_ai_endpoints.py's INTERNAL_ENDPOINT_METHODS on
-# purpose so the two regression suites stay independent of each other.
-ALL_INTERNAL_ENDPOINT_METHODS = {
-    'internal_health': 'GET',
-    'internal_auth_validate_token': 'POST',
-    'internal_catalog_search': 'GET',
-    'internal_catalog_semantic_search': 'POST',
-    'internal_catalog_reviews_summary': 'GET',
-    'internal_inventory_health': 'GET',
-    'internal_analytics_metrics': 'GET',
-    'internal_analytics_query': 'GET',
-    'internal_analytics_margins': 'GET',
-    'internal_analytics_funnel': 'GET',
-    'internal_customers_insights': 'GET',
-    'internal_raw_sql_sandbox': 'POST',
-    'internal_catalog_vector_search': 'POST',
-    'internal_catalog_embeddings_similar': 'POST',
-    'internal_catalog_embeddings_pending': 'GET',
-    'internal_catalog_embeddings_upsert': 'POST',
-    'internal_catalog_embeddings_mark_error': 'POST',
-    'internal_catalog_items_verify': 'POST',
-    'internal_catalog_facets': 'GET',
-}
-
-
-@pytest.fixture
-def strict_csrf_client():
-    """A test client that enforces CSRF exactly like a real browser/HTTP
-    client would -- unlike the default `client` fixture, it will not
-    silently swallow a missing @csrf_exempt on a view."""
-    return Client(enforce_csrf_checks=True)
-
-
-@pytest.fixture
-def staff_user(db):
-    return User.objects.create_user(
-        username="csrf_staff_member",
-        email="csrf_staff@example.com",
-        password="securepassword123",
-        is_staff=True,
-        is_active=True,
-    )
+from tests.conftest import INTERNAL_ENDPOINT_METHODS
 
 
 class TestInternalViewsAreCsrfExempt:
@@ -106,21 +60,22 @@ class TestInternalViewsAreCsrfExempt:
 class TestValidateTokenSurvivesStrictCsrf:
     AUTH_URL = '/api/v1/internal/auth/validate-token/'
 
-    def test_no_csrf_cookie_no_longer_returns_403(self, strict_csrf_client, staff_user):
+    def test_no_csrf_cookie_no_longer_returns_403(
+        self, strict_csrf_client, staff_user, internal_headers
+    ):
         """
         Before the fix: a POST with a valid X-Internal-Secret but no CSRF
         cookie/token (exactly how the Gateway calls it) was rejected with
         403 CSRF Failed before validate_token_view ever ran. After the fix
         it must reach business logic and return 200.
         """
-        secret = settings.INTERNAL_API_SECRET
         token = generate_user_jwt_token(staff_user)
 
         response = strict_csrf_client.post(
             self.AUTH_URL,
             data=json.dumps({'token': token}),
             content_type='application/json',
-            HTTP_X_INTERNAL_SECRET=secret,
+            **internal_headers,
         )
 
         assert response.status_code == 200
@@ -128,7 +83,9 @@ class TestValidateTokenSurvivesStrictCsrf:
         assert data.get('valid') is True
         assert data.get('user', {}).get('username') == staff_user.username
 
-    def test_strict_csrf_still_respects_secret_and_payload_validation(self, strict_csrf_client):
+    def test_strict_csrf_still_respects_secret_and_payload_validation(
+        self, strict_csrf_client, internal_headers
+    ):
         """
         The CSRF exemption must not weaken the existing shared-secret gate
         or payload validation: wrong secret still 401s, malformed body
@@ -146,7 +103,7 @@ class TestValidateTokenSurvivesStrictCsrf:
             self.AUTH_URL,
             data="not json",
             content_type='application/json',
-            HTTP_X_INTERNAL_SECRET=settings.INTERNAL_API_SECRET,
+            **internal_headers,
         )
         assert response_bad_body.status_code == 400
 
@@ -155,26 +112,26 @@ class TestValidateTokenSurvivesStrictCsrf:
 class TestCatalogItemsVerifySurvivesStrictCsrf:
     VERIFY_URL = '/api/v1/internal/catalog/items/verify/'
 
-    def test_no_csrf_cookie_no_longer_returns_403(self, strict_csrf_client):
+    def test_no_csrf_cookie_no_longer_returns_403(self, strict_csrf_client, internal_headers):
         """
         Same Gateway scenario as validate-token: a POST with a valid
         X-Internal-Secret and no CSRF cookie must reach the view instead of
         being rejected by CsrfViewMiddleware.
         """
-        secret = settings.INTERNAL_API_SECRET
-
         response = strict_csrf_client.post(
             self.VERIFY_URL,
             data=json.dumps({'item_ids': [999999]}),
             content_type='application/json',
-            HTTP_X_INTERNAL_SECRET=secret,
+            **internal_headers,
         )
 
         assert response.status_code == 200
         data = response.json()
         assert 'not_found' in data
 
-    def test_strict_csrf_still_requires_item_ids_or_slugs(self, strict_csrf_client):
+    def test_strict_csrf_still_requires_item_ids_or_slugs(
+        self, strict_csrf_client, internal_headers
+    ):
         """
         CSRF exemption must not bypass the endpoint's own input validation.
         """
@@ -182,7 +139,7 @@ class TestCatalogItemsVerifySurvivesStrictCsrf:
             self.VERIFY_URL,
             data=json.dumps({}),
             content_type='application/json',
-            HTTP_X_INTERNAL_SECRET=settings.INTERNAL_API_SECRET,
+            **internal_headers,
         )
         assert response.status_code == 400
         assert response.json().get('status') == 'error'
@@ -208,14 +165,12 @@ class TestAllInternalEndpointsSurviveStrictCsrf:
     valid), 6 of the 8 POST routes failed this -- only
     auth/validate-token and catalog/items/verify had a per-view @csrf_exempt.
 
-    A 403 here is the only unacceptable outcome. A GET-only route rejecting
-    a payload-less GET with 400, or a POST route responding 404/400 to a
-    dummy item_id/task_id that doesn't exist, are legitimate business
-    responses proving the request reached the view at all.
+    Every route must reach the view and return a legitimate business response
+    (200 for valid/empty requests, 404 for nonexistent dummy IDs) -- never
+    401, 403, 405, or 500.
     """
 
-    @pytest.fixture(autouse=True)
-    def _staff_token(self, db):
+    def _make_staff_token(self) -> str:
         user = User.objects.create_user(
             username='csrf_sweep_staff',
             email='csrf_sweep_staff@example.com',
@@ -223,15 +178,16 @@ class TestAllInternalEndpointsSurviveStrictCsrf:
             is_staff=True,
             is_active=True,
         )
-        self.token = generate_user_jwt_token(user)
+        return generate_user_jwt_token(user)
 
     def _payload_for(self, name: str) -> dict:
         """Minimal, shape-valid JSON body per POST route -- just enough to
         clear the view's own input validation so the response reflects real
-        business logic (200/400/404) instead of a generic malformed-body 400,
+        business logic (200/404) instead of a generic malformed-body 400,
         without needing a fully wired catalog/embedding fixture per route."""
+        if name == 'internal_auth_validate_token':
+            return {'token': self._make_staff_token()}
         return {
-            'internal_auth_validate_token': {'token': self.token},
             'internal_catalog_semantic_search': {'query_text': 'gaming laptop', 'limit': 5},
             'internal_raw_sql_sandbox': {'query': 'SELECT 1 AS n'},
             'internal_catalog_vector_search': {'query_vector': [0.0] * EMBEDDING_DIM, 'top_k': 3},
@@ -242,29 +198,27 @@ class TestAllInternalEndpointsSurviveStrictCsrf:
         }.get(name, {})
 
     @pytest.mark.parametrize('url_pattern', internal_urls.urlpatterns, ids=lambda p: p.name)
-    def test_endpoint_never_returns_403_under_strict_csrf(self, url_pattern):
+    def test_endpoint_never_returns_403_under_strict_csrf(
+        self, strict_csrf_client, internal_headers, url_pattern
+    ):
         name = url_pattern.name
-        method = ALL_INTERNAL_ENDPOINT_METHODS[name]
+        method = INTERNAL_ENDPOINT_METHODS[name]
         path = reverse(f'internal:{name}')
-        strict_client = Client(enforce_csrf_checks=True)
-        auth_header = {'HTTP_X_INTERNAL_SECRET': settings.INTERNAL_API_SECRET}
 
         if method == 'GET':
-            response = strict_client.get(path, **auth_header)
+            response = strict_csrf_client.get(path, **internal_headers)
         else:
-            response = strict_client.post(
+            response = strict_csrf_client.post(
                 path,
                 data=json.dumps(self._payload_for(name)),
                 content_type='application/json',
-                **auth_header,
+                **internal_headers,
             )
 
-        assert response.status_code != 403, (
-            f"{name} ({method} {path}) returned 403 under strict CSRF "
-            f"enforcement -- missing InternalSecretMiddleware's "
-            f"csrf_processing_done fix (or a per-view @csrf_exempt)."
+        assert response.status_code in (200, 404), (
+            f"{name} ({method} {path}) returned unexpected status "
+            f"{response.status_code} under strict CSRF enforcement."
         )
 
-    def test_endpoints_cover_all_19_internal_routes(self):
-        assert len(internal_urls.urlpatterns) == 19
-        assert set(p.name for p in internal_urls.urlpatterns) == set(ALL_INTERNAL_ENDPOINT_METHODS)
+    def test_endpoints_cover_all_internal_routes(self):
+        assert set(p.name for p in internal_urls.urlpatterns) == set(INTERNAL_ENDPOINT_METHODS)

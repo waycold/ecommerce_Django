@@ -25,20 +25,9 @@ setup under config.settings.testing) does not run again and re-inject the
 value from .env.
 """
 
-import importlib
-import sys
-
 import pytest
 
-
-def _import_fresh_production_settings():
-    """Evicts config.settings.production from sys.modules and re-imports it,
-    so its module-level fail-fast checks run again against the current
-    os.environ. On a raised exception, Python itself removes the
-    partially-executed module from sys.modules, so callers don't need to
-    clean up after a raises-path call."""
-    sys.modules.pop('config.settings.production', None)
-    return importlib.import_module('config.settings.production')
+from tests.conftest import import_fresh_settings
 
 
 class TestProductionSecretsFailFast:
@@ -51,7 +40,7 @@ class TestProductionSecretsFailFast:
         monkeypatch.delenv('INTERNAL_API_SECRET', raising=False)
 
         with pytest.raises(ValueError, match='INTERNAL_API_SECRET'):
-            _import_fresh_production_settings()
+            import_fresh_settings(monkeypatch, 'config.settings.production')
 
     def test_missing_jwt_secret_key_raises(self, monkeypatch):
         monkeypatch.setenv('DJANGO_SECRET_KEY', 'test-django-secret-key')
@@ -60,7 +49,7 @@ class TestProductionSecretsFailFast:
         monkeypatch.delenv('JWT_SECRET_KEY', raising=False)
 
         with pytest.raises(ValueError, match='JWT_SECRET_KEY'):
-            _import_fresh_production_settings()
+            import_fresh_settings(monkeypatch, 'config.settings.production')
 
 
 class TestProductionChatbotReadonlyDatabaseUrlFailFast:
@@ -75,7 +64,7 @@ class TestProductionChatbotReadonlyDatabaseUrlFailFast:
         monkeypatch.delenv('CHATBOT_READONLY_DATABASE_URL', raising=False)
 
         with pytest.raises(ValueError, match='CHATBOT_READONLY_DATABASE_URL'):
-            _import_fresh_production_settings()
+            import_fresh_settings(monkeypatch, 'config.settings.production')
 
 
 class TestProductionSettingsBootWithAllSecretsPresent:
@@ -91,38 +80,11 @@ class TestProductionSettingsBootWithAllSecretsPresent:
         monkeypatch.setenv('CLOUDINARY_API_KEY', 'test-cloudinary-api-key')
         monkeypatch.setenv('CLOUDINARY_API_SECRET', 'test-cloudinary-api-secret')
 
-        module = _import_fresh_production_settings()
+        module = import_fresh_settings(monkeypatch, 'config.settings.production')
 
         assert module.INTERNAL_API_SECRET == 'test-internal-api-secret'
         assert module.JWT_SECRET_KEY == 'test-jwt-secret-key'
         assert module.STORAGES['default']['BACKEND'] == 'cloudinary_storage.storage.MediaCloudinaryStorage'
-
-
-def _import_fresh_base_settings(monkeypatch):
-    """Same eviction trick as _import_fresh_production_settings(), applied to
-    config.settings.base itself -- needed only for
-    TestBaseSettingsChatbotReadonlyAlias below, since production.py's own
-    `from config.settings.base import *` re-import does NOT re-execute an
-    already-cached base module (see module docstring). Safe to do in
-    isolation: this repo's already-configured django.conf.settings (built
-    from config.settings.testing at pytest-django startup) copied base.py's
-    values by reference at that time and is unaffected by reloading base.py
-    as a plain, separate module object afterwards.
-
-    Unlike the production.py helper, this one DOES force base.py's own
-    top-level `load_dotenv(override=True)` call to run again -- that's the
-    whole point of re-importing base.py itself. Left unpatched, that call
-    would reload the project's real .env file and, since override=True means
-    .env wins over whatever the test's monkeypatch just did, silently undo
-    monkeypatch.delenv/setenv on any variable the real .env also defines
-    (CHATBOT_READONLY_DATABASE_URL included, once a developer has set up
-    their own real Neon role locally). Patching dotenv.load_dotenv to a
-    no-op for the duration of this import neutralizes exactly that, without
-    changing base.py itself.
-    """
-    monkeypatch.setattr('dotenv.load_dotenv', lambda *args, **kwargs: None)
-    sys.modules.pop('config.settings.base', None)
-    return importlib.import_module('config.settings.base')
 
 
 class TestBaseSettingsChatbotReadonlyAlias:
@@ -131,14 +93,19 @@ class TestBaseSettingsChatbotReadonlyAlias:
     'chatbot_readonly' DATABASES alias when CHATBOT_READONLY_DATABASE_URL is
     actually set -- local dev and config/settings/testing.py (which replaces
     DATABASES outright, see its own module) must never gain it implicitly.
+
+    Patching dotenv.load_dotenv to a no-op prevents base.py's top-level
+    load_dotenv(override=True) from reloading the real .env over monkeypatch.
     """
 
     def test_alias_present_when_env_var_set(self, monkeypatch):
+        monkeypatch.setattr('dotenv.load_dotenv', lambda *args, **kwargs: None)
         monkeypatch.setenv('CHATBOT_READONLY_DATABASE_URL', 'sqlite:///./chatbot_readonly_test.sqlite3')
-        module = _import_fresh_base_settings(monkeypatch)
+        module = import_fresh_settings(monkeypatch, 'config.settings.base')
         assert 'chatbot_readonly' in module.DATABASES
 
     def test_alias_absent_when_env_var_unset(self, monkeypatch):
+        monkeypatch.setattr('dotenv.load_dotenv', lambda *args, **kwargs: None)
         monkeypatch.delenv('CHATBOT_READONLY_DATABASE_URL', raising=False)
-        module = _import_fresh_base_settings(monkeypatch)
+        module = import_fresh_settings(monkeypatch, 'config.settings.base')
         assert 'chatbot_readonly' not in module.DATABASES

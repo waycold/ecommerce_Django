@@ -1,50 +1,92 @@
-from django.test import TestCase
+from datetime import date, datetime, time, timedelta
+from decimal import Decimal
+import io
+import json
+from unittest.mock import patch
+
+from django.core.cache import cache
+from django.test import TestCase, override_settings
 from django.contrib.auth.models import User
+from django.utils import timezone
+from openpyxl import load_workbook
 from apps.catalog.models import Item, Category, Brand, Supplier
-from apps.orders.models import Order, OrderItem, OrderStatus
-from apps.analytics.services import get_dashboard_kpis, get_forecast_data, get_simulator_config
+from apps.orders.models import Order, OrderItem, OrderStatus, Profile
+from apps.analytics.services import (
+    get_dashboard_kpis,
+    get_forecast_data,
+    get_product_performance_series,
+)
+from apps.analytics.services.kpi_service import (
+    CATEGORICAL_PALETTE,
+    CATEGORY_OTHER_COLOR,
+    _clean_category_label,
+    _shift_months,
+    invalidate_dashboard_cache,
+)
+
+
+def _aware_dt(y, m, d, hour=12):
+    dt = datetime.combine(date(y, m, d), time(hour, 0))
+    return timezone.make_aware(dt, timezone.get_current_timezone())
 
 
 class AnalyticsTestCase(TestCase):
-    def setUp(self):
-        # Create normal user & staff user
-        self.user = User.objects.create_user(username="normaluser", password="password123")
-        self.staff = User.objects.create_user(username="staffuser", password="password123", is_staff=True)
+    @classmethod
+    def setUpTestData(cls):
+        # Create static users and catalog data shared across tests
+        cls.user = User.objects.create_user(username="normaluser", password="password123")
+        cls.staff = User.objects.create_user(username="staffuser", password="password123", is_staff=True)
 
-        # Create sample catalog data
-        self.category = Category.objects.create(name="Tech")
-        self.brand = Brand.objects.create(name="BrandA")
-        self.supplier = Supplier.objects.create(name="SupA", country="Argentina")
+        cls.category = Category.objects.create(name="Tech")
+        cls.brand = Brand.objects.create(name="BrandA")
+        cls.supplier = Supplier.objects.create(name="SupA", country="Argentina")
 
-        self.item1 = Item.objects.create(
+        cls.item1 = Item.objects.create(
             title="Laptop Pro", price=1000.00, cost=600.00, stock=10,
-            category=self.category, brand=self.brand, supplier=self.supplier
+            category=cls.category, brand=cls.brand, supplier=cls.supplier
         )
-        self.item2 = Item.objects.create(
+        cls.item2 = Item.objects.create(
             title="Wireless Mouse", price=50.00, cost=20.00, stock=50,
-            category=self.category, brand=self.brand, supplier=self.supplier
+            category=cls.category, brand=cls.brand, supplier=cls.supplier
         )
 
-        # Create sample orders
-        self.paid_order = Order.objects.create(user=self.user, status=OrderStatus.PAID, total=1050.00)
-        OrderItem.objects.create(order=self.paid_order, item=self.item1, quantity=1, unit_price=1000.00, unit_cost=600.00, subtotal=1000.00)
-        OrderItem.objects.create(order=self.paid_order, item=self.item2, quantity=1, unit_price=50.00, unit_cost=20.00, subtotal=50.00)
+    def _create_default_orders(self, ordered_date=None):
+        paid_order = Order.objects.create(
+            user=self.user,
+            status=OrderStatus.PAID,
+            total=1050.00,
+            ordered_date=ordered_date,
+        )
+        OrderItem.objects.create(
+            order=paid_order, item=self.item1, quantity=1,
+            unit_price=1000.00, unit_cost=600.00, subtotal=1000.00,
+        )
+        OrderItem.objects.create(
+            order=paid_order, item=self.item2, quantity=1,
+            unit_price=50.00, unit_cost=20.00, subtotal=50.00,
+        )
 
-        self.pending_order = Order.objects.create(user=self.user, status=OrderStatus.PENDING, total=50.00)
-        OrderItem.objects.create(order=self.pending_order, item=self.item2, quantity=1, unit_price=50.00, unit_cost=20.00, subtotal=50.00)
+        pending_order = Order.objects.create(user=self.user, status=OrderStatus.PENDING, total=50.00)
+        OrderItem.objects.create(
+            order=pending_order, item=self.item2, quantity=1,
+            unit_price=50.00, unit_cost=20.00, subtotal=50.00,
+        )
+        return paid_order, pending_order
 
     def test_security_access_restriction(self):
-        # Anonymous user redirect
+        # Anonymous user redirect to login
         response_anon = self.client.get('/analytics/dashboard/')
-        self.assertNotEqual(response_anon.status_code, 200)
+        self.assertEqual(response_anon.status_code, 302)
+        self.assertIn('/login/', response_anon['Location'])
 
-        # Non-staff user redirect
-        self.client.login(username="normaluser", password="password123")
+        # Non-staff user redirect to login
+        self.client.force_login(self.user)
         response_user = self.client.get('/analytics/dashboard/')
-        self.assertNotEqual(response_user.status_code, 200)
+        self.assertEqual(response_user.status_code, 302)
+        self.assertIn('/login/', response_user['Location'])
 
         # Staff user allowed on Dashboard
-        self.client.login(username="staffuser", password="password123")
+        self.client.force_login(self.staff)
         response_staff = self.client.get('/analytics/dashboard/')
         self.assertEqual(response_staff.status_code, 200)
         self.assertContains(response_staff, "Management Dashboard")
@@ -52,42 +94,111 @@ class AnalyticsTestCase(TestCase):
         self.assertContains(response_staff, "Data Simulator")
 
     def test_forecast_view(self):
-        self.client.login(username="staffuser", password="password123")
+        self.client.force_login(self.staff)
         response = self.client.get('/analytics/forecast/')
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Forecast & Trends")
         self.assertContains(response, "Projected Next Month Revenue")
 
     def test_simulator_view(self):
-        self.client.login(username="staffuser", password="password123")
+        self.client.force_login(self.staff)
         response = self.client.get('/analytics/simulator/')
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Synthetic Data Simulator")
         self.assertContains(response, "Generate Dataset")
 
     def test_export_excel_endpoint(self):
-        self.client.login(username="staffuser", password="password123")
+        self._create_default_orders()
+        self.client.force_login(self.staff)
         response = self.client.get('/analytics/export/excel/')
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response['Content-Type'], 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-        self.assertTrue(len(response.content) > 0)
+        self.assertEqual(
+            response['Content-Type'],
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        )
+
+        wb = load_workbook(io.BytesIO(response.content))
+        self.assertIn('Sales_Report_ETL', wb.sheetnames)
+        ws = wb['Sales_Report_ETL']
+        rows = list(ws.iter_rows(values_only=True))
+        expected_headers = (
+            'Order ID', 'Order Date', 'Order Status', 'Payment Method', 'Customer',
+            'Product', 'Category', 'Quantity', 'Historical Unit Price',
+            'Historical Unit Cost', 'Subtotal ($)', 'Net Profit ($)', 'Margin (%)',
+        )
+        self.assertEqual(rows[0], expected_headers)
+
+        data_rows = rows[1:]
+        # 2 items in paid_order + 1 item in pending_order = 3 exported OrderItem rows
+        self.assertEqual(len(data_rows), 3)
+        laptop_row = next(r for r in data_rows if r[5] == 'Laptop Pro')
+        self.assertEqual(laptop_row[2], OrderStatus.PAID)
+        self.assertEqual(laptop_row[4], 'normaluser')
+        self.assertEqual(laptop_row[6], 'Tech')
+        self.assertEqual(laptop_row[7], 1)
+        self.assertEqual(float(laptop_row[10]), 1000.0)
+        self.assertEqual(float(laptop_row[11]), 400.0)
+        self.assertEqual(float(laptop_row[12]), 40.0)
 
     def test_kpi_service(self):
+        # Assign ordered_date so the paid order is indexed into the monthly KPI window.
+        self._create_default_orders(ordered_date=timezone.now())
+
         kpis = get_dashboard_kpis()
+        self.assertEqual(kpis['monthly_revenue'], 1050.0)
+        self.assertEqual(kpis['monthly_orders_count'], 1)
+        self.assertEqual(kpis['avg_order_value'], 1050.0)
+        self.assertEqual(kpis['active_customers_count'], 1)
         self.assertEqual(kpis['abandoned_carts_count'], 1)
-        self.assertIn('avg_order_value', kpis)
-        self.assertIn('monthly_orders_count', kpis)
-        self.assertIn('active_customers_count', kpis)
-        self.assertTrue(len(kpis['top_products']) > 0)
+        self.assertEqual(len(kpis['top_products']), 2)
+        self.assertEqual(kpis['top_products'][0]['item__id'], self.item1.id)
+        self.assertEqual(kpis['top_products'][0]['item__title'], 'Laptop Pro')
+        self.assertEqual(kpis['top_products'][0]['total_units_sold'], 1)
+        self.assertEqual(kpis['top_products'][0]['total_revenue_generated'], 1000.0)
+        self.assertEqual(kpis['top_products'][1]['item__id'], self.item2.id)
+        self.assertEqual(kpis['top_products'][1]['total_units_sold'], 1)
+        self.assertEqual(kpis['top_products'][1]['total_revenue_generated'], 50.0)
 
     def test_forecast_service(self):
+        # Seed 3 distinct complete past months (slightly non-collinear so OLS
+        # regression produces a non-zero residual margin as well as slope).
+        now_local = timezone.localtime(timezone.now())
+        for months_back, amount in ((3, 100.00), (2, 180.00), (1, 300.00)):
+            y, m = _shift_months(now_local.year, now_local.month, -months_back)
+            order = Order.objects.create(
+                user=self.user,
+                status=OrderStatus.PAID,
+                total=amount,
+                ordered_date=_aware_dt(y, m, 15),
+            )
+            OrderItem.objects.create(
+                order=order,
+                item=self.item1,
+                quantity=1,
+                unit_price=amount,
+                unit_cost=amount * 0.5,
+                subtotal=amount,
+            )
+
         forecast = get_forecast_data()
-        self.assertIn('months_labels', forecast)
-        self.assertIn('forecast_revenue', forecast)
-        self.assertIn('category_labels', forecast)
+        self.assertEqual(len(forecast['months_labels']), 3)
+        self.assertEqual(forecast['historical_revenue'], [100.0, 180.0, 300.0])
+        self.assertEqual(len(forecast['forecast_revenue']), 3)
+        self.assertEqual(forecast['category_labels'], ['Tech'])
+        self.assertGreater(forecast['next_month_projected'], 0.0)
+        self.assertEqual(forecast['next_month_projected'], forecast['forecast_revenue'][0])
+        self.assertGreater(forecast['confidence_margin'], 0.0)
+        for lower, projected, upper in zip(
+            forecast['forecast_lower'],
+            forecast['forecast_revenue'],
+            forecast['forecast_upper'],
+        ):
+            self.assertGreater(projected, 0.0)
+            self.assertLess(lower, projected)
+            self.assertLess(projected, upper)
 
     def test_simulator_config_api(self):
-        self.client.login(username="staffuser", password="password123")
+        self.client.force_login(self.staff)
         response = self.client.get('/analytics/api/simulator-config/')
         self.assertEqual(response.status_code, 200)
         data = response.json()
@@ -95,9 +206,1088 @@ class AnalyticsTestCase(TestCase):
         self.assertIn('product_tiers', data)
 
     def test_generation_progress_api(self):
-        self.client.login(username="staffuser", password="password123")
+        self.client.force_login(self.staff)
         response = self.client.get('/analytics/api/generation-progress/')
         self.assertEqual(response.status_code, 200)
         data = response.json()
         self.assertIn('progress_pct', data)
         self.assertIn('is_running', data)
+
+    def test_clean_category_label(self):
+        self.assertEqual(_clean_category_label('Patio_Lawn_and_Garden'), 'Patio, Lawn & Garden')
+        self.assertEqual(_clean_category_label('Arts_Crafts_and_Sewing'), 'Arts, Crafts & Sewing')
+        self.assertEqual(_clean_category_label('Clothing_Shoes_and_Jewelry'), 'Clothing, Shoes & Jewelry')
+        self.assertEqual(_clean_category_label('Home_and_Garden'), 'Home & Garden')
+        self.assertEqual(_clean_category_label('Video_Games'), 'Video Games')
+        self.assertEqual(_clean_category_label('Electronics'), 'Electronics')
+        self.assertEqual(_clean_category_label(None), 'Uncategorized')
+        self.assertEqual(_clean_category_label('   '), 'Uncategorized')
+
+    def test_kpi_service_falls_back_to_latest_month_when_current_month_empty(self):
+        two_months_ago = timezone.now() - timedelta(days=65)
+        order = Order.objects.create(
+            user=self.user,
+            status=OrderStatus.PAID,
+            total=750.00,
+            ordered_date=two_months_ago,
+        )
+        OrderItem.objects.create(
+            order=order,
+            item=self.item1,
+            quantity=1,
+            unit_price=750.00,
+            unit_cost=400.00,
+            subtotal=750.00,
+        )
+
+        kpis = get_dashboard_kpis()
+        self.assertEqual(kpis['active_range'], 'latest')
+        self.assertFalse(kpis['is_partial_month'])
+        self.assertEqual(kpis['monthly_revenue'], 750.0)
+        self.assertEqual(kpis['monthly_orders_count'], 1)
+        self.assertEqual(kpis['avg_order_value'], 750.0)
+        self.assertIn('(Latest Complete)', kpis['active_range_label'])
+        self.assertEqual(len(kpis['top_products']), 1)
+        self.assertEqual(kpis['top_products'][0]['item__id'], self.item1.id)
+
+    def test_latest_complete_month_default_and_explicit_partial_month(self):
+        now_local = timezone.localtime(timezone.now())
+        cur_y, cur_m = now_local.year, now_local.month
+        prev_y, prev_m = _shift_months(cur_y, cur_m, -1)
+
+        # 10 complete orders in M-1
+        for i in range(10):
+            o = Order.objects.create(
+                user=self.user,
+                status=OrderStatus.PAID,
+                total=100.00,
+                ordered_date=_aware_dt(prev_y, prev_m, min(i + 1, 28)),
+            )
+            OrderItem.objects.create(
+                order=o,
+                item=self.item2,
+                quantity=2,
+                unit_price=50.00,
+                unit_cost=20.00,
+                subtotal=100.00,
+            )
+
+        # 1 partial order in current month M
+        partial_order = Order.objects.create(
+            user=self.user,
+            status=OrderStatus.PAID,
+            total=1000.00,
+            ordered_date=_aware_dt(cur_y, cur_m, 1),
+        )
+        OrderItem.objects.create(
+            order=partial_order,
+            item=self.item1,
+            quantity=1,
+            unit_price=1000.00,
+            unit_cost=600.00,
+            subtotal=1000.00,
+        )
+
+        # Default picks M-1 (latest complete)
+        kpis_default = get_dashboard_kpis()
+        self.assertEqual(kpis_default['active_range'], 'latest')
+        self.assertEqual(kpis_default['active_month_key'], f'{prev_y:04d}-{prev_m:02d}')
+        self.assertFalse(kpis_default['is_partial_month'])
+        self.assertEqual(kpis_default['monthly_orders_count'], 10)
+        self.assertEqual(kpis_default['monthly_revenue'], 1000.0)
+        self.assertIn('(Latest Complete)', kpis_default['active_range_label'])
+
+        # available_months lists current month first with is_partial=True and (MTD)
+        self.assertEqual(kpis_default['available_months'][0]['value'], f'{cur_y:04d}-{cur_m:02d}')
+        self.assertTrue(kpis_default['available_months'][0]['is_partial'])
+        self.assertIn('(MTD)', kpis_default['available_months'][0]['label'])
+        self.assertFalse(kpis_default['available_months'][1]['is_partial'])
+
+        # Explicit ?range=month&month=<current_ym> selects partial current month
+        self.client.force_login(self.staff)
+        cur_ym_str = f'{cur_y:04d}-{cur_m:02d}'
+        res_cur = self.client.get(f'/analytics/dashboard/?range=month&month={cur_ym_str}')
+        self.assertEqual(res_cur.status_code, 200)
+        self.assertEqual(res_cur.context['active_range'], 'month')
+        self.assertEqual(res_cur.context['active_month_key'], cur_ym_str)
+        self.assertTrue(res_cur.context['is_partial_month'])
+        self.assertEqual(res_cur.context['monthly_orders_count'], 1)
+        self.assertEqual(res_cur.context['monthly_revenue'], 1000.0)
+
+        # Trend marks active_index for the selected month
+        trend = json.loads(res_cur.context['trend_data_json'])
+        self.assertEqual(trend['granularity'], 'month')
+        self.assertEqual(trend['month_keys'][trend['active_index']], cur_ym_str)
+
+        # Invalid month string falls back safely to 'latest'
+        res_bad = self.client.get('/analytics/dashboard/?range=month&month=not-a-month')
+        self.assertEqual(res_bad.status_code, 200)
+        self.assertEqual(res_bad.context['active_range'], 'latest')
+        self.assertEqual(res_bad.context['active_month_key'], f'{prev_y:04d}-{prev_m:02d}')
+
+    def test_kpi_revenue_reconciles_with_donut_ignoring_shipping_and_discount(self):
+        now_local = timezone.localtime(timezone.now())
+        prev_y, prev_m = _shift_months(now_local.year, now_local.month, -1)
+
+        home_cat = Category.objects.create(name="Home_and_Garden")
+        lamp = Item.objects.create(
+            title="Desk Lamp", price=200.00, cost=80.00, stock=10,
+            category=home_cat, brand=self.brand, supplier=self.supplier,
+        )
+
+        # Order.total includes +500 shipping and -50 discount, but KPI Net Revenue must
+        # match OrderItem.subtotal sum (1000 + 200 = 1200) to reconcile with Donut.
+        o = Order.objects.create(
+            user=self.user,
+            status=OrderStatus.PAID,
+            shipping_cost=500.00,
+            discount=50.00,
+            total=1650.00,
+            ordered_date=_aware_dt(prev_y, prev_m, 15),
+        )
+        OrderItem.objects.create(
+            order=o, item=self.item1, quantity=1,
+            unit_price=1000.00, unit_cost=600.00, subtotal=1000.00,
+        )
+        OrderItem.objects.create(
+            order=o, item=lamp, quantity=1,
+            unit_price=200.00, unit_cost=80.00, subtotal=200.00,
+        )
+
+        kpis = get_dashboard_kpis()
+        donut_total = round(sum(c['revenue'] for c in kpis['category_breakdown']), 2)
+        self.assertEqual(kpis['monthly_revenue'], 1200.0)
+        self.assertEqual(donut_total, 1200.0)
+        self.assertEqual(kpis['monthly_revenue'], donut_total)
+        self.assertEqual(kpis['avg_order_value'], 1200.0)
+        self.assertEqual(kpis['gross_cost'], 680.0)
+        self.assertEqual(kpis['gross_profit'], 520.0)
+        self.assertEqual(kpis['gross_margin_pct'], round((520.0 / 1200.0) * 100, 1))
+        self.assertEqual(kpis['total_units_sold'], 2)
+        self.assertEqual(kpis['avg_units_per_order'], 2.0)
+
+    def test_dashboard_server_side_date_range_filters(self):
+        now = timezone.now()
+        home_cat = Category.objects.create(name="Home_and_Garden")
+        home_item = Item.objects.create(
+            title="Desk Lamp", price=200.00, cost=80.00, stock=20,
+            category=home_cat, brand=self.brand, supplier=self.supplier,
+        )
+
+        specs = [
+            (now - timedelta(days=5), 100.00, self.item1),
+            (now - timedelta(days=90), 200.00, home_item),
+            (now - timedelta(days=250), 400.00, self.item2),
+            (now - timedelta(days=500), 800.00, self.item1),
+        ]
+        for dt, amount, item in specs:
+            o = Order.objects.create(
+                user=self.user,
+                status=OrderStatus.PAID,
+                total=amount,
+                ordered_date=dt,
+            )
+            OrderItem.objects.create(
+                order=o,
+                item=item,
+                quantity=1,
+                unit_price=amount,
+                unit_cost=amount * 0.5,
+                subtotal=amount,
+            )
+
+        self.client.force_login(self.staff)
+
+        res_30d = self.client.get('/analytics/dashboard/?range=30d')
+        self.assertEqual(res_30d.status_code, 200)
+        self.assertEqual(res_30d.context['active_range'], '30d')
+        self.assertEqual(res_30d.context['monthly_revenue'], 100.0)
+        self.assertEqual(res_30d.context['monthly_orders_count'], 1)
+        trend_30d = json.loads(res_30d.context['trend_data_json'])
+        self.assertEqual(trend_30d['granularity'], 'day')
+        self.assertEqual(len(trend_30d['labels']), 30)
+
+        res_6m = self.client.get('/analytics/dashboard/?range=6m')
+        self.assertEqual(res_6m.status_code, 200)
+        self.assertEqual(res_6m.context['active_range'], '6m')
+        self.assertEqual(res_6m.context['monthly_revenue'], 300.0)
+        self.assertEqual(res_6m.context['monthly_orders_count'], 2)
+        trend_6m = json.loads(res_6m.context['trend_data_json'])
+        self.assertEqual(len(trend_6m['labels']), 6)
+
+        res_1y = self.client.get('/analytics/dashboard/?range=1y')
+        self.assertEqual(res_1y.status_code, 200)
+        self.assertEqual(res_1y.context['active_range'], '1y')
+        self.assertEqual(res_1y.context['monthly_revenue'], 700.0)
+        self.assertEqual(res_1y.context['monthly_orders_count'], 3)
+        trend_1y = json.loads(res_1y.context['trend_data_json'])
+        self.assertEqual(len(trend_1y['labels']), 12)
+
+        res_all = self.client.get('/analytics/dashboard/?range=all')
+        self.assertEqual(res_all.status_code, 200)
+        self.assertEqual(res_all.context['active_range'], 'all')
+        self.assertEqual(res_all.context['monthly_revenue'], 1500.0)
+        self.assertEqual(res_all.context['monthly_orders_count'], 4)
+        self.assertIsNone(res_all.context['monthly_revenue_mom_pct'])
+
+        custom_start = (now - timedelta(days=100)).date().isoformat()
+        custom_end = (now - timedelta(days=80)).date().isoformat()
+        res_custom = self.client.get(
+            f'/analytics/dashboard/?range=custom&start={custom_start}&end={custom_end}'
+        )
+        self.assertEqual(res_custom.status_code, 200)
+        self.assertEqual(res_custom.context['active_range'], 'custom')
+        self.assertEqual(res_custom.context['monthly_revenue'], 200.0)
+        self.assertEqual(res_custom.context['category_breakdown'][0]['label'], 'Home & Garden')
+        self.assertEqual(res_custom.context['category_breakdown'][0]['color'], '#5B8DEF')
+
+        # Invalid custom range falls back safely to 'latest'.
+        res_invalid = self.client.get('/analytics/dashboard/?range=custom&start=bad&end=date')
+        self.assertEqual(res_invalid.status_code, 200)
+        self.assertEqual(res_invalid.context['active_range'], 'latest')
+
+        # Swapped custom bounds still filter cleanly.
+        res_swapped = self.client.get(
+            f'/analytics/dashboard/?range=custom&start={custom_end}&end={custom_start}'
+        )
+        self.assertEqual(res_swapped.status_code, 200)
+        self.assertEqual(res_swapped.context['active_range'], 'custom')
+        self.assertEqual(res_swapped.context['monthly_revenue'], 200.0)
+
+    def test_category_cross_filtering_preserves_full_donut(self):
+        now_local = timezone.localtime(timezone.now())
+        prev_y, prev_m = _shift_months(now_local.year, now_local.month, -1)
+
+        patio_cat = Category.objects.create(name="Patio_Lawn_and_Garden")
+        patio_item = Item.objects.create(
+            title="Garden Hose", price=200.00, cost=100.00, stock=15,
+            category=patio_cat, brand=self.brand, supplier=self.supplier,
+        )
+
+        o1 = Order.objects.create(
+            user=self.user, status=OrderStatus.PAID, total=1000.00,
+            ordered_date=_aware_dt(prev_y, prev_m, 10),
+        )
+        OrderItem.objects.create(
+            order=o1, item=self.item1, quantity=1,
+            unit_price=1000.00, unit_cost=600.00, subtotal=1000.00,
+        )
+        o2 = Order.objects.create(
+            user=self.user, status=OrderStatus.PAID, total=200.00,
+            ordered_date=_aware_dt(prev_y, prev_m, 12),
+        )
+        OrderItem.objects.create(
+            order=o2, item=patio_item, quantity=1,
+            unit_price=200.00, unit_cost=100.00, subtotal=200.00,
+        )
+
+        self.client.force_login(self.staff)
+        res = self.client.get('/analytics/dashboard/?category=Patio%2C+Lawn+%26+Garden')
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.context['active_category'], 'Patio, Lawn & Garden')
+        self.assertEqual(res.context['monthly_revenue'], 200.0)
+        self.assertEqual(res.context['monthly_orders_count'], 1)
+        self.assertEqual(res.context['gross_profit'], 100.0)
+
+        # Donut keeps BOTH categories and marks only the selected slice active
+        breakdown = res.context['category_breakdown']
+        self.assertEqual(len(breakdown), 2)
+        active_flags = {c['label']: c['is_active'] for c in breakdown}
+        self.assertEqual(active_flags, {'Tech': False, 'Patio, Lawn & Garden': True})
+
+        # Colors match DESIGN.md §3.3 palette in rank order
+        self.assertEqual(breakdown[0]['color'], '#5B8DEF')
+        self.assertEqual(breakdown[1]['color'], '#34B37E')
+
+        # Trend and products respect the active category filter
+        trend = json.loads(res.context['trend_data_json'])
+        self.assertEqual(trend['revenue'][trend['active_index']], 200.0)
+        self.assertEqual(trend['orders'][trend['active_index']], 1)
+        self.assertEqual(trend['gross_profit'][trend['active_index']], 100.0)
+
+        tabs = json.loads(res.context['products_tabs_json'])
+        self.assertEqual(tabs['totals']['top_revenue'], 1)
+        self.assertEqual(tabs['top_revenue'][0]['item_id'], patio_item.id)
+        self.assertEqual(tabs['top_revenue'][0]['category_color'], '#34B37E')
+
+    def test_categorical_palette_and_other_rollup(self):
+        now_local = timezone.localtime(timezone.now())
+        prev_y, prev_m = _shift_months(now_local.year, now_local.month, -1)
+
+        order = Order.objects.create(
+            user=self.user, status=OrderStatus.PAID, total=0.00,
+            ordered_date=_aware_dt(prev_y, prev_m, 10),
+        )
+        # Create 7 distinct categories so top 5 + Other rollup happens
+        for idx in range(7):
+            cat = Category.objects.create(name=f"Cat_{idx}")
+            item = Item.objects.create(
+                title=f"Product {idx}", price=100.00, cost=50.00, stock=10,
+                category=cat, brand=self.brand, supplier=self.supplier,
+            )
+            rev = (7 - idx) * 100.00
+            OrderItem.objects.create(
+                order=order, item=item, quantity=1,
+                unit_price=rev, unit_cost=rev * 0.5, subtotal=rev,
+            )
+
+        kpis = get_dashboard_kpis()
+        breakdown = kpis['category_breakdown']
+        self.assertEqual(len(breakdown), 6)
+        self.assertEqual([c['color'] for c in breakdown[:5]], CATEGORICAL_PALETTE)
+        self.assertEqual(breakdown[5]['label'], 'Other')
+        self.assertEqual(breakdown[5]['color'], CATEGORY_OTHER_COLOR)
+        self.assertEqual(breakdown[5]['revenue'], 300.0)  # 200 + 100
+
+        # Products belonging to rolled-up categories reuse #6E7385
+        tail_prod = next(p for p in kpis['top_products'] if p['category_label'] == 'Cat 5')
+        self.assertEqual(tail_prod['category_color'], CATEGORY_OTHER_COLOR)
+
+    def test_business_signals_and_tabbed_products(self):
+        now_local = timezone.localtime(timezone.now())
+        prev_y, prev_m = _shift_months(now_local.year, now_local.month, -1)
+
+        cat_other = Category.objects.create(name="Home_and_Garden")
+        low_margin_item = Item.objects.create(
+            title="Low Margin Gadget", price=100.00, cost=90.00, stock=5,
+            category=cat_other, brand=self.brand, supplier=self.supplier,
+        )
+        unsold_item = Item.objects.create(
+            title="Dusty Shelf Item", price=40.00, cost=20.00, stock=5,
+            category=cat_other, brand=self.brand, supplier=self.supplier,
+        )
+
+        order = Order.objects.create(
+            user=self.user, status=OrderStatus.PAID, total=1100.00,
+            ordered_date=_aware_dt(prev_y, prev_m, 11),
+        )
+        OrderItem.objects.create(
+            order=order, item=self.item1, quantity=1,
+            unit_price=1000.00, unit_cost=600.00, subtotal=1000.00,  # 40% margin
+        )
+        OrderItem.objects.create(
+            order=order, item=low_margin_item, quantity=1,
+            unit_price=100.00, unit_cost=90.00, subtotal=100.00,  # 10% margin (< 20% and < 25%)
+        )
+
+        kpis = get_dashboard_kpis()
+        signals = kpis['signals']
+        self.assertEqual(signals['active_catalog']['sold_skus'], 2)
+        self.assertEqual(signals['active_catalog']['total_skus'], 4)
+        self.assertEqual(signals['active_catalog']['sell_through_pct'], 50.0)
+        self.assertEqual(signals['concentration_risk']['top_category'], 'Tech')
+        self.assertTrue(signals['concentration_risk']['is_warning'])
+        self.assertEqual(signals['margin_alert']['low_margin_count'], 1)
+        self.assertEqual(signals['margin_alert']['threshold_pct'], 20)
+        self.assertTrue(signals['margin_alert']['is_warning'])
+
+        tabs = json.loads(kpis['products_tabs_json'])
+        self.assertEqual(tabs['totals']['top_revenue'], 2)
+        self.assertEqual(tabs['totals']['low_margin'], 1)
+        self.assertEqual(tabs['totals']['slow_movers'], 4)
+        self.assertEqual(tabs['low_margin'][0]['item_id'], low_margin_item.id)
+        # Slow movers start with 0-unit unsold items alphabetically
+        self.assertEqual(tabs['slow_movers'][0]['total_units_sold'], 0)
+        self.assertIn(unsold_item.id, [p['item_id'] for p in tabs['slow_movers'][:2]])
+
+    def test_abandonment_rate_and_delta_pp(self):
+        now_local = timezone.localtime(timezone.now())
+        cur_y, cur_m = now_local.year, now_local.month
+        prev_y, prev_m = _shift_months(cur_y, cur_m, -1)
+        prev2_y, prev2_m = _shift_months(cur_y, cur_m, -2)
+
+        # Month prev2: 1 paid, 1 pending -> 50.0%
+        o_p2 = Order.objects.create(
+            user=self.user, status=OrderStatus.PAID, total=100.00,
+            ordered_date=_aware_dt(prev2_y, prev2_m, 10),
+        )
+        OrderItem.objects.create(order=o_p2, item=self.item2, quantity=2, unit_price=50.00, unit_cost=20.00, subtotal=100.00)
+        pend_p2 = Order.objects.create(
+            user=self.user, status=OrderStatus.PENDING, total=50.00,
+            ordered_date=_aware_dt(prev2_y, prev2_m, 11),
+        )
+        OrderItem.objects.create(order=pend_p2, item=self.item2, quantity=1, unit_price=50.00, unit_cost=20.00, subtotal=50.00)
+
+        # Month prev: 3 paid, 1 pending -> 25.0% (delta = -25.0 pp)
+        for d in (5, 10, 15):
+            o = Order.objects.create(
+                user=self.user, status=OrderStatus.PAID, total=100.00,
+                ordered_date=_aware_dt(prev_y, prev_m, d),
+            )
+            OrderItem.objects.create(order=o, item=self.item2, quantity=2, unit_price=50.00, unit_cost=20.00, subtotal=100.00)
+        pend_p1 = Order.objects.create(
+            user=self.user, status=OrderStatus.PENDING, total=200.00,
+            ordered_date=_aware_dt(prev_y, prev_m, 20),
+        )
+        OrderItem.objects.create(order=pend_p1, item=self.item2, quantity=3, unit_price=50.00, unit_cost=20.00, subtotal=150.00)
+
+        kpis = get_dashboard_kpis(range_key='month', month=f'{prev_y:04d}-{prev_m:02d}')
+        self.assertEqual(kpis['abandonment_rate_pct'], 25.0)
+        self.assertEqual(kpis['abandoned_potential_revenue'], 150.0)
+        self.assertEqual(kpis['abandonment_rate_delta_pp'], -25.0)
+
+    def test_product_performance_series_drawer_enrichment(self):
+        patio_cat = Category.objects.create(name="Patio_Lawn_and_Garden")
+        item = Item.objects.create(
+            title="Patio Table", price=200.00, cost=120.00, stock=10,
+            category=patio_cat, brand=self.brand, supplier=self.supplier,
+        )
+
+        # Zero-paid-orders fallback returns unit margin and empty locations/profile
+        empty_series = get_product_performance_series(item.id)
+        self.assertEqual(empty_series['category'], 'Patio, Lawn & Garden')
+        self.assertEqual(empty_series['gross_cost'], 120.0)
+        self.assertEqual(empty_series['gross_profit'], 80.0)
+        self.assertEqual(empty_series['gross_margin_pct'], 40.0)
+        self.assertEqual(empty_series['top_locations'], [])
+        self.assertEqual(empty_series['month_keys'], [])
+
+        # Create buyers with profiles (>90% same country -> drill down to province)
+        u_ret = User.objects.create_user(username="returning_buyer", password="password123")
+        u_new = User.objects.create_user(username="new_buyer", password="password123")
+        Profile.objects.create(user=u_ret, country="United States", province="California", city="LA")
+        Profile.objects.create(user=u_new, country="United States", province="Texas", city="Austin")
+
+        now_local = timezone.localtime(timezone.now())
+        prev_y, prev_m = _shift_months(now_local.year, now_local.month, -1)
+        o1 = Order.objects.create(user=u_ret, status=OrderStatus.PAID, total=400.00, ordered_date=_aware_dt(prev_y, prev_m, 5))
+        OrderItem.objects.create(order=o1, item=item, quantity=2, unit_price=200.00, unit_cost=120.00, subtotal=400.00)
+        o2 = Order.objects.create(user=u_ret, status=OrderStatus.PAID, total=200.00, ordered_date=_aware_dt(now_local.year, now_local.month, 5))
+        OrderItem.objects.create(order=o2, item=item, quantity=1, unit_price=200.00, unit_cost=120.00, subtotal=200.00)
+        o3 = Order.objects.create(user=u_new, status=OrderStatus.PAID, total=200.00, ordered_date=_aware_dt(now_local.year, now_local.month, 6))
+        OrderItem.objects.create(order=o3, item=item, quantity=1, unit_price=200.00, unit_cost=120.00, subtotal=200.00)
+
+        series = get_product_performance_series(item.id)
+        self.assertEqual(series['category'], 'Patio, Lawn & Garden')
+        self.assertEqual(len(series['month_keys']), 2)
+        self.assertEqual(series['total_revenue'], 800.0)
+        self.assertEqual(series['total_units'], 4)
+        self.assertEqual(series['total_orders'], 3)
+        self.assertEqual(series['gross_cost'], 480.0)
+        self.assertEqual(series['gross_profit'], 320.0)
+        self.assertEqual(series['gross_margin_pct'], 40.0)
+
+        # >90% US -> groups by province
+        loc_map = {loc['label']: loc['orders'] for loc in series['top_locations']}
+        self.assertEqual(loc_map, {'California': 2, 'Texas': 1})
+
+        profile = series['purchase_profile']
+        self.assertEqual(profile['returning_buyers_count'], 1)
+        self.assertEqual(profile['new_buyers_count'], 1)
+        self.assertEqual(profile['returning_buyers_pct'], 50.0)
+        self.assertEqual(profile['new_buyers_pct'], 50.0)
+        self.assertEqual(profile['avg_units_per_order'], round(4 / 3, 1))
+
+    def test_dashboard_additive_context_keys(self):
+        now = timezone.now()
+        order = Order.objects.create(
+            user=self.user,
+            status=OrderStatus.PAID,
+            total=1050.00,
+            ordered_date=now,
+        )
+        OrderItem.objects.create(
+            order=order,
+            item=self.item1,
+            quantity=1,
+            unit_price=1000.00,
+            unit_cost=600.00,
+            subtotal=1000.00,
+        )
+        OrderItem.objects.create(
+            order=order,
+            item=self.item2,
+            quantity=1,
+            unit_price=50.00,
+            unit_cost=20.00,
+            subtotal=50.00,
+        )
+
+        self.client.force_login(self.staff)
+        response = self.client.get('/analytics/dashboard/')
+        self.assertEqual(response.status_code, 200)
+
+        for key in (
+            'trend_data_json',
+            'category_breakdown_json',
+            'kpi_sparklines_json',
+            'products_tabs_json',
+            'signals',
+            'available_months',
+            'active_month_key',
+            'is_partial_month',
+            'active_category',
+            'product_categories',
+            'active_range',
+            'active_range_label',
+            'comparison_label',
+            'filter_start',
+            'filter_end',
+            'abandoned_carts_mom_pct',
+            'abandonment_rate_pct',
+            'abandoned_potential_revenue',
+            'abandonment_rate_delta_pp',
+            'historical_avg_aov',
+            'gross_cost',
+            'gross_profit',
+            'gross_margin_pct',
+            'total_units_sold',
+            'avg_units_per_order',
+        ):
+            self.assertIn(key, response.context)
+
+        trend = json.loads(response.context['trend_data_json'])
+        self.assertEqual(trend['granularity'], 'month')
+        self.assertEqual(len(trend['labels']), 12)
+        self.assertEqual(len(trend['month_keys']), 12)
+        self.assertEqual(len(trend['revenue']), 12)
+        self.assertEqual(len(trend['orders']), 12)
+        self.assertEqual(len(trend['gross_profit']), 12)
+        self.assertIsNotNone(trend['active_index'])
+
+        categories = json.loads(response.context['category_breakdown_json'])
+        self.assertEqual(len(categories), 1)
+        self.assertEqual(categories[0]['pct'], 100.0)
+        self.assertEqual(categories[0]['color'], '#5B8DEF')
+
+        sparklines = json.loads(response.context['kpi_sparklines_json'])
+        for sp_key in ('revenue', 'orders', 'aov', 'pending'):
+            self.assertIn(sp_key, sparklines)
+            self.assertEqual(sparklines[sp_key], [])
+
+        top_products = response.context['top_products']
+        self.assertEqual(len(top_products), 2)
+        self.assertEqual(top_products[0]['rank_padded'], '01')
+        self.assertEqual(top_products[0]['revenue_bar_pct'], 100.0)
+        self.assertEqual(top_products[1]['rank_padded'], '02')
+        self.assertEqual(top_products[1]['revenue_bar_pct'], 5.0)
+        self.assertIn('category_label', top_products[0])
+        self.assertEqual(top_products[0]['category_color'], '#5B8DEF')
+        self.assertEqual(response.context['product_categories'], ['Tech'])
+
+    def test_dashboard_all_time_labels_footer_count_and_versioned_assets(self):
+        Order.objects.all().delete()
+        now = timezone.now()
+        order = Order.objects.create(
+            user=self.user,
+            status=OrderStatus.PAID,
+            total=1050.00,
+            ordered_date=now,
+        )
+        OrderItem.objects.create(
+            order=order, item=self.item1, quantity=1,
+            unit_price=1000.00, unit_cost=600.00, subtotal=1000.00,
+        )
+        OrderItem.objects.create(
+            order=order, item=self.item2, quantity=1,
+            unit_price=50.00, unit_cost=20.00, subtotal=50.00,
+        )
+
+        self.client.login(username="staffuser", password="password123")
+        response = self.client.get('/analytics/dashboard/?range=all')
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode('utf-8')
+
+        self.assertContains(response, 'All-time')
+        self.assertNotContains(response, '>New</span>')
+        normalized_html = ' '.join(html.split())
+        self.assertIn('Showing 2 of 2 products', normalized_html)
+        self.assertIn('Across 1 paid orders', normalized_html)
+        self.assertNotIn('vs. $', normalized_html)
+
+        for asset in (
+            'css/tokens.css?v=2.3',
+            'css/layout.css?v=2.3',
+            'css/components.css?v=2.3',
+            'css/views/dashboard.css?v=2.3',
+            'js/chartTheme.js?v=2.3',
+            'js/analytics_dashboard.js?v=2.3',
+        ):
+            self.assertIn(asset, html)
+
+    def test_trend_incomplete_month_run_rate_projection(self):
+        # Case 1: Pure run-rate projection (no prior-year month data).
+        # Freeze at day 10 of 30-day Sep 2026 -> scale factor = 3.0.
+        frozen_now = _aware_dt(2026, 9, 10, 12)
+        for day in (2, 8):
+            o = Order.objects.create(
+                user=self.user,
+                status=OrderStatus.PAID,
+                total=100.00,
+                ordered_date=_aware_dt(2026, 9, day, 12),
+            )
+            OrderItem.objects.create(
+                order=o,
+                item=self.item1,
+                quantity=1,
+                unit_price=100.00,
+                unit_cost=60.00,
+                subtotal=100.00,
+            )
+
+        with patch('apps.analytics.services.kpi_service.timezone.now', return_value=frozen_now):
+            kpis_pure = get_dashboard_kpis(range_key='month', month='2026-09', use_cache=False)
+
+        trend_pure = json.loads(kpis_pure['trend_data_json'])
+        last_idx = len(trend_pure['labels']) - 1
+        self.assertEqual(trend_pure['partial_index'], last_idx)
+        self.assertEqual(trend_pure['partial_days_elapsed'], 10)
+        self.assertEqual(trend_pure['partial_days_in_month'], 30)
+        self.assertEqual(trend_pure['labels'][last_idx], "Sep '26*")
+        self.assertEqual(trend_pure['revenue'][last_idx], 200.0)
+        self.assertEqual(trend_pure['orders'][last_idx], 2)
+        self.assertEqual(trend_pure['gross_profit'][last_idx], 80.0)
+        self.assertEqual(trend_pure['projected_total'], {
+            'revenue': 600.0,
+            'orders': 6,
+            'gross_profit': 240.0,
+        })
+        self.assertEqual(trend_pure['projected_remaining']['revenue'][last_idx], 400.0)
+        self.assertEqual(trend_pure['projected_remaining']['orders'][last_idx], 4)
+        self.assertEqual(trend_pure['projected_remaining']['gross_profit'][last_idx], 160.0)
+        self.assertEqual(sum(trend_pure['projected_remaining']['revenue'][:-1]), 0.0)
+        self.assertEqual(sum(trend_pure['projected_remaining']['orders'][:-1]), 0)
+        self.assertEqual(sum(trend_pure['projected_remaining']['gross_profit'][:-1]), 0.0)
+
+        # Case 2: Prior-year blended projection (Sep 2025 exists).
+        # w = min(0.75, 10 / 30) = 1/3; run_rate_rev = 600, py_rev = 900 -> 1/3*600 + 2/3*900 = 800.
+        py_order = Order.objects.create(
+            user=self.user,
+            status=OrderStatus.PAID,
+            total=900.00,
+            ordered_date=_aware_dt(2025, 9, 15, 12),
+        )
+        OrderItem.objects.create(
+            order=py_order,
+            item=self.item1,
+            quantity=1,
+            unit_price=900.00,
+            unit_cost=450.00,
+            subtotal=900.00,
+        )
+        # Ensure 3 orders in Sep 2025 -> blended orders = 1/3*6 + 2/3*3 = 4.
+        for d in (16, 17):
+            extra = Order.objects.create(
+                user=self.user,
+                status=OrderStatus.PAID,
+                total=0.00,
+                ordered_date=_aware_dt(2025, 9, d, 12),
+            )
+            OrderItem.objects.create(
+                order=extra,
+                item=self.item2,
+                quantity=0,
+                unit_price=0.00,
+                unit_cost=0.00,
+                subtotal=0.00,
+            )
+
+        with patch('apps.analytics.services.kpi_service.timezone.now', return_value=frozen_now):
+            kpis_blend = get_dashboard_kpis(range_key='month', month='2026-09', use_cache=False)
+
+        trend_blend = json.loads(kpis_blend['trend_data_json'])
+        self.assertEqual(trend_blend['partial_index'], last_idx)
+        self.assertEqual(trend_blend['labels'][last_idx], "Sep '26*")
+        # revenue: (1/3)*600 + (2/3)*900 = 800.0, remaining = 600.0
+        self.assertEqual(trend_blend['projected_total']['revenue'], 800.0)
+        self.assertEqual(trend_blend['projected_remaining']['revenue'][last_idx], 600.0)
+        # gross_profit: (1/3)*240 + (2/3)*450 = 380.0, remaining = 300.0
+        self.assertEqual(trend_blend['projected_total']['gross_profit'], 380.0)
+        self.assertEqual(trend_blend['projected_remaining']['gross_profit'][last_idx], 300.0)
+        # orders: (1/3)*6 + (2/3)*3 = 4, remaining = 2
+        self.assertEqual(trend_blend['projected_total']['orders'], 4)
+        self.assertEqual(trend_blend['projected_remaining']['orders'][last_idx], 2)
+
+        # Case 3: Negative gross profit does not project positive remaining GP.
+        loss_order = Order.objects.create(
+            user=self.user,
+            status=OrderStatus.PAID,
+            total=100.00,
+            ordered_date=_aware_dt(2026, 9, 9, 12),
+        )
+        OrderItem.objects.create(
+            order=loss_order,
+            item=self.item1,
+            quantity=1,
+            unit_price=100.00,
+            unit_cost=500.00,
+            subtotal=100.00,
+        )
+        with patch('apps.analytics.services.kpi_service.timezone.now', return_value=frozen_now):
+            kpis_loss = get_dashboard_kpis(range_key='month', month='2026-09', use_cache=False)
+        trend_loss = json.loads(kpis_loss['trend_data_json'])
+        self.assertLess(trend_loss['gross_profit'][last_idx], 0.0)
+        self.assertEqual(trend_loss['projected_remaining']['gross_profit'][last_idx], 0.0)
+        self.assertEqual(
+            trend_loss['projected_total']['gross_profit'],
+            trend_loss['gross_profit'][last_idx],
+        )
+
+    @override_settings(CACHES={'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}})
+    def test_dashboard_cache_hit_and_invalidation(self):
+        cache.clear()
+        now = timezone.now()
+        o1 = Order.objects.create(
+            user=self.user, status=OrderStatus.PAID, total=100.00, ordered_date=now,
+        )
+        OrderItem.objects.create(
+            order=o1, item=self.item1, quantity=1,
+            unit_price=100.00, unit_cost=50.00, subtotal=100.00,
+        )
+
+        # Populate cache on first call.
+        first = get_dashboard_kpis(range_key='all')
+        self.assertEqual(first['monthly_revenue'], 100.0)
+
+        # Add a second order in DB; cached result stays stale until invalidated.
+        o2 = Order.objects.create(
+            user=self.user, status=OrderStatus.PAID, total=250.00, ordered_date=now,
+        )
+        OrderItem.objects.create(
+            order=o2, item=self.item2, quantity=1,
+            unit_price=250.00, unit_cost=100.00, subtotal=250.00,
+        )
+        second_cached = get_dashboard_kpis(range_key='all')
+        self.assertEqual(second_cached['monthly_revenue'], 100.0)
+
+        # Invalidate cache version and verify fresh computation runs.
+        v_next = invalidate_dashboard_cache()
+        self.assertEqual(v_next, 1)
+        third_fresh = get_dashboard_kpis(range_key='all')
+        self.assertEqual(third_fresh['monthly_revenue'], 350.0)
+        self.assertEqual(third_fresh['monthly_orders_count'], 2)
+
+        # Category with spaces/punctuation caches cleanly without key errors.
+        patio_cat = Category.objects.create(name="Patio_Lawn_and_Garden")
+        patio_item = Item.objects.create(
+            title="Patio Chair", price=75.00, cost=30.00, stock=5,
+            category=patio_cat, brand=self.brand, supplier=self.supplier,
+        )
+        o3 = Order.objects.create(
+            user=self.user, status=OrderStatus.PAID, total=75.00, ordered_date=now,
+        )
+        OrderItem.objects.create(
+            order=o3, item=patio_item, quantity=1,
+            unit_price=75.00, unit_cost=30.00, subtotal=75.00,
+        )
+        invalidate_dashboard_cache()
+        cat_res = get_dashboard_kpis(range_key='all', category='Patio, Lawn & Garden')
+        self.assertEqual(cat_res['active_category'], 'Patio, Lawn & Garden')
+        self.assertEqual(cat_res['monthly_revenue'], 75.0)
+
+    def test_dashboard_json_endpoint(self):
+        now = timezone.now()
+        order = Order.objects.create(
+            user=self.user, status=OrderStatus.PAID, total=1050.00, ordered_date=now,
+        )
+        OrderItem.objects.create(
+            order=order, item=self.item1, quantity=1,
+            unit_price=1000.00, unit_cost=600.00, subtotal=1000.00,
+        )
+        OrderItem.objects.create(
+            order=order, item=self.item2, quantity=1,
+            unit_price=50.00, unit_cost=20.00, subtotal=50.00,
+        )
+
+        self.client.force_login(self.staff)
+        html_res = self.client.get('/analytics/dashboard/')
+        json_res = self.client.get('/analytics/dashboard/?format=json')
+        xhr_res = self.client.get(
+            '/analytics/dashboard/',
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+
+        self.assertEqual(html_res.status_code, 200)
+        self.assertEqual(json_res.status_code, 200)
+        self.assertEqual(xhr_res.status_code, 200)
+        self.assertEqual(json_res['Content-Type'], 'application/json')
+
+        data = json_res.json()
+        expected_keys = (
+            'active_range', 'active_range_label', 'active_month_key',
+            'is_partial_month', 'active_category', 'comparison_label',
+            'filter_start', 'filter_end', 'available_months',
+            'product_categories', 'total_catalog_skus', 'total_matching_products',
+            'monthly_revenue', 'monthly_revenue_mom_pct', 'gross_profit',
+            'gross_margin_pct', 'monthly_orders_count', 'monthly_orders_mom_pct',
+            'active_customers_count', 'avg_units_per_order', 'avg_order_value',
+            'avg_order_value_mom_pct', 'historical_avg_aov',
+            'abandoned_carts_count', 'abandonment_rate_pct',
+            'abandoned_potential_revenue', 'abandonment_rate_delta_pp',
+            'signals', 'category_breakdown', 'trend_data', 'products_tabs',
+        )
+        for key in expected_keys:
+            self.assertIn(key, data)
+
+        self.assertIsInstance(data['trend_data'], dict)
+        self.assertIsInstance(data['category_breakdown'], list)
+        self.assertIsInstance(data['products_tabs'], dict)
+        self.assertIsInstance(data['signals'], dict)
+        self.assertEqual(data['monthly_revenue'], html_res.context['monthly_revenue'])
+        self.assertEqual(data['monthly_orders_count'], html_res.context['monthly_orders_count'])
+        self.assertEqual(data['trend_data'], json.loads(html_res.context['trend_data_json']))
+        self.assertEqual(data['products_tabs'], json.loads(html_res.context['products_tabs_json']))
+        self.assertEqual(data['category_breakdown'], html_res.context['category_breakdown'])
+        self.assertEqual(data['signals'], html_res.context['signals'])
+        self.assertEqual(xhr_res.json(), data)
+
+    def test_product_performance_partial_last_month(self):
+        frozen_now = _aware_dt(2026, 9, 10, 12)
+        item_empty = Item.objects.create(
+            title="Empty Drawer Item", price=25.00, cost=10.00, stock=5,
+            category=self.category, brand=self.brand, supplier=self.supplier,
+        )
+        with patch('apps.analytics.services.kpi_service.timezone.now', return_value=frozen_now):
+            empty_res = get_product_performance_series(item_empty.id)
+        self.assertFalse(empty_res['is_partial_last_month'])
+        self.assertIsNone(empty_res['partial_index'])
+
+        # Complete past month (Aug 2026, max day 28 >= 25) -> not partial.
+        item_complete = Item.objects.create(
+            title="Complete Month Item", price=50.00, cost=20.00, stock=10,
+            category=self.category, brand=self.brand, supplier=self.supplier,
+        )
+        o_comp = Order.objects.create(
+            user=self.user, status=OrderStatus.PAID, total=50.00,
+            ordered_date=_aware_dt(2026, 8, 28, 12),
+        )
+        OrderItem.objects.create(
+            order=o_comp, item=item_complete, quantity=1,
+            unit_price=50.00, unit_cost=20.00, subtotal=50.00,
+        )
+        with patch('apps.analytics.services.kpi_service.timezone.now', return_value=frozen_now):
+            comp_res = get_product_performance_series(item_complete.id)
+        self.assertFalse(comp_res['is_partial_last_month'])
+        self.assertIsNone(comp_res['partial_index'])
+
+        # Early-day past month (Aug 2026, max day 12 < 25) -> partial.
+        item_early = Item.objects.create(
+            title="Early Cutoff Item", price=50.00, cost=20.00, stock=10,
+            category=self.category, brand=self.brand, supplier=self.supplier,
+        )
+        o_early = Order.objects.create(
+            user=self.user, status=OrderStatus.PAID, total=50.00,
+            ordered_date=_aware_dt(2026, 8, 12, 12),
+        )
+        OrderItem.objects.create(
+            order=o_early, item=item_early, quantity=1,
+            unit_price=50.00, unit_cost=20.00, subtotal=50.00,
+        )
+        with patch('apps.analytics.services.kpi_service.timezone.now', return_value=frozen_now):
+            early_res = get_product_performance_series(item_early.id)
+        self.assertTrue(early_res['is_partial_last_month'])
+        self.assertEqual(early_res['partial_index'], 0)
+
+        # Current ongoing month (Sep 2026) -> partial at last index.
+        o_cur = Order.objects.create(
+            user=self.user, status=OrderStatus.PAID, total=100.00,
+            ordered_date=_aware_dt(2026, 9, 5, 12),
+        )
+        OrderItem.objects.create(
+            order=o_cur, item=item_complete, quantity=2,
+            unit_price=50.00, unit_cost=20.00, subtotal=100.00,
+        )
+        with patch('apps.analytics.services.kpi_service.timezone.now', return_value=frozen_now):
+            cur_res = get_product_performance_series(item_complete.id)
+        self.assertTrue(cur_res['is_partial_last_month'])
+        self.assertEqual(cur_res['partial_index'], 1)
+
+    def test_other_category_special_filter(self):
+        now_local = timezone.localtime(timezone.now())
+        prev_y, prev_m = _shift_months(now_local.year, now_local.month, -1)
+
+        order = Order.objects.create(
+            user=self.user, status=OrderStatus.PAID, total=0.00,
+            ordered_date=_aware_dt(prev_y, prev_m, 10),
+        )
+        # Seed 7 distinct categories: top 5 = 700, 600, 500, 400, 300; tail = 200 + 100 = 300.
+        for idx in range(7):
+            cat = Category.objects.create(name=f"SpecialCat_{idx}")
+            item = Item.objects.create(
+                title=f"Special Product {idx}", price=100.00, cost=50.00, stock=10,
+                category=cat, brand=self.brand, supplier=self.supplier,
+            )
+            rev = (7 - idx) * 100.00
+            OrderItem.objects.create(
+                order=order, item=item, quantity=1,
+                unit_price=rev, unit_cost=rev * 0.5, subtotal=rev,
+            )
+
+        kpis = get_dashboard_kpis(category='__other__', use_cache=False)
+        self.assertEqual(kpis['active_category'], 'Other')
+        self.assertEqual(kpis['monthly_revenue'], 300.0)
+        self.assertEqual(kpis['gross_profit'], 150.0)
+
+        # Donut keeps all 6 entries (5 top + Other) and marks only Other active.
+        breakdown = kpis['category_breakdown']
+        self.assertEqual(len(breakdown), 6)
+        other_entry = breakdown[5]
+        self.assertEqual(other_entry['label'], 'Other')
+        self.assertEqual(other_entry['revenue'], 300.0)
+        self.assertTrue(other_entry['is_active'])
+        self.assertTrue(all(not c['is_active'] for c in breakdown[:5]))
+
+        # HTTP view also supports category=__other__ query param.
+        self.client.force_login(self.staff)
+        res = self.client.get('/analytics/dashboard/?category=__other__&format=json')
+        self.assertEqual(res.status_code, 200)
+        payload = res.json()
+        self.assertEqual(payload['active_category'], 'Other')
+        self.assertEqual(payload['monthly_revenue'], 300.0)
+        self.assertEqual(len(payload['category_breakdown']), 6)
+
+    def test_product_performance_compact_labels_projection_and_slicing(self):
+        # Freeze at day 10 of 30-day Sep 2026 so w = min(0.75, 10/30) = 1/3.
+        frozen_now = _aware_dt(2026, 9, 10, 12)
+        item = Item.objects.create(
+            title="Sliced Series Widget", price=100.00, cost=50.00, stock=50,
+            category=self.category, brand=self.brand, supplier=self.supplier,
+        )
+
+        # Seed 14 consecutive months: Aug 2025 .. Sep 2026.
+        # Sep 2025 (prior year for Sep 2026) has revenue=900, units=6.
+        # Sep 2026 (incomplete current month) has revenue=200, units=2.
+        # Other months have revenue=100, units=1.
+        total_expected_rev = 0.0
+        total_expected_units = 0
+        for offset in range(-13, 1):
+            y, m = _shift_months(2026, 9, offset)
+            if (y, m) == (2025, 9):
+                rev, qty, day = 900.0, 6, 15
+            elif (y, m) == (2026, 9):
+                rev, qty, day = 200.0, 2, 8
+            else:
+                rev, qty, day = 100.0, 1, 15
+            total_expected_rev += rev
+            total_expected_units += qty
+            o = Order.objects.create(
+                user=self.user, status=OrderStatus.PAID, total=rev,
+                ordered_date=_aware_dt(y, m, day, 12),
+            )
+            OrderItem.objects.create(
+                order=o, item=item, quantity=qty,
+                unit_price=rev / qty, unit_cost=(rev / qty) * 0.5, subtotal=rev,
+            )
+
+        with patch('apps.analytics.services.kpi_service.timezone.now', return_value=frozen_now):
+            res_all = get_product_performance_series(item.id, range_key='all')
+            res_1y = get_product_performance_series(item.id, range_key='1y')
+            res_6m = get_product_performance_series(item.id, range_key='6m')
+            res_custom = get_product_performance_series(
+                item.id, range_key='custom', start_date='2026-01-01', end_date='2026-04-30'
+            )
+
+        # Full history (14 months): compact %b '%y labels and '*' on incomplete Sep '26*.
+        self.assertEqual(len(res_all['months']), 14)
+        self.assertEqual(res_all['months'][0], "Aug '25")
+        self.assertEqual(res_all['months'][-1], "Sep '26*")
+        self.assertTrue(res_all['is_partial_last_month'])
+        self.assertEqual(res_all['partial_index'], 13)
+        self.assertEqual(res_all['partial_days_elapsed'], 10)
+        self.assertEqual(res_all['partial_days_in_month'], 30)
+
+        # Blended run-rate projection (w = 1/3):
+        # Revenue: rr = 200*3 = 600, py = 900 -> 1/3*600 + 2/3*900 = 800.0, rem = 600.0
+        # Units:   rr = 2*3 = 6, py = 6     -> 1/3*6 + 2/3*6 = 6, rem = 4
+        self.assertEqual(res_all['projected_total'], {'revenue': 800.0, 'units': 6})
+        self.assertEqual(res_all['projected_remaining']['revenue'][-1], 600.0)
+        self.assertEqual(res_all['projected_remaining']['units'][-1], 4)
+        self.assertEqual(sum(res_all['projected_remaining']['revenue'][:-1]), 0.0)
+        self.assertEqual(sum(res_all['projected_remaining']['units'][:-1]), 0)
+
+        # 1y slice -> 12 months, still preserves full-history totals & blended projection.
+        self.assertEqual(len(res_1y['months']), 12)
+        self.assertEqual(res_1y['months'][0], "Oct '25")
+        self.assertEqual(res_1y['months'][-1], "Sep '26*")
+        self.assertEqual(res_1y['partial_index'], 11)
+        self.assertEqual(res_1y['projected_total'], {'revenue': 800.0, 'units': 6})
+        self.assertEqual(res_1y['projected_remaining']['revenue'][-1], 600.0)
+        self.assertEqual(res_1y['projected_remaining']['units'][-1], 4)
+        self.assertEqual(res_1y['total_revenue'], total_expected_rev)
+        self.assertEqual(res_1y['total_units'], total_expected_units)
+        self.assertEqual(res_1y['total_orders'], 14)
+
+        # 6m slice -> 6 months, still preserves full-history totals & blended projection.
+        self.assertEqual(len(res_6m['months']), 6)
+        self.assertEqual(res_6m['months'][0], "Apr '26")
+        self.assertEqual(res_6m['months'][-1], "Sep '26*")
+        self.assertEqual(res_6m['partial_index'], 5)
+        self.assertEqual(res_6m['projected_total'], {'revenue': 800.0, 'units': 6})
+        self.assertEqual(res_6m['projected_remaining']['revenue'][-1], 600.0)
+        self.assertEqual(res_6m['projected_remaining']['units'][-1], 4)
+        self.assertEqual(res_6m['total_revenue'], total_expected_rev)
+        self.assertEqual(res_6m['total_units'], total_expected_units)
+        self.assertEqual(res_6m['total_orders'], 14)
+
+        # Custom slice excluding the partial month clears partial metadata.
+        self.assertEqual(len(res_custom['months']), 4)
+        self.assertEqual(res_custom['months'], ["Jan '26", "Feb '26", "Mar '26", "Apr '26"])
+        self.assertFalse(res_custom['is_partial_last_month'])
+        self.assertIsNone(res_custom['partial_index'])
+        self.assertIsNone(res_custom['projected_total'])
+        self.assertIsNone(res_custom['partial_days_elapsed'])
+        self.assertIsNone(res_custom['partial_days_in_month'])
+        self.assertEqual(res_custom['total_revenue'], total_expected_rev)
+
+        # Endpoint forwards query params cleanly.
+        self.client.force_login(self.staff)
+        with patch('apps.analytics.services.kpi_service.timezone.now', return_value=frozen_now):
+            api_res = self.client.get(f'/analytics/api/product-performance/{item.id}/?range=6m')
+        self.assertEqual(api_res.status_code, 200)
+        api_data = api_res.json()
+        self.assertEqual(len(api_data['months']), 6)
+        self.assertEqual(api_data['projected_total'], {'revenue': 800.0, 'units': 6})
+
+
+class TestForecastPartialMonthAndDiagnostics(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user(username="forecast_user", password="password123")
+
+    def test_forecast_returns_diagnostics_structure(self):
+        """get_forecast_data returns all expected diagnostic and partial-month keys."""
+        data = get_forecast_data()
+        self.assertIn('cumulative_3m_projected', data)
+        self.assertIn('confidence_margin', data)
+        self.assertIn('peak_seasonality_month', data)
+        self.assertIn('current_month_is_partial', data)
+        self.assertIn('current_month_prorated_revenue', data)
+        self.assertIsInstance(data['current_month_is_partial'], bool)
+
+    def test_forecast_service_prorates_ongoing_month_and_excludes_from_slope(self):
+        """
+        With timezone.now() frozen mid-month (day 15 of 30-day April 2026):
+        - Ongoing month revenue of $150.00 is prorated to exact $300.00.
+        - Because 3 complete months exist before it (100, 200, 300), the partial
+          month is excluded from OLS regression, projecting [500.0, 600.0, 700.0].
+        """
+        frozen_now = _aware_dt(2026, 4, 15, 12)
+        for year, month, day, amount in (
+            (2026, 1, 15, Decimal("100.00")),
+            (2026, 2, 15, Decimal("200.00")),
+            (2026, 3, 15, Decimal("300.00")),
+            (2026, 4, 10, Decimal("150.00")),
+        ):
+            Order.objects.create(
+                user=self.user,
+                status=OrderStatus.PAID,
+                total=amount,
+                ordered_date=_aware_dt(year, month, day, 12),
+            )
+
+        with patch('apps.analytics.services.forecast_service.timezone.now', return_value=frozen_now):
+            data = get_forecast_data()
+
+        self.assertTrue(data['current_month_is_partial'])
+        self.assertEqual(data['current_month_days_elapsed'], 15)
+        self.assertEqual(data['current_month_total_days'], 30)
+        self.assertEqual(data['current_month_prorated_revenue'], 300.0)
+        self.assertEqual(data['months_labels'], ['Jan 2026', 'Feb 2026', 'Mar 2026', 'Apr 2026 (MTD)'])
+        self.assertEqual(data['historical_revenue'], [100.0, 200.0, 300.0, 150.0])
+        # Exact OLS fit on [100, 200, 300] (slope=100, intercept=100, base_step_offset=3)
+        self.assertEqual(data['forecast_revenue'], [500.0, 600.0, 700.0])
+        self.assertEqual(data['next_month_projected'], 500.0)
+        self.assertEqual(data['cumulative_3m_projected'], 1800.0)
+        self.assertEqual(data['confidence_margin'], 0.0)
+        self.assertEqual(data['peak_seasonality_month'], 'Mar 2026')
+

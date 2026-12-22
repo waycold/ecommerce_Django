@@ -240,7 +240,10 @@ class TestStaffAuthContract:
         JWT signed with a different secret key returns 401 Unauthorized and valid: False.
         """
         secret = settings.INTERNAL_API_SECRET
-        forged_token = generate_user_jwt_token(staff_user, secret='malicious_forged_secret_key')
+        forged_token = generate_user_jwt_token(
+            staff_user,
+            secret='malicious_forged_secret_key_for_hs256_testing_32b',
+        )
 
         response = client.post(
             self.AUTH_URL,

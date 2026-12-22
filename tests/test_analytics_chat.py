@@ -1,35 +1,54 @@
 """
 tests/test_analytics_chat.py
 
-Comprehensive test suite verifying the Managerial AI Analytics Copilot Web Interface:
-1. Authentication & Permission Gating:
-   - Anonymous users: redirected to login (HTTP 302).
-   - Non-staff authenticated users: redirected to login (HTTP 302).
-   - Staff and superusers: granted access (HTTP 200).
-2. Navigation & UI Integration:
-   - AI Copilot tab present in managerial navbar with active class when rendered.
-   - Distinct active states across analytics pages (Dashboard vs AI Copilot).
-3. Core Copilot Template & Architectural Components:
-   - Conversation controls (Limpiar Conversación, Clear session, Send button, User input).
-   - Streaming area and indicators (SSE stream targets, streaming cursor, typing indicators).
-   - Quick starter prompt suggestions for business queries.
-   - Markdown responsive tables and scrollable containers for executive reporting.
-4. Chart.js Interactive Visualizations:
-   - Dynamic auto-conversion of tabular data into Chart.js canvases (Bar, Line, Doughnut, Pie).
-   - Table action toolbar ("Ver Gráfico", "CSV", "Copiar") and switch-to-table controls.
-   - Direct JSON chart block rendering support (.direct-chart-box, data-direct-chart).
-5. Comprehensive Export Suite:
-   - Multi-format export dropdown (Markdown .md, CSV tables, Session .json, Print/PDF).
-   - Print media layout styles (@media print) for clean executive PDF generation.
-6. Dynamic Telemetry & Live Heartbeat:
-   - Real-time latency tracking (ms), active model indicator, conversational turn counter.
-   - Accumulated token estimation metric (telemetryTokens).
-   - Real-time live gateway health check (/ping polling, online status badge).
+Consolidated test suite verifying the Managerial AI Analytics Copilot interface:
+1. Authentication & Permission Gating (parametrized across anon, non-staff, staff, superuser).
+2. Navigation Active/Inactive State (bound specifically to the /analytics/chat/ anchor).
+3. Core Copilot Template & Functional Components (single GET render):
+   - Conversation controls, streaming targets, prompt starters, markdown tables.
+   - Gateway configuration derived from settings.AI_AGENT_GATEWAY_URL.
+   - Chart.js integration, table-to-chart controls, and direct JSON chart blocks.
+   - Multi-format export suite and print media stylesheet.
+   - Dynamic telemetry drawer elements and gateway heartbeat polling.
+4. Markdown Parser Resilience (Node.js execution of parseMarkdown/escapeHtml):
+   - Safe placeholder delimiters without underscore corruption.
+   - Multi-table mixed formatting resilience with zero leftover placeholder tokens.
 """
 
+from html.parser import HTMLParser
+import json
+import subprocess
+
 import pytest
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.urls import reverse
+
+
+class _AnchorClassParser(HTMLParser):
+    """Collects CSS classes keyed by href for every <a> element."""
+
+    def __init__(self):
+        super().__init__()
+        self.anchors = {}
+
+    def handle_starttag(self, tag, attrs):
+        if tag != "a":
+            return
+        attr_map = dict(attrs)
+        href = attr_map.get("href")
+        if href is None:
+            return
+        classes = set((attr_map.get("class") or "").split())
+        self.anchors.setdefault(href, []).append(classes)
+
+
+def _extract_anchor_classes(html, href):
+    parser = _AnchorClassParser()
+    parser.feed(html)
+    matches = parser.anchors.get(href, [])
+    assert matches, f"No <a> element found with href={href!r}"
+    return matches
 
 
 @pytest.fixture
@@ -62,359 +81,323 @@ def superuser_admin(db):
 
 
 # ==============================================================================
-# 1. AUTHENTICATION & ACCESS CONTROL TESTS
+# 1. AUTHENTICATION & ACCESS CONTROL
 # ==============================================================================
 
 @pytest.mark.django_db
 class TestAnalyticsChatAuthentication:
-    """
-    Validates permission boundaries and authentication barriers for GET /analytics/chat/.
-    """
+    """Validates permission boundaries for GET /analytics/chat/."""
 
-    CHAT_URL = '/analytics/chat/'
+    CHAT_URL = "/analytics/chat/"
 
-    def test_anonymous_access_redirects_to_login(self, client):
-        """
-        Unauthenticated requests must be redirected to the login view with next parameter.
-        """
+    @pytest.mark.parametrize(
+        "user_fixture,expected_status",
+        [
+            (None, 302),
+            ("standard_client_user", 302),
+            ("staff_member", 200),
+            ("superuser_admin", 200),
+        ],
+    )
+    def test_access_control_by_role(self, request, client, user_fixture, expected_status):
+        if user_fixture is not None:
+            client.force_login(request.getfixturevalue(user_fixture))
+
         response = client.get(self.CHAT_URL)
-        assert response.status_code == 302
-        assert "/login" in response.url
-
-    def test_authenticated_non_staff_redirects_to_login(self, client, standard_client_user):
-        """
-        Authenticated non-staff regular users must be redirected away from internal analytics chat.
-        """
-        client.force_login(standard_client_user)
-        response = client.get(self.CHAT_URL)
-        assert response.status_code == 302
-        assert "/login" in response.url
-
-    def test_staff_user_access_allowed(self, client, staff_member):
-        """
-        Staff members have full authorization to access the AI Copilot chat interface.
-        """
-        client.force_login(staff_member)
-        response = client.get(self.CHAT_URL)
-        assert response.status_code == 200
-        content = response.content.decode("utf-8")
-        assert "AI Analytics Assistant" in content or "Executive AI Copilot" in content
-
-    def test_superuser_access_allowed(self, client, superuser_admin):
-        """
-        Superusers have full authorization to access the AI Copilot chat interface.
-        """
-        client.force_login(superuser_admin)
-        response = client.get(self.CHAT_URL)
-        assert response.status_code == 200
+        assert response.status_code == expected_status
+        if expected_status == 302:
+            assert "/login" in response.url
 
     def test_named_url_reverse_resolution(self):
-        """
-        Verifies that reverse('analytics:ai_chat') resolves cleanly to '/analytics/chat/'.
-        """
-        resolved_url = reverse('analytics:ai_chat')
-        assert resolved_url == '/analytics/chat/'
+        assert reverse("analytics:ai_chat") == self.CHAT_URL
 
 
 # ==============================================================================
-# 2. NAVBAR & NAVIGATION ACTIVE STATE TESTS
+# 2. NAVIGATION ACTIVE / INACTIVE STATE
 # ==============================================================================
 
 @pytest.mark.django_db
 class TestAnalyticsChatNavbarIntegration:
-    """
-    Validates navbar tab presence and active CSS state rendering.
-    """
+    """Validates that active CSS class is bound specifically to the current route link."""
 
-    def test_ai_copilot_tab_rendered_with_active_state_on_chat_page(self, client, staff_member):
-        """
-        When navigating to /analytics/chat/, the AI Copilot navbar tab must have the 'active' class.
-        """
+    def test_ai_copilot_link_active_on_chat_page(self, client, staff_member):
         client.force_login(staff_member)
-        response = client.get(reverse('analytics:ai_chat'))
+        chat_url = reverse("analytics:ai_chat")
+        dashboard_url = reverse("analytics:dashboard")
+
+        response = client.get(chat_url)
         assert response.status_code == 200
         html = response.content.decode("utf-8")
 
-        assert "AI Copilot" in html
-        assert "fa-robot" in html
-        assert 'class="nav-link-custom active"' in html or 'nav-link-custom active' in html
+        chat_link_classes = _extract_anchor_classes(html, chat_url)
+        assert any("active" in classes for classes in chat_link_classes), (
+            f"Expected {chat_url} link to carry 'active' class, got {chat_link_classes}"
+        )
 
-    def test_ai_copilot_tab_inactive_on_other_analytics_pages(self, client, staff_member):
-        """
-        When navigating to /analytics/dashboard/, Dashboard is active and AI Copilot is inactive.
-        """
+        dashboard_link_classes = _extract_anchor_classes(html, dashboard_url)
+        assert all("active" not in classes for classes in dashboard_link_classes), (
+            f"Expected {dashboard_url} link to be inactive on chat page, got {dashboard_link_classes}"
+        )
+
+    def test_ai_copilot_link_inactive_on_dashboard_page(self, client, staff_member):
         client.force_login(staff_member)
-        response = client.get(reverse('analytics:dashboard'))
+        chat_url = reverse("analytics:ai_chat")
+        dashboard_url = reverse("analytics:dashboard")
+
+        response = client.get(dashboard_url)
         assert response.status_code == 200
         html = response.content.decode("utf-8")
 
-        assert "AI Copilot" in html
-        assert 'href="/analytics/chat/" class="nav-link-custom "' in html or 'href="/analytics/chat/" class="nav-link-custom"' in html or 'href="/analytics/chat/"' in html
+        chat_link_classes = _extract_anchor_classes(html, chat_url)
+        assert all("active" not in classes for classes in chat_link_classes), (
+            f"Expected {chat_url} link NOT to carry 'active' class on dashboard, got {chat_link_classes}"
+        )
+
+        dashboard_link_classes = _extract_anchor_classes(html, dashboard_url)
+        assert any("active" in classes for classes in dashboard_link_classes), (
+            f"Expected {dashboard_url} link to carry 'active' class on dashboard, got {dashboard_link_classes}"
+        )
 
 
 # ==============================================================================
-# 3. UI COMPONENTS & TEMPLATE INTEGRITY TESTS
+# 3. TEMPLATE STRUCTURE, VISUALIZATIONS, EXPORTS & TELEMETRY (SINGLE GET)
 # ==============================================================================
 
 @pytest.mark.django_db
-class TestAnalyticsChatTemplateComponents:
-    """
-    Validates presence of conversation controls, streaming containers,
-    telemetry panels, quick prompts, and markdown styling.
-    """
+class TestAnalyticsChatTemplateAndBehavior:
+    """Validates functional template contracts and Node.js Markdown parser behavior."""
 
-    def test_conversation_controls_present(self, client, staff_member):
-        """
-        Conversation controls: input textarea, send button, clear chat button.
-        """
+    def test_functional_template_structure_and_gateway_config(self, client, staff_member):
         client.force_login(staff_member)
-        response = client.get(reverse('analytics:ai_chat'))
+        response = client.get(reverse("analytics:ai_chat"))
         assert response.status_code == 200
         html = response.content.decode("utf-8")
 
-        assert 'id="chatUserInput"' in html
-        assert 'id="chatSendBtn"' in html
-        assert 'id="clearChatBtn"' in html
-        assert "Limpiar Conversación" in html
+        # Conversation controls and session storage
+        for marker in (
+            'id="chatUserInput"',
+            'id="chatSendBtn"',
+            'id="clearChatBtn"',
+            'id="chatHistoryFeed"',
+            'class="chat-history"',
+            "streaming-cursor",
+            "typing-dots",
+            "analytics_chat_session_id",
+            "agent_id",
+            "analytics",
+        ):
+            assert marker in html, f"Missing conversation marker: {marker}"
 
-    def test_streaming_and_messages_container_present(self, client, staff_member):
-        """
-        Message history container, streaming cursor, and typing dots.
-        """
-        client.force_login(staff_member)
-        response = client.get(reverse('analytics:ai_chat'))
-        assert response.status_code == 200
-        html = response.content.decode("utf-8")
-
-        assert 'id="chatHistoryFeed"' in html
-        assert 'class="chat-history"' in html
-        assert 'streaming-cursor' in html
-        assert 'typing-dots' in html
-
-    def test_quick_starter_prompt_buttons_present(self, client, staff_member):
-        """
-        Quick suggested business questions buttons.
-        """
-        client.force_login(staff_member)
-        response = client.get(reverse('analytics:ai_chat'))
-        assert response.status_code == 200
-        html = response.content.decode("utf-8")
-
+        # Prompt starter controls
         assert 'class="prompt-starters-grid"' in html
-        assert 'class="btn-starter"' in html
-        assert "¿Cuáles son los KPIs del mes actual?" in html
-        assert "¿Cuáles son los 5 productos más vendidos?" in html
-        assert "Muéstrame la distribución de ventas por categoría en una tabla" in html
-        assert "¿Cuál es la proyección de demanda para el próximo trimestre?" in html
+        assert html.count('class="btn-starter"') >= 4
+        assert "data-prompt=" in html
 
-    def test_markdown_tables_styling_classes_present(self, client, staff_member):
-        """
-        Markdown table container with responsive scrollable styling.
-        """
-        client.force_login(staff_member)
-        response = client.get(reverse('analytics:ai_chat'))
-        assert response.status_code == 200
-        html = response.content.decode("utf-8")
-
+        # Responsive markdown tables
         assert "table-responsive" in html
         assert "table-custom" in html
 
-    def test_cloud_gateway_and_agent_configuration_present(self, client, staff_member):
-        """
-        JavaScript cloud gateway URL and analytics agent ID configuration.
-        """
-        client.force_login(staff_member)
-        response = client.get(reverse('analytics:ai_chat'))
-        assert response.status_code == 200
-        html = response.content.decode("utf-8")
-
-        assert "https://ai-agent-gateway-sued.onrender.com" in html
-        assert "analytics" in html
-        assert "analytics_chat_session_id" in html
-
-
-# ==============================================================================
-# 4. CHART.JS VISUALIZATIONS & TABLE-TO-CHART CONVERSION TESTS
-# ==============================================================================
-
-@pytest.mark.django_db
-class TestAnalyticsChatVisualizationsAndCharts:
-    """
-    Validates Chart.js engine integration, table toolbars, chart controls,
-    and direct chart rendering blocks.
-    """
-
-    def test_chart_js_script_included_in_page(self, client, staff_member):
-        """
-        Chart.js library must be loaded in the page via CDN script tag.
-        """
-        client.force_login(staff_member)
-        response = client.get(reverse('analytics:ai_chat'))
-        assert response.status_code == 200
-        html = response.content.decode("utf-8")
-
-        assert "chart.js" in html.lower() or "chart.min.js" in html.lower()
-
-    def test_table_toolbar_and_chart_conversion_elements(self, client, staff_member):
-        """
-        Tables generated by AI Copilot must have toolbars with 'Ver Gráfico', 'CSV', and 'Copiar' buttons.
-        """
-        client.force_login(staff_member)
-        response = client.get(reverse('analytics:ai_chat'))
-        assert response.status_code == 200
-        html = response.content.decode("utf-8")
-
-        assert "table-container-card" in html
-        assert "table-toolbar" in html
-        assert "btn-table-chart" in html
-        assert "Ver Gráfico" in html
-        assert "btn-table-csv" in html
-        assert "btn-table-copy" in html
-
-    def test_chart_controls_and_type_selectors_present(self, client, staff_member):
-        """
-        Chart view wrapper must provide type selectors (Bar, Line, Doughnut, Pie) and 'Ver Tabla' switch.
-        """
-        client.force_login(staff_member)
-        response = client.get(reverse('analytics:ai_chat'))
-        assert response.status_code == 200
-        html = response.content.decode("utf-8")
-
-        assert "chart-controls-bar" in html
-        assert "chart-type-selector" in html
-        assert 'data-chart-type="bar"' in html
-        assert 'data-chart-type="line"' in html
-        assert 'data-chart-type="doughnut"' in html
-        assert 'data-chart-type="pie"' in html
-        assert "btn-switch-to-table" in html
-        assert "Ver Tabla" in html
-        assert "chart-canvas-wrapper" in html
-
-    def test_direct_chart_blocks_support(self, client, staff_member):
-        """
-        Direct JSON chart blocks (```chart or ```json-chart) must be supported.
-        """
-        client.force_login(staff_member)
-        response = client.get(reverse('analytics:ai_chat'))
-        assert response.status_code == 200
-        html = response.content.decode("utf-8")
-
-        assert "direct-chart-box" in html
-        assert "data-direct-chart" in html
-        assert "renderDirectChartBlocks" in html
-
-
-# ==============================================================================
-# 5. MULTI-FORMAT EXPORT SUITE TESTS
-# ==============================================================================
-
-@pytest.mark.django_db
-class TestAnalyticsChatExportFeatures:
-    """
-    Validates report export menu options (Markdown, CSV, JSON, PDF/Print) and table exports.
-    """
-
-    def test_export_dropdown_menu_present(self, client, staff_member):
-        """
-        Export dropdown button 'Exportar Reporte' and dropdown container must be present.
-        """
-        client.force_login(staff_member)
-        response = client.get(reverse('analytics:ai_chat'))
-        assert response.status_code == 200
-        html = response.content.decode("utf-8")
-
-        assert 'id="exportDropdownBtn"' in html
-        assert "Exportar Reporte" in html
-        assert "dropdown-menu-dark" in html
-
-    def test_export_format_buttons_present(self, client, staff_member):
-        """
-        Dropdown must offer Markdown, CSV, JSON, and PDF/Print export options.
-        """
-        client.force_login(staff_member)
-        response = client.get(reverse('analytics:ai_chat'))
-        assert response.status_code == 200
-        html = response.content.decode("utf-8")
-
-        assert 'id="exportMarkdownBtn"' in html
-        assert "Descargar Markdown (.md)" in html
-
-        assert 'id="exportCsvBtn"' in html
-        assert "Descargar Tablas (.csv)" in html
-
-        assert 'id="exportJsonBtn"' in html
-        assert "Descargar Sesión (.json)" in html
-
-        assert 'id="exportPdfBtn"' in html
-        assert "Guardar como PDF / Imprimir" in html
-
-    def test_export_client_functions_defined(self, client, staff_member):
-        """
-        JavaScript export handlers must be properly wired.
-        """
-        client.force_login(staff_member)
-        response = client.get(reverse('analytics:ai_chat'))
-        assert response.status_code == 200
-        html = response.content.decode("utf-8")
-
-        assert "exportSessionMarkdown" in html
-        assert "exportSessionAllTablesCsv" in html
-        assert "exportSessionJson" in html
-        assert "exportTableToCsv" in html
-
-    def test_print_media_stylesheet_present_for_pdf_generation(self, client, staff_member):
-        """
-        Print stylesheet (@media print) must hide navigation/telemetry and format clean tables.
-        """
-        client.force_login(staff_member)
-        response = client.get(reverse('analytics:ai_chat'))
-        assert response.status_code == 200
-        html = response.content.decode("utf-8")
-
-        assert "@media print" in html
-        assert "telemetry-sidebar" in html
-        assert "prompt-starters-section" in html
-
-
-# ==============================================================================
-# 6. DYNAMIC TELEMETRY & LIVE HEALTH TESTS
-# ==============================================================================
-
-@pytest.mark.django_db
-class TestAnalyticsChatDynamicTelemetry:
-    """
-    Validates dynamic telemetry sidebar elements: live latency, active model,
-    conversational turns, accumulated token estimation, and gateway health heartbeat.
-    """
-
-    def test_telemetry_sidebar_selectors_present(self, client, staff_member):
-        """
-        Live performance panel metrics: latency, model, agent, protocol, turns, tokens.
-        """
-        client.force_login(staff_member)
-        response = client.get(reverse('analytics:ai_chat'))
-        assert response.status_code == 200
-        html = response.content.decode("utf-8")
-
-        assert 'id="telemetryLatency"' in html
-        assert 'id="telemetryModel"' in html
-        assert 'id="telemetryTurns"' in html
-        assert 'id="telemetryTokens"' in html
-        assert "Tokens Estimados" in html
-        assert 'id="telemetrySessionId"' in html
-        assert "Rendimiento en Vivo" in html
-
-    def test_gateway_live_heartbeat_and_status_dot(self, client, staff_member):
-        """
-        Real-time Gateway status badge and live heartbeat ping checking.
-        """
-        client.force_login(staff_member)
-        response = client.get(reverse('analytics:ai_chat'))
-        assert response.status_code == 200
-        html = response.content.decode("utf-8")
-
-        assert 'id="gatewayStatusBadge"' in html
-        assert 'id="gatewayStatusDot"' in html
-        assert 'id="gatewayStatusText"' in html
-        assert "checkGatewayHealth" in html
+        # Gateway endpoints derived from Django settings
+        gateway_url = settings.AI_AGENT_GATEWAY_URL.rstrip("/")
+        assert gateway_url in html
+        assert f"{gateway_url}/api/v1/chat/stream" in html
+        assert f"{gateway_url}/api/v1/chat" in html
         assert "/ping" in html
+
+        # Chart.js engine, table-to-chart controls, and direct JSON chart blocks
+        assert "chart.js" in html.lower() or "chart.min.js" in html.lower()
+        for marker in (
+            "table-container-card",
+            "table-toolbar",
+            "btn-table-chart",
+            "btn-table-csv",
+            "btn-table-copy",
+            "chart-controls-bar",
+            "chart-type-selector",
+            'data-chart-type="bar"',
+            'data-chart-type="line"',
+            'data-chart-type="doughnut"',
+            'data-chart-type="pie"',
+            "btn-switch-to-table",
+            "chart-canvas-wrapper",
+            "direct-chart-box",
+            "data-direct-chart",
+            "renderDirectChartBlocks",
+            "renderChartForTable",
+        ):
+            assert marker in html, f"Missing visualization marker: {marker}"
+
+        # Multi-format export suite and print stylesheet
+        for marker in (
+            'id="exportDropdownBtn"',
+            'id="exportMarkdownBtn"',
+            'id="exportCsvBtn"',
+            'id="exportJsonBtn"',
+            'id="exportPdfBtn"',
+            "exportSessionMarkdown",
+            "exportSessionAllTablesCsv",
+            "exportSessionJson",
+            "exportTableToCsv",
+            "@media print",
+            "telemetry-sidebar",
+            "prompt-starters-section",
+        ):
+            assert marker in html, f"Missing export marker: {marker}"
+
+        # Dynamic telemetry drawer & gateway health check
+        for marker in (
+            'id="telemetryLatency"',
+            'id="telemetryModel"',
+            'id="telemetryTurns"',
+            'id="telemetryTokens"',
+            'id="telemetrySessionId"',
+            'id="gatewayStatusBadge"',
+            'id="gatewayStatusDot"',
+            'id="gatewayStatusText"',
+            "checkGatewayHealth",
+        ):
+            assert marker in html, f"Missing telemetry marker: {marker}"
+
+    def test_parse_markdown_safe_delimiters_and_complex_resilience(self, client, staff_member):
+        """
+        Verify via Node.js that parseMarkdown uses underscore-free placeholder tokens
+        and renders both simple and complex multi-table markdown with zero broken tokens.
+        """
+        client.force_login(staff_member)
+        response = client.get(reverse("analytics:ai_chat"))
+        assert response.status_code == 200
+        html = response.content.decode("utf-8")
+
+        for delimiter in (
+            "%%%HTMLPART",
+            "%%%DIRECTCHARTPART",
+            "%%%CODEBLOCKPART",
+            "%%%INLINECODEPART",
+        ):
+            assert delimiter in html, f"Expected safe delimiter {delimiter!r} in template JS"
+
+        fn_start = html.find("function escapeHtml")
+        fn_end = html.find("// 5. Chart.js Dynamic Rendering Engine")
+        assert fn_start != -1 and fn_end > fn_start, "Could not locate parseMarkdown block in template"
+        extracted_js = html[fn_start:fn_end]
+
+        simple_markdown = """
+Summary for _monthly sales_:
+
+| Category | Sales ($) | Quantity |
+| :--- | :---: | ---: |
+| Electronics | 120,000 | 450 |
+| Footwear | 85,000 | 920 |
+
+Key takeaways:
+- Highest volume in *footwear*.
+- Highest margin in **electronics**.
+
+Second report for _inventory_:
+
+| Item | Stock |
+| --- | --- |
+| Laptop | 15 |
+| Mouse | 150 |
+"""
+
+        complex_markdown = r"""
+# Executive Sales & Margin Report - December 2025
+
+Breakdown by leading categories for _2025-12-01_ to _2025-12-31_:
+
+| Rank | Category | Revenue ($) | Gross Margin (%) | Units |
+| :---: | :--- | ---: | :---: | ---: |
+| 1 | Industrial_and_Scientific | $95,000.00 | 48.5% | 1,250 |
+| 2 | Cell_Phones_and_Accessories | $78,500.00 | 42.0% | 3,100 |
+| 3 | Electronics | $54,200.00 | 38.0% | 890 |
+| 4 | Home_and_Kitchen | $36,800.00 | 35.2% | 1,420 |
+| 5 | Automotive | $22,100.00 | 31.8% | 610 |
+
+### Observations:
+* **Industrial_and_Scientific** leads with a __48.5%__ margin.
+* Featured SKU is `industrial_sensor_pro_v2` with _high efficiency_ and field `gross_margin_pct`.
+- Steady growth in **Cell_Phones_and_Accessories**.
+- Reference link: [Open Analytics Portal](https://analytics.example.com/portal_2025).
+
+1. First step: restock *industrial sensors*.
+2. Second step: optimize logistics in **Home_and_Kitchen**.
+
+```json-chart
+{"type": "bar", "labels": ["Industrial_and_Scientific", "Cell_Phones_and_Accessories", "Electronics"], "datasets": [{"data": [95000, 78500, 54200]}]}
+```
+
+```python
+def verify_margin_aggregation(category_name, revenue, cost):
+    margin = (revenue - cost) / revenue * 100.0
+    return {"category": category_name, "margin_pct": round(margin, 2)}
+```
+
+### Payment Channel Performance
+
+| Channel | Transactions | Total Billed | Approval Rate |
+| :--- | :---: | ---: | ---: |
+| CREDIT_CARD | 4,200 | $185,000.00 | 98.2% |
+| TRANSFER | 1,150 | $68,500.00 | 99.5% |
+| DEBIT_CARD | 820 | $33,100.00 | 97.8% |
+
+### Critical Stock Summary
+
+| SKU | Description | Stock | Reorder Point | Status |
+| :--- | :--- | :---: | :---: | :---: |
+| IND-9901 | Industrial Laser Sensor Pro | 4 | 15 | CRITICAL |
+| CEL-4421 | Rugged Armor Case | 8 | 20 | LOW |
+| AUT-1029 | Synthetic Oil Filter | 0 | 10 | OUT |
+
+End of report.
+"""
+
+        js_test = f"""
+let tableCounter = 0;
+{extracted_js}
+
+const simpleOut = parseMarkdown({json.dumps(simple_markdown)});
+const complexOut = parseMarkdown({json.dumps(complex_markdown)});
+const brokenTokenRe = /(?:HTMLPART|CODEBLOCKPART|INLINECODEPART|DIRECTCHARTPART)/i;
+
+console.log(JSON.stringify({{
+    simple: {{
+        hasBrokenTokens: brokenTokenRe.test(simpleOut),
+        tableCardCount: (simpleOut.match(/class="table-container-card"/g) || []).length,
+        hasChartBtn: simpleOut.includes('btn-table-chart'),
+        hasCsvBtn: simpleOut.includes('btn-table-csv'),
+        hasCopyBtn: simpleOut.includes('btn-table-copy')
+    }},
+    complex: {{
+        hasBrokenTokens: brokenTokenRe.test(complexOut),
+        tableContainerCards: (complexOut.match(/class="table-container-card"/g) || []).length,
+        directChartBoxes: (complexOut.match(/class="direct-chart-box"/g) || []).length,
+        codeBlockWrappers: (complexOut.match(/class="code-block-wrapper"/g) || []).length,
+        inlineCodeCount: (complexOut.match(/class="inline-code"/g) || []).length,
+        boldTagsCount: (complexOut.match(/<strong>/g) || []).length,
+        italicTagsCount: (complexOut.match(/<em>/g) || []).length,
+        ulCount: (complexOut.match(/<ul/g) || []).length,
+        olCount: (complexOut.match(/<ol/g) || []).length
+    }}
+}}));
+"""
+        res = subprocess.run(["node", "-e", js_test], capture_output=True, text=True, check=True)
+        data = json.loads(res.stdout.strip())
+
+        simple = data["simple"]
+        assert not simple["hasBrokenTokens"], f"Simple markdown left broken placeholders: {simple}"
+        assert simple["tableCardCount"] == 2
+        assert simple["hasChartBtn"]
+        assert simple["hasCsvBtn"]
+        assert simple["hasCopyBtn"]
+
+        complex_res = data["complex"]
+        assert not complex_res["hasBrokenTokens"], f"Complex markdown left broken placeholders: {complex_res}"
+        assert complex_res["tableContainerCards"] == 3
+        assert complex_res["directChartBoxes"] == 1
+        assert complex_res["codeBlockWrappers"] == 1
+        assert complex_res["inlineCodeCount"] >= 2
+        assert complex_res["boldTagsCount"] >= 4
+        assert complex_res["italicTagsCount"] >= 3
+        assert complex_res["ulCount"] >= 1
+        assert complex_res["olCount"] >= 1
