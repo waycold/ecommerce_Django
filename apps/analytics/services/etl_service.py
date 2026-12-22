@@ -8,8 +8,7 @@ import io
 from datetime import datetime
 from openpyxl import Workbook
 from django.http import HttpResponse
-from django.db.models import F, Case, When, Value, DecimalField, ExpressionWrapper
-from django.db.models.functions import Round
+from django.db.models import F, DecimalField, ExpressionWrapper
 from apps.orders.models import OrderItem
 
 
@@ -27,16 +26,9 @@ def export_sales_to_excel() -> HttpResponse:
         output_field=DecimalField(max_digits=10, decimal_places=2)
     )
 
-    margin_expr = Case(
-        When(subtotal__gt=0, then=Round((net_profit_expr / F('subtotal')) * 100, 2)),
-        default=Value(0.0),
-        output_field=DecimalField(max_digits=5, decimal_places=2)
-    )
-
     sales_queryset = OrderItem.objects.annotate(
         total_cost=cost_total_expr,
         net_profit=net_profit_expr,
-        margin=margin_expr
     ).values_list(
         'order__id',
         'order__ordered_date',
@@ -50,7 +42,6 @@ def export_sales_to_excel() -> HttpResponse:
         'unit_cost',
         'subtotal',
         'net_profit',
-        'margin'
     )
 
     wb = Workbook(write_only=True)
@@ -71,6 +62,16 @@ def export_sales_to_excel() -> HttpResponse:
             row_list[4] = 'Guest/Anonymous'
         if row_list[6] is None:
             row_list[6] = 'Uncategorized'
+        # Compute margin in Python to avoid SQLite integer division and
+        # PostgreSQL lacking ROUND(double precision, integer).
+        subtotal_val = row_list[10]
+        net_profit_val = row_list[11]
+        margin_val = (
+            round((float(net_profit_val) / float(subtotal_val)) * 100, 2)
+            if subtotal_val and subtotal_val > 0
+            else 0.0
+        )
+        row_list.append(margin_val)
         ws.append(row_list)
 
     excel_buffer = io.BytesIO()

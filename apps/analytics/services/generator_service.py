@@ -699,6 +699,8 @@ def generate_dataset_pipeline(config_override: dict = None, seed: int = None, co
 
         summary_msg = f"Dataset generated: {len(items_db)} Items, {len(users_db)} Users, {total_orders_counter} Orders, {total_items_counter} OrderItems."
         update_progress(100, "Dataset generation complete!", summary_msg)
+        from apps.analytics.services.kpi_service import invalidate_dashboard_cache
+        invalidate_dashboard_cache()
         log(summary_msg)
 
         with GENERATION_LOCK:

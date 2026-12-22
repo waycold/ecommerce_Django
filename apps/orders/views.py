@@ -4,6 +4,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import UserCreationForm, AuthenticationForm
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.shortcuts import render, redirect, get_object_or_404
+from django.views.decorators.http import require_POST
 from django.views.generic import View
 
 from apps.orders.models import Order, OrderItem, Profile, OrderStatus, PaymentMethod
@@ -262,13 +263,14 @@ remove_single_item_from_cart = remove_single_cart
 def remove_from_cart(request, slug):
     success, msg = remove_item_from_cart_service(request.user, slug)
     if success:
-        messages.info(request, 'Producto eliminado del carrito.')
+        messages.info(request, 'Product removed from cart.')
     else:
         messages.info(request, msg)
     return redirect('orders:order_summary')
 
 
 @login_required
+@require_POST
 def delete(request, slug):
     order = Order.objects.filter(user=request.user, status=OrderStatus.PENDING).first()
     if order:

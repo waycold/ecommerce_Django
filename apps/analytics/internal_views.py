@@ -6,6 +6,8 @@ margin profitability breakdowns, and cart abandonment funnels.
 Secured by InternalSecretMiddleware and consumed by the AI orchestrator microservice.
 """
 
+from datetime import date
+
 from django.http import JsonResponse
 from apps.analytics.services import (
     get_internal_metrics_service,
@@ -13,6 +15,32 @@ from apps.analytics.services import (
     calculate_margins_service,
     calculate_funnel_and_promotions_service,
 )
+from apps.analytics.services.query_engine_service import VALID_GROUP_BY_DIMENSIONS
+from apps.analytics.services.margins_service import VALID_DIMENSIONS, VALID_ORDER_BYS
+
+VALID_FUNNEL_PERIODS = {'last_7_days', 'last_30_days', 'last_90_days', 'last_year', 'all_time'}
+
+
+def _validate_date_param(raw_value, param_name):
+    """Validate an optional YYYY-MM-DD date query parameter."""
+    if not raw_value:
+        return None, None
+    cleaned = raw_value.strip()
+    if not cleaned:
+        return None, None
+    try:
+        parsed = date.fromisoformat(cleaned)
+        if parsed.isoformat() != cleaned:
+            raise ValueError('Not strictly YYYY-MM-DD')
+    except ValueError:
+        return None, JsonResponse(
+            {
+                'error': 'Bad Request',
+                'detail': f"Invalid {param_name} '{raw_value}'. Expected YYYY-MM-DD format.",
+            },
+            status=400,
+        )
+    return cleaned, None
 
 
 def analytics_metrics_view(request):
@@ -68,9 +96,26 @@ def analytics_query_view(request):
             status=405,
         )
 
-    date_from = request.GET.get('date_from') or None
-    date_to = request.GET.get('date_to') or None
-    group_by = request.GET.get('group_by', 'category')
+    date_from, date_from_err = _validate_date_param(request.GET.get('date_from'), 'date_from')
+    if date_from_err:
+        return date_from_err
+    date_to, date_to_err = _validate_date_param(request.GET.get('date_to'), 'date_to')
+    if date_to_err:
+        return date_to_err
+
+    group_by = request.GET.get('group_by', 'category').strip().lower()
+    if group_by not in VALID_GROUP_BY_DIMENSIONS:
+        return JsonResponse(
+            {
+                'error': 'Bad Request',
+                'detail': (
+                    f"Invalid group_by '{group_by}'. "
+                    f"Allowed values: {', '.join(sorted(VALID_GROUP_BY_DIMENSIONS))}."
+                ),
+            },
+            status=400,
+        )
+
     metrics = request.GET.get('metrics', 'revenue,orders,units')
     status = request.GET.get('status') or None
     limit_param = request.GET.get('limit', 20)
@@ -118,10 +163,39 @@ def analytics_margins_view(request):
             status=405,
         )
 
-    dimension = request.GET.get('dimension', 'product')
-    order_by = request.GET.get('order_by', 'margin_desc')
-    date_from = request.GET.get('date_from') or None
-    date_to = request.GET.get('date_to') or None
+    dimension = request.GET.get('dimension', 'product').strip().lower()
+    if dimension not in VALID_DIMENSIONS:
+        return JsonResponse(
+            {
+                'error': 'Bad Request',
+                'detail': (
+                    f"Invalid dimension '{dimension}'. "
+                    f"Allowed values: {', '.join(sorted(VALID_DIMENSIONS))}."
+                ),
+            },
+            status=400,
+        )
+
+    order_by = request.GET.get('order_by', 'margin_desc').strip().lower()
+    if order_by not in VALID_ORDER_BYS:
+        return JsonResponse(
+            {
+                'error': 'Bad Request',
+                'detail': (
+                    f"Invalid order_by '{order_by}'. "
+                    f"Allowed values: {', '.join(sorted(VALID_ORDER_BYS))}."
+                ),
+            },
+            status=400,
+        )
+
+    date_from, date_from_err = _validate_date_param(request.GET.get('date_from'), 'date_from')
+    if date_from_err:
+        return date_from_err
+    date_to, date_to_err = _validate_date_param(request.GET.get('date_to'), 'date_to')
+    if date_to_err:
+        return date_to_err
+
     limit_param = request.GET.get('limit', 20)
 
     try:
@@ -150,6 +224,7 @@ def analytics_funnel_view(request):
 
     Returns:
         - 200: Conversion funnel, abandonment rates and promotions ROI report
+        - 400: Invalid parameters
         - 405: Method not allowed
     """
     if request.method != 'GET':
@@ -161,6 +236,18 @@ def analytics_funnel_view(request):
             status=405,
         )
 
-    period = request.GET.get('period', 'last_30_days')
+    period = request.GET.get('period', 'last_30_days').strip().lower()
+    if period not in VALID_FUNNEL_PERIODS:
+        return JsonResponse(
+            {
+                'error': 'Bad Request',
+                'detail': (
+                    f"Invalid period '{period}'. "
+                    f"Allowed values: {', '.join(sorted(VALID_FUNNEL_PERIODS))}."
+                ),
+            },
+            status=400,
+        )
+
     result = calculate_funnel_and_promotions_service(period=period)
     return JsonResponse(result, status=200)

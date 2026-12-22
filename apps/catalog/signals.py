@@ -37,7 +37,7 @@ WAKE_TIMEOUT_SECONDS = 0.5
 
 @receiver(post_save, sender=Item)
 def queue_embedding_sync(sender, instance, **kwargs):
-    relevant_fields = {"title", "description", "category_id", "brand_id", "label"}
+    relevant_fields = {"title", "description", "category_id", "brand_id"}
     if kwargs.get("update_fields") and not (set(kwargs["update_fields"]) & relevant_fields):
         return  # the save didn't touch anything that affects the embedded text
 
@@ -45,11 +45,12 @@ def queue_embedding_sync(sender, instance, **kwargs):
         content_hash = hashlib.sha256(build_embedding_text(instance).encode("utf-8")).hexdigest()
         task = EmbeddingSyncTask.objects.create(item=instance, content_hash=content_hash)
         try:
-            httpx.post(
+            response = httpx.post(
                 f"{settings.AI_AGENT_GATEWAY_URL}/internal/embeddings/wake",
                 headers={"X-Internal-Secret": settings.INTERNAL_API_SECRET},
                 timeout=WAKE_TIMEOUT_SECONDS,
             )
+            response.raise_for_status()
         except Exception:
             # Best-effort -- never let a Gateway hiccup fail or block the
             # actual product save, but a silent failure here means nobody

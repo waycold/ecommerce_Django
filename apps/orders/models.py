@@ -71,6 +71,10 @@ class Order(models.Model):
 
     class Meta:
         db_table = 'product_order'
+        indexes = [
+            models.Index(fields=['status', 'ordered_date'], name='order_status_ordered_idx'),
+            models.Index(fields=['ordered_date'], name='order_ordered_date_idx'),
+        ]
 
     def __str__(self):
         return f"Order #{self.id} - {self.user.username} ({self.status})"
