@@ -91,3 +91,66 @@ SSE streaming, and the Gemini client itself — those belong to the `Chatbot-Eng
   root) — fast, no live Postgres needed, safe to run freely.
 - The real database is Neon-hosted Postgres (production). Treat it as shared infrastructure:
   don't run destructive or exploratory SQL against it without the user's explicit go-ahead.
+
+## Analytics Portal Frontend & Design System
+
+Standing rules for the Analytics Portal (`templates/analytics/*`, `static/css/tokens.css`,
+`static/css/layout.css`, `static/css/components.css`, `static/css/views/<view_name>.css`,
+`static/js/chartTheme.js`, and future view migrations — see `DESIGN.md` for the full specification):
+
+### "Sober, Analytical & Anti-AI Slop" Design System
+
+- **Surface elevation (borderless cards):** Do NOT add `border` to KPI cards, chart containers, or
+  the data table. Separate blocks strictly via tonal elevation:
+  - `--bg-canvas: #09090C` (main page background)
+  - `--bg-rail: #070709` (fixed Icon Rail background)
+  - `--bg-surface: #17171D` (primary cards, chart containers, tables)
+  - `--bg-elevated: #21212A` (inputs, nested drawer blocks, dropdowns, hover rows)
+  - `--bg-active: #2B2B36` (pressed states, active pill tabs)
+- **Structural borders only:** Use `1px solid rgba(255, 255, 255, 0.08)` (`--border-structural`)
+  **only** on the right edge of the left Icon Rail, the left edge of the Slide-Over Drawer, and
+  major dividers; use `--border-subtle: rgba(255, 255, 255, 0.05)` for table row separators and
+  horizontal chart gridlines (never card outlines).
+- **Typography:**
+  - UI & headings: `DM Sans` / `Inter` (`--font-sans`).
+  - Financial figures, KPIs, and numeric table columns: `DM Mono` / `JetBrains Mono` (`--font-mono`)
+    with `font-variant-numeric: tabular-nums;` and right-alignment.
+- **Colors:**
+  - Primary Accent: Steel Blue `#5B8DEF` (`--accent-primary`, hover `#73A0F5`, muted `rgba(91, 141, 239, 0.14)`).
+  - Categorical palette (distinct hues, matched luminance): `--cat-1: #5B8DEF` (Steel Blue),
+    `--cat-2: #34B37E` (Sage Emerald), `--cat-3: #D99B26` (Warm Amber), `--cat-4: #D96B78` (Muted Coral),
+    `--cat-5: #4EA8B8` (Slate Teal), `--cat-other: #6E7385` (Other).
+  - Semantic (desaturated for dark mode): Positive `#34B37E`, Warning `#D99B26`, Negative `#E05260`.
+
+### Technical Constraints
+
+- **Stack:** Django Templates + **Vanilla HTML5, CSS3 (Custom Properties, Grid, Flexbox), and
+  Vanilla JavaScript**.
+- **Do NOT** introduce Tailwind CSS, React, Bootstrap, or external CSS frameworks into newly
+  migrated Analytics views.
+- **Protect legacy views:** Keep Bootstrap 5 and legacy CSS variable aliases/classes intact in
+  `templates/analytics/base_analytics.html` and `static/css/tokens.css` until `Scenario Lab`,
+  `Synthetic Data Simulator`, and `AI Copilot` are migrated. Scope view-specific styles in
+  `static/css/views/<view_name>.css` and shared chart styling in `static/js/chartTheme.js`.
+
+### Layout & Responsive Rules
+
+- **Navigation (Icon Rail):** Fixed left sidebar (`60px` wide) with centered icons and tooltips
+  (`Dashboard`, `Scenario Lab`, `Synthetic Data Simulator`, `AI Copilot`; bottom: `Store` + user avatar).
+- **Mobile (`< 768px`):** Icon Rail converts into a fixed bottom navigation bar
+  (`height: 56px; bottom: 0; width: 100%`).
+- **Fluid container:** `max-width: 1600px` with `padding: 24px 32px` on desktop (`16px` on mobile).
+- **Responsive grids:**
+  - KPIs: 4 columns → 2 columns (`<= 1024px`) → 1 column (`<= 480px`).
+  - Bento Grid: `minmax(0, 1.85fr) minmax(0, 1fr)` → 1 column (`<= 1024px`).
+  - Tables: always wrapped in a scrollable container with `overflow-x: auto`.
+
+### Figma MCP Workflow Rules
+
+For Analytics Portal redesign work backed by Figma Design (`/design/`) URLs, follow this order:
+1. `get_metadata` — inspect document outline, layer IDs, and dimensions.
+2. `get_variable_defs` — extract color, spacing, radius, and typography tokens into `static/css/tokens.css`.
+3. `get_screenshot` — capture visual reference for layout proportions and hierarchy.
+4. `get_design_context` — fetch structured context and translate React/Tailwind output into plain
+   semantic HTML5, Vanilla CSS3, and Vanilla JS (never copy React/Tailwind syntax).
+5. `download_assets` *(if needed)* — retrieve only required custom SVGs/images.
