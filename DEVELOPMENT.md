@@ -36,6 +36,35 @@ Live engineering status, active issues, and cross-repository orientation for `ec
   Synced the SSE event-framing fix from `Chatbot-Engine-Gateway` (`23c6020`) into the storefront
   widget.
 
+## In Progress (Working Tree — BI Assistant Redesign)
+
+- **Iteration 1 — Canvas, Navigation & Branding** (`templates/analytics/ai_chat.html`,
+  `static/css/views/ai_chat.css`):
+  - Full-bleed chat canvas (`biChatShell`) with explicit empty (`is-empty` / `biEmptyHero`) vs.
+    active (`is-active`) conversation states.
+  - Floating rounded composer (`bi-composer-dock` / `bi-composer`) without legacy character
+    counter (`charCount`).
+  - Collapsible utility & diagnostics drawer (`telemetrySidebar`, collapsed by default) housing
+    gateway health, export actions, quick prompts, and session diagnostics.
+  - Unified `BI Assistant` naming (replacing legacy `AI Copilot`) and minimalist SVG mark
+    (`bi-assistant-icon`).
+- **Iteration 2 — Markdown, Sanitization & Smart Table-to-Chart Rendering:**
+  - Vendored libraries in `static/js/vendor/`: `marked.min.js` (`v15.0.12`) and `purify.min.js`
+    (`DOMPurify 3.2.5`).
+  - Added `static/js/bi_assistant_renderer.js`: GFM parsing (`gfm: true`) with strict `DOMPurify`
+    `SANITIZE_CONFIG` allowlist, `Title_Snake_Case`-only category slug formatting
+    (`TITLE_SNAKE_CASE_RE`), smart table-to-chart eligibility (2–15 rows, 1 metric at a time via
+    `bi-chart-metric-select`, automatic horizontal bars for `> 6` rows or long labels),
+    data-driven allowed chart types (`bar`, `line`, `doughnut` — no `pie`), and `ChartTheme`
+    integration.
+  - Updated `static/css/views/ai_chat.css` with editorial response typography and hover/focus
+    floating table actions (`.table-floating-actions`, replacing `.table-toolbar`).
+  - Updated `templates/analytics/ai_chat.html` to load the vendored scripts and renderer module
+    and throttle SSE streaming renders (`STREAM_RENDER_INTERVAL_MS = 80`, `scheduleStreamRender`).
+  - Updated `tests/test_analytics_chat.py` with Iteration 1/2 template and branding contract checks
+    plus Node.js regression tests for markdown rendering, category slug hygiene, smart chart
+    eligibility/styling, and XSS sanitization.
+
 ## Prioritized Stage-B Backlog
 
 1. **P1 — Resolve `revenue` Naming Contract** across `kpi_service.py` (*Order Revenue*) vs.
