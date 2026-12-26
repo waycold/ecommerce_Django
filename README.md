@@ -24,7 +24,7 @@ A full-stack e-commerce platform paired with an internal Business Intelligence (
 - [Design System](#design-system)
 - [Architecture](#architecture)
 - [Project Structure](#project-structure)
-- [Internal API Endpoints (19 Routes)](#internal-api-endpoints-19-routes)
+- [Internal API Endpoints (20 Routes)](#internal-api-endpoints-20-routes)
 - [Technical Stack & Configuration](#technical-stack--configuration)
 - [Testing & QA (364 Tests)](#testing--qa-364-tests)
 - [Local Quickstart](#local-quickstart)
@@ -61,7 +61,7 @@ Staff-only workspace under `/analytics/` with four core views:
 - **BI Copilot Chat (`/analytics/chat/`):** Managerial AI console that connects to the external Gateway, turns Markdown tables from AI responses into dynamic Chart.js visualizations (bar, line, doughnut, pie), shows live telemetry (latency, token estimates, model info), and supports Markdown/CSV/JSON/Print-to-PDF exports.
 
 ### AI Assistant Integration
-- Exposes **19 internal endpoints** under `/api/v1/internal/` protected by `X-Internal-Secret` (`InternalSecretMiddleware`), plus staff JWT validation (`PyJWT`, HS256).
+- Exposes **20 internal endpoints** under `/api/v1/internal/` protected by `X-Internal-Secret` (`InternalSecretMiddleware`), plus staff JWT validation (`PyJWT`, HS256).
 - Covers catalog search, inventory health, customer reviews, multidimensional sales queries, margins, funnel metrics, RFM customer segmentation, a guarded read-only SQL sandbox, and RAG/`pgvector` endpoints.
 
 ### Search, RAG & pgvector Readiness
@@ -195,7 +195,7 @@ ecommerce_Django/
 
 ---
 
-## Internal API Endpoints (19 Routes)
+## Internal API Endpoints (20 Routes)
 
 All routes under `/api/v1/internal/` (defined in [apps/core/internal_urls.py](apps/core/internal_urls.py)) require the `X-Internal-Secret` header and are exempt from CSRF checks because they use explicit service-to-service authentication.
 
@@ -220,6 +220,14 @@ All routes under `/api/v1/internal/` (defined in [apps/core/internal_urls.py](ap
 | RAG / pgvector | `/api/v1/internal/catalog/embeddings/mark-error/` | `POST` | Record failed embedding generation task |
 | RAG / pgvector | `/api/v1/internal/catalog/items/verify/` | `POST` | Verify live stock & price for candidate items |
 | RAG / pgvector | `/api/v1/internal/catalog/facets/` | `GET` | Category & brand facets for retrieval filtering |
+| Store Policies | `/api/v1/internal/store/policies/` | `GET` | Versioned store policies Markdown with `ETag` / conditional `304` support |
+
+### Store Policies Contract (`GET /api/v1/internal/store/policies/`)
+
+- **Source file:** `apps/core/data/store_policies.md` (served via `apps.core.services.store_policies_service.get_store_policies_payload`).
+- **Response (`200 OK`):** JSON payload `{"content": "<markdown>", "updated_at": "<ISO-8601 UTC>", "etag": "<sha256 hex>"}` with HTTP header `ETag: "<sha256 hex>"`.
+- **Conditional GET:** Sending `If-None-Match` matching the current ETag (quoted, unquoted, weak `W/"..."`, comma-separated list, or `*`) returns `304 Not Modified` with an empty body and the same `ETag` header.
+- **Policy alignment:** Harmonized with live `PaymentMethod` choices in `apps/orders/models.py` (includes PayPal) and shipping settings (`DOMESTIC_SHIPPING_COST=$500.00` for US, `INTERNATIONAL_SHIPPING_COST=$2500.00`).
 
 - **Revenue semantics note:** `revenue` represents *Product Revenue* (merchandise subtotal) in `query_engine_service` and `margins_service`, whereas `kpi_service` exposes *Order Revenue* (`subtotal + shipping - discount`); see [DEVELOPMENT.md](DEVELOPMENT.md) for cross-service tracking.
 

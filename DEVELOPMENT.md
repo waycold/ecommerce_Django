@@ -2,8 +2,7 @@
 
 Live engineering status, active issues, and cross-repository orientation for `ecommerce_Django`.
 
-> **Context Isolation:** Read sibling-project status ONLY from this file for orientation; never
-> scan or edit sibling repository folders unless explicitly instructed by the user.
+> **Context Isolation:** Read sibling-project status ONLY from this file for orientation. In sibling repos, you may edit ONLY `DEVELOPMENT.md` to keep cross-project status/contracts in sync; never scan or edit other sibling files unless explicitly instructed by the user.
 >
 > **Evidence Rule:** Do not mark an item resolved without passing command/test evidence.
 
@@ -15,8 +14,9 @@ Live engineering status, active issues, and cross-repository orientation for `ec
   `docs/sql/create_chatbot_readonly_role.sql` (`chatbot_readonly_role`).
 - **Hybrid data ingestion:** Amazon Reviews '23 catalog metadata + statistical `Faker` generator
   (Zipfian suppliers, log-normal prices, Pareto order frequency, seasonality/inflation).
-- **19 `/api/v1/internal/` routes** secured with `X-Internal-Secret` and HS256 staff JWT auth for
-  the external AI Gateway, including RAG/outbox endpoints and the read-only SQL sandbox.
+- **20 `/api/v1/internal/` routes** secured with `X-Internal-Secret` and HS256 staff JWT auth for
+  the external AI Gateway, including RAG/outbox endpoints, the read-only SQL sandbox, and
+  versioned `store/policies` (with `ETag` / conditional `304`).
 - **Management Dashboard redesign:** Migrated to the modular Vanilla HTML5/CSS3/JS neutral charcoal
   design system (`DESIGN.md`, `tokens.css`, `layout.css`, `components.css`, `chartTheme.js`).
 - **Production storage & API QA:** Fixed `cloudinary_storage` load order and added the `bruno/`
@@ -58,7 +58,9 @@ Live engineering status, active issues, and cross-repository orientation for `ec
 
 ## Shared Contracts with `Chatbot-Engine-Gateway`
 
-- **19 `/api/v1/internal/*` routes** (`apps/core/internal_urls.py` == `INTERNAL_ENDPOINT_METHODS`).
+- **20 `/api/v1/internal/*` routes** (`apps/core/internal_urls.py` == `INTERNAL_ENDPOINT_METHODS`),
+  including `GET store/policies/` (`ETag` / `If-None-Match` -> `304 Not Modified`, sourced from
+  `apps/core/data/store_policies.md`).
 - **`hallazgo-D`:** Coordinated per-product ranking contract before Gateway tool exposure.
 - **`revenue` semantics:** Do not rename JSON keys unilaterally; note external Power BI also maps
   Django `PAID` status to `PROCESSING`.
@@ -69,9 +71,13 @@ Live engineering status, active issues, and cross-repository orientation for `ec
 ## Ecosystem Snapshot (Sibling Projects — Read-Only Orientation)
 
 - **`Chatbot-Engine-Gateway`:** FastAPI + Gemini multi-agent microservice (11 tools consuming
-  `/api/v1/internal/`, SSE streaming, Redis memory, `slowapi`, 3-layer fail-closed auth; `684+`
-  tests). Includes `chat-widget.js` SSE event-framing fix (`23c6020`).
-- **`Portfolio`:** React 19 + Vite 8 + Tailwind v4 SPA showcasing this platform and embedding the
-  `portfolio` AI widget. Committed `404.html` (`aa705b8`) and `chat-widget.js` SSE fix
-  (`5802f41`). Tech debt: mixed ES/EN copy, stale metrics (`"90 Tests"`, `"LangChain"`), 9 `oxlint`
-  warnings, no automated test suite.
+  `/api/v1/internal/`, SSE streaming, Redis memory, `slowapi`, 3-layer fail-closed auth; **690
+  pytest + 5 Node SSE tests** passing on `fix/agent-isolation-and-routing`, CI workflow added).
+  Stage-B plan moves `EcommerceAgent` policies onto `GET /api/v1/internal/store/policies/` and
+  drops hardcoded fallbacks. Includes `chat-widget.js` SSE event-framing fix (`23c6020`).
+- **`Portfolio`:** React 19 + Vite 8 + Tailwind v4 SPA on GitHub Pages showcasing this platform
+  and embedding the `portfolio` AI widget. Completed `404.html` (`aa705b8`), `chat-widget.js` SSE
+  fix (`5802f41`), copy/metrics cleanup (`e5ca642`), bilingual EN/ES i18n, and **0 `oxlint`
+  warnings** + CI lint gate (`cc49be7`). Google Doc `"Portfolio Context (Portfolio)"` updated
+  (2026-12-26). Remaining tech debt: partial Spanish copy in remaining case studies, hardcoded UI
+  strings/hex values, duplicate `id: 5` in `web-scraping.js`, no Vitest suite.

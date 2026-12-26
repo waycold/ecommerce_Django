@@ -47,7 +47,7 @@ Authoritative route-to-code mapping for `ecommerce_Django`, verified against `co
 | `/analytics/api/generation-progress/` | `analytics:generation_progress` | `GenerationProgressView` | `generator_service.get_generation_progress` | JSON (`GET`) | `apps/analytics/tests.py` |
 | `/analytics/api/product-performance/<int:item_id>/` | `analytics:product_performance` | `ProductPerformanceView` | `kpi_service.get_product_performance_series` | JSON (`GET`) | `apps/analytics/tests.py` |
 
-## 3. Internal Microservice API (`/api/v1/internal/`, 19 routes)
+## 3. Internal Microservice API (`/api/v1/internal/`, 20 routes)
 
 All routes require `X-Internal-Secret` via `InternalSecretMiddleware`, exempt CSRF via `request.csrf_processing_done = True`, accept optional trailing slash, and are registered in `tests/conftest.py::INTERNAL_ENDPOINT_METHODS`.
 
@@ -72,6 +72,7 @@ All routes require `X-Internal-Secret` via `InternalSecretMiddleware`, exempt CS
 | 17 | `catalog/embeddings/mark-error` | `POST` | `internal_catalog_embeddings_mark_error` | `apps.catalog.internal_views.catalog_embeddings_mark_error_view` | `apps.catalog.rag_service.mark_embedding_error_service` | `apps/catalog/test_rag_service.py` |
 | 18 | `catalog/items/verify` | `POST` | `internal_catalog_items_verify` | `apps.catalog.internal_views.catalog_items_verify_view` | `apps.catalog.rag_service.verify_items_service` | `apps/catalog/test_rag_service.py` |
 | 19 | `catalog/facets` | `GET` | `internal_catalog_facets` | `apps.catalog.internal_views.catalog_facets_view` | `apps.catalog.rag_service.get_catalog_facets_service` | `apps/catalog/test_rag_service.py` |
+| 20 | `store/policies` | `GET` | `internal_store_policies` | `apps.core.internal_views.store_policies_view` | `apps.core.services.store_policies_service.get_store_policies_payload` | `tests/test_store_policies_endpoint.py`, `tests/test_internal_csrf_exemption.py` |
 
 ## 4. Known Unused / Legacy Artifacts (Stage-B Cleanup Backlog)
 
