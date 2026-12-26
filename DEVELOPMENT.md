@@ -21,21 +21,20 @@ Live engineering status, active issues, and cross-repository orientation for `ec
   design system (`DESIGN.md`, `tokens.css`, `layout.css`, `components.css`, `chartTheme.js`).
 - **Production storage & API QA:** Fixed `cloudinary_storage` load order and added the `bruno/`
   API collection with CLI/GUI documentation.
-- **Stage-A Deterministic Quality Infrastructure:** Added `pyproject.toml` (Ruff config),
-  `requirements-dev.txt`, `.agents/hooks.json` + `post_edit_check.py` (PostToolUse lint/compile),
-  scoped `.agents/rules/*.md`, `.agents/skills/verify-feature/SKILL.md`, `docs/FEATURE_MAP.md`,
-  and streamlined `AGENTS.md` (<= 50 lines).
-
-## Live Work-in-Progress (Uncommitted — Do Not Modify During Infra Tasks)
-
-- **Analytics Portal Migration & Scenario Lab** (12 modified + 6 untracked files): Refactoring
-  `AI Copilot` (`templates/analytics/ai_chat.html`, `static/css/views/ai_chat.css`) and adding
-  `Scenario Lab` (`apps/analytics/services/scenario_service.py`,
+- **Stage-A Deterministic Quality Infrastructure** (committed `50131a0`): Added
+  `pyproject.toml` (Ruff config), `requirements-dev.txt`, `.agents/hooks.json` +
+  `post_edit_check.py` (PostToolUse lint/compile), scoped `.agents/rules/*.md`,
+  `.agents/skills/verify-feature/SKILL.md`, `docs/FEATURE_MAP.md`, and consolidated
+  `AGENTS.md`, `DEVELOPMENT.md`, and `README.md`.
+- **Analytics Portal Migration, Scenario Lab & Order Shipping Cost** (committed `1270564`):
+  Migrated `AI Copilot` (`templates/analytics/ai_chat.html`, `static/css/views/ai_chat.css`) to
+  the Vanilla charcoal UI, added `Scenario Lab` (`apps/analytics/services/scenario_service.py`,
   `templates/analytics/scenario_lab.html`, `static/css/views/scenario_lab.css`,
-  `static/js/scenario_lab.js`).
-- **Order Shipping Cost Migration** (`apps/orders/migrations/0003_alter_order_shipping_cost.py`):
-  Updates `Order.shipping_cost` in `apps/orders/models.py` with test updates in
-  `apps/orders/tests.py` and `apps/analytics/tests.py`.
+  `static/js/scenario_lab.js`), and applied
+  `apps/orders/migrations/0003_alter_order_shipping_cost.py` with model/test updates.
+- **Storefront `static/js/chat-widget.js` SSE Event-Framing Sync** (committed `d9a387f`):
+  Synced the SSE event-framing fix from `Chatbot-Engine-Gateway` (`23c6020`) into the storefront
+  widget.
 
 ## Prioritized Stage-B Backlog
 
@@ -54,9 +53,7 @@ Live engineering status, active issues, and cross-repository orientation for `ec
    - Remove or wire unused CBVs (`CreateProductView`, `EditProductView`, `AboutView`,
      `ProfileView`, `EditProfileView`).
    - Rename Spanish route/view `agregar_imagen` (`apps/orders/urls.py`) with redirect/test update.
-5. **P2 — Storefront `static/js/chat-widget.js` Sync:** Backport UX, retry, and error-bubble fixes
-   once `Chatbot-Engine-Gateway`'s `fix/agent-isolation-and-routing` branch merges.
-6. **P3 — Incremental Ruff Debt Cleanup:** Address baseline findings surfaced by `ruff check`
+5. **P3 — Incremental Ruff Debt Cleanup:** Address baseline findings surfaced by `ruff check`
    module-by-module alongside feature work (never via blind repo-wide formatting).
 
 ## Shared Contracts with `Chatbot-Engine-Gateway`
@@ -66,13 +63,15 @@ Live engineering status, active issues, and cross-repository orientation for `ec
 - **`revenue` semantics:** Do not rename JSON keys unilaterally; note external Power BI also maps
   Django `PAID` status to `PROCESSING`.
 - **Auth contract:** Native `is_staff`/`is_superuser` HS256 JWT booleans (no custom `role` strings).
-- **`chat-widget.js`:** Sync storefront widget copy/behavior with Gateway reference build.
+- **`chat-widget.js`:** Storefront SSE event-framing fix synced (`d9a387f`) with Gateway
+  reference (`23c6020`).
 
 ## Ecosystem Snapshot (Sibling Projects — Read-Only Orientation)
 
 - **`Chatbot-Engine-Gateway`:** FastAPI + Gemini multi-agent microservice (11 tools consuming
-  `/api/v1/internal/`, SSE streaming, Redis memory, `slowapi`, 3-layer fail-closed auth; 667 tests).
-  Finishing ES->EN sweep on `fix/agent-isolation-and-routing`.
+  `/api/v1/internal/`, SSE streaming, Redis memory, `slowapi`, 3-layer fail-closed auth; `684+`
+  tests). Includes `chat-widget.js` SSE event-framing fix (`23c6020`).
 - **`Portfolio`:** React 19 + Vite 8 + Tailwind v4 SPA showcasing this platform and embedding the
-  `portfolio` AI widget. Tech debt: mixed ES/EN copy, stale metrics (`"90 Tests"`, `"LangChain"`),
-  9 `oxlint` warnings, no automated test suite.
+  `portfolio` AI widget. Committed `404.html` (`aa705b8`) and `chat-widget.js` SSE fix
+  (`5802f41`). Tech debt: mixed ES/EN copy, stale metrics (`"90 Tests"`, `"LangChain"`), 9 `oxlint`
+  warnings, no automated test suite.
