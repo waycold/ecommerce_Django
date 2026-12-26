@@ -8,33 +8,33 @@ Supports both trailing-slash and non-trailing-slash requests seamlessly.
 
 from django.urls import re_path
 
-# Core views
-from apps.core.views import health_check_view
-from apps.core.authentication.views import validate_token_view
-from apps.core.internal_views import raw_sql_sandbox_view
+# Analytics internal views
+from apps.analytics.internal_views import (
+    analytics_funnel_view,
+    analytics_margins_view,
+    analytics_metrics_view,
+    analytics_query_view,
+)
 
 # Catalog internal views
 from apps.catalog.internal_views import (
-    catalog_search_view,
-    inventory_health_view,
+    catalog_embeddings_mark_error_view,
+    catalog_embeddings_pending_view,
+    catalog_embeddings_similar_view,
+    catalog_embeddings_upsert_view,
+    catalog_facets_view,
+    catalog_items_verify_view,
     catalog_reviews_summary_view,
+    catalog_search_view,
     catalog_semantic_search_view,
     catalog_vector_search_view,
-    catalog_embeddings_similar_view,
-    catalog_embeddings_pending_view,
-    catalog_embeddings_upsert_view,
-    catalog_embeddings_mark_error_view,
-    catalog_items_verify_view,
-    catalog_facets_view,
+    inventory_health_view,
 )
+from apps.core.authentication.views import validate_token_view
+from apps.core.internal_views import raw_sql_sandbox_view, store_policies_view
 
-# Analytics internal views
-from apps.analytics.internal_views import (
-    analytics_metrics_view,
-    analytics_query_view,
-    analytics_margins_view,
-    analytics_funnel_view,
-)
+# Core views
+from apps.core.views import health_check_view
 
 # Orders internal views
 from apps.orders.internal_views import customer_insights_view
@@ -44,6 +44,9 @@ app_name = 'internal'
 urlpatterns = [
     # System & Health
     re_path(r'^health/?$', health_check_view, name='internal_health'),
+
+    # Store Policies
+    re_path(r'^store/policies/?$', store_policies_view, name='internal_store_policies'),
     
     # Auth & Security
     re_path(r'^auth/validate-token/?$', validate_token_view, name='internal_auth_validate_token'),
