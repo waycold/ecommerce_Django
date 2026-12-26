@@ -1,0 +1,16 @@
+{
+  "django-post-edit-lint": {
+    "PostToolUse": [
+      {
+        "matcher": "edit_file|write_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "..\\venv\\Scripts\\python.exe hooks\\post_edit_check.py",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

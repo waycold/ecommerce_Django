@@ -1,0 +1,78 @@
+# DEVELOPMENT.md
+
+Live engineering status, active issues, and cross-repository orientation for `ecommerce_Django`.
+
+> **Context Isolation:** Read sibling-project status ONLY from this file for orientation; never
+> scan or edit sibling repository folders unless explicitly instructed by the user.
+>
+> **Evidence Rule:** Do not mark an item resolved without passing command/test evidence.
+
+## Completed Baseline (`main` — `364 passed, 9 subtests passed`)
+
+- **Django 5.2.17 LTS upgrade** (from 4.1.2) with compatible DRF (`3.18.0`) and `asgiref` bumps.
+- **`pgvector` schema & least-privilege DB role:** Added `ItemEmbedding`, `ProductAttribute`,
+  `EmbeddingSyncTask` outbox, widened `Item.title`/`description`, and provisioned
+  `docs/sql/create_chatbot_readonly_role.sql` (`chatbot_readonly_role`).
+- **Hybrid data ingestion:** Amazon Reviews '23 catalog metadata + statistical `Faker` generator
+  (Zipfian suppliers, log-normal prices, Pareto order frequency, seasonality/inflation).
+- **19 `/api/v1/internal/` routes** secured with `X-Internal-Secret` and HS256 staff JWT auth for
+  the external AI Gateway, including RAG/outbox endpoints and the read-only SQL sandbox.
+- **Management Dashboard redesign:** Migrated to the modular Vanilla HTML5/CSS3/JS neutral charcoal
+  design system (`DESIGN.md`, `tokens.css`, `layout.css`, `components.css`, `chartTheme.js`).
+- **Production storage & API QA:** Fixed `cloudinary_storage` load order and added the `bruno/`
+  API collection with CLI/GUI documentation.
+- **Stage-A Deterministic Quality Infrastructure:** Added `pyproject.toml` (Ruff config),
+  `requirements-dev.txt`, `.agents/hooks.json` + `post_edit_check.py` (PostToolUse lint/compile),
+  scoped `.agents/rules/*.md`, `.agents/skills/verify-feature/SKILL.md`, `docs/FEATURE_MAP.md`,
+  and streamlined `AGENTS.md` (<= 50 lines).
+
+## Live Work-in-Progress (Uncommitted — Do Not Modify During Infra Tasks)
+
+- **Analytics Portal Migration & Scenario Lab** (12 modified + 6 untracked files): Refactoring
+  `AI Copilot` (`templates/analytics/ai_chat.html`, `static/css/views/ai_chat.css`) and adding
+  `Scenario Lab` (`apps/analytics/services/scenario_service.py`,
+  `templates/analytics/scenario_lab.html`, `static/css/views/scenario_lab.css`,
+  `static/js/scenario_lab.js`).
+- **Order Shipping Cost Migration** (`apps/orders/migrations/0003_alter_order_shipping_cost.py`):
+  Updates `Order.shipping_cost` in `apps/orders/models.py` with test updates in
+  `apps/orders/tests.py` and `apps/analytics/tests.py`.
+
+## Prioritized Stage-B Backlog
+
+1. **P1 — Resolve `revenue` Naming Contract** across `kpi_service.py` (*Order Revenue*) vs.
+   `query_engine_service.py` / `margins_service.py` (*Product Revenue*) in coordination with
+   `Chatbot-Engine-Gateway`.
+2. **P1 — Per-Product Sales Ranking (`hallazgo-D`):** Add `"product"` dimension support on
+   `/api/v1/internal/analytics/query/` or `sort_by` (`units`/`revenue`) on
+   `/api/v1/internal/analytics/margins/` for best-seller queries without raw SQL fallback.
+3. **P2 — Migrate `simulator.html`** off legacy Bootstrap 5 compatibility in
+   `templates/analytics/base_analytics.html` onto the Vanilla charcoal design system.
+4. **P2 — Dead Code & Duplicate Cleanup:**
+   - Remove shadowed `apps/analytics/services.py` (package `apps/analytics/services/` wins).
+   - Remove 12 unused duplicate templates under `templates/catalog/` and `templates/orders/`, plus
+     legacy `templates/analytics/forecast.html`.
+   - Remove or wire unused CBVs (`CreateProductView`, `EditProductView`, `AboutView`,
+     `ProfileView`, `EditProfileView`).
+   - Rename Spanish route/view `agregar_imagen` (`apps/orders/urls.py`) with redirect/test update.
+5. **P2 — Storefront `static/js/chat-widget.js` Sync:** Backport UX, retry, and error-bubble fixes
+   once `Chatbot-Engine-Gateway`'s `fix/agent-isolation-and-routing` branch merges.
+6. **P3 — Incremental Ruff Debt Cleanup:** Address baseline findings surfaced by `ruff check`
+   module-by-module alongside feature work (never via blind repo-wide formatting).
+
+## Shared Contracts with `Chatbot-Engine-Gateway`
+
+- **19 `/api/v1/internal/*` routes** (`apps/core/internal_urls.py` == `INTERNAL_ENDPOINT_METHODS`).
+- **`hallazgo-D`:** Coordinated per-product ranking contract before Gateway tool exposure.
+- **`revenue` semantics:** Do not rename JSON keys unilaterally; note external Power BI also maps
+  Django `PAID` status to `PROCESSING`.
+- **Auth contract:** Native `is_staff`/`is_superuser` HS256 JWT booleans (no custom `role` strings).
+- **`chat-widget.js`:** Sync storefront widget copy/behavior with Gateway reference build.
+
+## Ecosystem Snapshot (Sibling Projects — Read-Only Orientation)
+
+- **`Chatbot-Engine-Gateway`:** FastAPI + Gemini multi-agent microservice (11 tools consuming
+  `/api/v1/internal/`, SSE streaming, Redis memory, `slowapi`, 3-layer fail-closed auth; 667 tests).
+  Finishing ES->EN sweep on `fix/agent-isolation-and-routing`.
+- **`Portfolio`:** React 19 + Vite 8 + Tailwind v4 SPA showcasing this platform and embedding the
+  `portfolio` AI widget. Tech debt: mixed ES/EN copy, stale metrics (`"90 Tests"`, `"LangChain"`),
+  9 `oxlint` warnings, no automated test suite.

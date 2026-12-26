@@ -5,7 +5,7 @@
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Neon%20%2B%20pgvector-336791?style=flat-square&logo=postgresql&logoColor=white)](https://neon.tech/)
 [![DRF](https://img.shields.io/badge/DRF-3.18.0-A30000?style=flat-square)](https://www.django-rest-framework.org/)
 [![Pandas](https://img.shields.io/badge/Pandas-2.2.0-150458?style=flat-square&logo=pandas&logoColor=white)](https://pandas.pydata.org/)
-[![Pytest](https://img.shields.io/badge/Pytest-355%20passed%20(9%20subtests)-0A9EDC?style=flat-square&logo=pytest&logoColor=white)](https://docs.pytest.org/)
+[![Pytest](https://img.shields.io/badge/Pytest-364%20passed%20(9%20subtests)-0A9EDC?style=flat-square&logo=pytest&logoColor=white)](https://docs.pytest.org/)
 [![Deploy](https://img.shields.io/badge/Render-Cloud%20Hosted-46E3B7?style=flat-square&logo=render&logoColor=black)](https://render.com/)
 
 A full-stack e-commerce platform paired with an internal Business Intelligence (BI) portal and an API layer built for an external AI Agent Gateway. It combines a conventional online store for shoppers with a sober, data-dense analytics console for staff—covering sales KPIs, demand forecasting, synthetic dataset simulation, Excel reporting, and conversational AI assistance.
@@ -26,7 +26,7 @@ A full-stack e-commerce platform paired with an internal Business Intelligence (
 - [Project Structure](#project-structure)
 - [Internal API Endpoints (19 Routes)](#internal-api-endpoints-19-routes)
 - [Technical Stack & Configuration](#technical-stack--configuration)
-- [Testing & QA (355 Tests)](#testing--qa-355-tests)
+- [Testing & QA (364 Tests)](#testing--qa-364-tests)
 - [Local Quickstart](#local-quickstart)
 - [Deployment (Render, Neon & Cloudinary)](#deployment-render-neon--cloudinary)
 - [Related Documentation](#related-documentation)
@@ -182,9 +182,10 @@ ecommerce_Django/
 │   ├── catalog/             # Storefront catalog & product templates
 │   ├── orders/              # Cart, checkout, auth & profile templates
 │   └── analytics/           # base_analytics.html, dashboard.html, forecast.html, simulator.html, ai_chat.html
-├── docs/                    # Architecture/design notes (e.g., dax_vs_django_reconciliation.md, informe_diseno_analytics.md)
+├── docs/sql/                # Least-privilege PostgreSQL role script (create_chatbot_readonly_role.sql)
 ├── tests/                   # Consolidated pytest security, contract, integration & guardrail test suites
-├── AGENTS.md                # Team working agreement, RAG/pgvector phases & design standing rules
+├── AGENTS.md                # Team working agreement & frontend/QA workflow rules
+├── DEVELOPMENT.md           # Live status, active issues & read-only ecosystem snapshot
 ├── DESIGN.md                # Storefront & Analytics Portal UI specification
 ├── build.sh                 # Render build script (install, collectstatic, migrate)
 ├── .env.example             # Environment variable template
@@ -220,6 +221,8 @@ All routes under `/api/v1/internal/` (defined in [apps/core/internal_urls.py](ap
 | RAG / pgvector | `/api/v1/internal/catalog/items/verify/` | `POST` | Verify live stock & price for candidate items |
 | RAG / pgvector | `/api/v1/internal/catalog/facets/` | `GET` | Category & brand facets for retrieval filtering |
 
+- **Revenue semantics note:** `revenue` represents *Product Revenue* (merchandise subtotal) in `query_engine_service` and `margins_service`, whereas `kpi_service` exposes *Order Revenue* (`subtotal + shipping - discount`); see [DEVELOPMENT.md](DEVELOPMENT.md) for cross-service tracking.
+
 ---
 
 ## Technical Stack & Configuration
@@ -252,7 +255,7 @@ Core pinned dependencies from [requirements.txt](requirements.txt):
 
 ---
 
-## Testing & QA (355 Tests)
+## Testing & QA (364 Tests)
 
 Tests run quickly against SQLite via `config.settings.testing` (no live PostgreSQL required):
 
@@ -262,7 +265,7 @@ python -m pytest -q
 
 Latest verified result:
 ```text
-355 passed, 9 subtests passed in 19.41s
+364 passed, 9 subtests passed in 27.85s
 ```
 
 Key coverage across `apps/` and `tests/`:
@@ -345,8 +348,10 @@ python manage.py runserver
 
 ## Related Documentation
 
-- [DESIGN.md](DESIGN.md) — Storefront and Analytics Portal design system, tokens, chart standards, and anti-patterns checklist.
-- [AGENTS.md](AGENTS.md) — Team working agreement, RAG/pgvector phase plan, and frontend/QA workflow rules.
+- [AGENTS.md](AGENTS.md) — Team working agreement, verification protocol, and frontend/backend invariants.
+- [DEVELOPMENT.md](DEVELOPMENT.md) — Live engineering status, open issues, and read-only ecosystem snapshot.
+- [DESIGN.md](DESIGN.md) — Local Storefront and Analytics Portal design system specification (UI tokens, chart standards, anti-patterns).
+- [bruno/README.md](bruno/README.md) — Scoped CLI/GUI instructions for the `bruno/` API test suite.
 
 ---
 

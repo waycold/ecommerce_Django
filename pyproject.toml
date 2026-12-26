@@ -1,0 +1,21 @@
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+exclude = [".git", ".claude", ".pytest_cache", "venv", "staticfiles", "uploads", "**/migrations/**"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "DJ", "S"]
+ignore = ["E501", "DJ001"]
+
+[tool.ruff.lint.per-file-ignores]
+"config/settings/*.py" = ["F403", "F405", "S105", "S324"]
+"tests/**/*.py" = ["S101", "S105", "S106"]
+"apps/**/tests.py" = ["S101", "S105", "S106"]
+"apps/**/test_*.py" = ["S101", "S105", "S106"]
+"apps/core/services/sql_sandbox_service.py" = ["S608", "S610"]
+"apps/analytics/services/generator_service.py" = ["S311"]
+
+[tool.ruff.format]
+quote-style = "single"
+indent-style = "space"
+line-ending = "auto"
