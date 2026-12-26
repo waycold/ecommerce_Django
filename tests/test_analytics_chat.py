@@ -1,28 +1,30 @@
 """
 tests/test_analytics_chat.py
 
-Consolidated test suite verifying the Managerial AI Analytics Copilot interface:
+Consolidated test suite verifying the BI Assistant interface:
 1. Authentication & Permission Gating (parametrized across anon, non-staff, staff, superuser).
 2. Navigation Active/Inactive State (bound specifically to the /analytics/chat/ anchor).
-3. Core Copilot Template & Functional Components (single GET render):
-   - Conversation controls, streaming targets, prompt starters, markdown tables.
-   - Gateway configuration derived from settings.AI_AGENT_GATEWAY_URL.
-   - Chart.js integration, table-to-chart controls, and direct JSON chart blocks.
-   - Multi-format export suite and print media stylesheet.
-   - Dynamic telemetry drawer elements and gateway heartbeat polling.
-4. Markdown Parser Resilience (Node.js execution of parseMarkdown/escapeHtml):
-   - Safe placeholder delimiters without underscore corruption.
-   - Multi-table mixed formatting resilience with zero leftover placeholder tokens.
+3. Core Template, Vendored Libraries, Exports, Telemetry & Iteration 1/2 Contracts.
+4. Node.js Unit Tests for static/js/vendor/marked.min.js + static/js/bi_assistant_renderer.js:
+   - Screenshot 1 markdown regression (headings, hr, lists, intraword underscores).
+   - Category slug formatting hygiene (Title_Snake_Case only).
+   - Screenshot 2 smart chart eligibility, multi-metric isolation, horizontal bar layout,
+     allowed chart types (no pie), and single-color ChartTheme dataset styling.
+   - XSS sanitization allowlist and fail-safe plain-text escaping.
 """
 
-from html.parser import HTMLParser
 import json
+import shutil
 import subprocess
+from html.parser import HTMLParser
+from pathlib import Path
 
 import pytest
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.urls import reverse
+
+BASE_DIR = Path(__file__).resolve().parent.parent
 
 
 class _AnchorClassParser(HTMLParser):
@@ -120,7 +122,7 @@ class TestAnalyticsChatAuthentication:
 class TestAnalyticsChatNavbarIntegration:
     """Validates that active CSS class is bound specifically to the current route link."""
 
-    def test_ai_copilot_link_active_on_chat_page(self, client, staff_member):
+    def test_bi_assistant_link_active_on_chat_page(self, client, staff_member):
         client.force_login(staff_member)
         chat_url = reverse("analytics:ai_chat")
         dashboard_url = reverse("analytics:dashboard")
@@ -139,7 +141,7 @@ class TestAnalyticsChatNavbarIntegration:
             f"Expected {dashboard_url} link to be inactive on chat page, got {dashboard_link_classes}"
         )
 
-    def test_ai_copilot_link_inactive_on_dashboard_page(self, client, staff_member):
+    def test_bi_assistant_link_inactive_on_dashboard_page(self, client, staff_member):
         client.force_login(staff_member)
         chat_url = reverse("analytics:ai_chat")
         dashboard_url = reverse("analytics:dashboard")
@@ -160,12 +162,12 @@ class TestAnalyticsChatNavbarIntegration:
 
 
 # ==============================================================================
-# 3. TEMPLATE STRUCTURE, VISUALIZATIONS, EXPORTS & TELEMETRY (SINGLE GET)
+# 3. TEMPLATE STRUCTURE, RENDERER ASSETS, EXPORTS & TELEMETRY
 # ==============================================================================
 
 @pytest.mark.django_db
 class TestAnalyticsChatTemplateAndBehavior:
-    """Validates functional template contracts and Node.js Markdown parser behavior."""
+    """Validates template contracts, vendored libraries, and Node.js renderer behavior."""
 
     def test_functional_template_structure_and_gateway_config(self, client, staff_member):
         client.force_login(staff_member)
@@ -193,10 +195,6 @@ class TestAnalyticsChatTemplateAndBehavior:
         assert html.count('class="btn-starter"') >= 4
         assert "data-prompt=" in html
 
-        # Responsive markdown tables
-        assert "table-responsive" in html
-        assert "table-custom" in html
-
         # Gateway endpoints derived from Django settings
         gateway_url = settings.AI_AGENT_GATEWAY_URL.rstrip("/")
         assert gateway_url in html
@@ -204,28 +202,20 @@ class TestAnalyticsChatTemplateAndBehavior:
         assert f"{gateway_url}/api/v1/chat" in html
         assert "/ping" in html
 
-        # Chart.js engine, table-to-chart controls, and direct JSON chart blocks
+        # Vendored markdown/sanitizer & smart renderer module
         assert "chart.js" in html.lower() or "chart.min.js" in html.lower()
         for marker in (
-            "table-container-card",
-            "table-toolbar",
-            "btn-table-chart",
-            "btn-table-csv",
-            "btn-table-copy",
-            "chart-controls-bar",
-            "chart-type-selector",
-            'data-chart-type="bar"',
-            'data-chart-type="line"',
-            'data-chart-type="doughnut"',
-            'data-chart-type="pie"',
-            "btn-switch-to-table",
-            "chart-canvas-wrapper",
-            "direct-chart-box",
-            "data-direct-chart",
+            "js/vendor/marked.min.js",
+            "js/vendor/purify.min.js",
+            "js/bi_assistant_renderer.js",
+            "BiAssistantRenderer",
+            "ChartTheme",
             "renderDirectChartBlocks",
             "renderChartForTable",
+            "bi-chart-metric-select",
+            "scheduleStreamRender",
         ):
-            assert marker in html, f"Missing visualization marker: {marker}"
+            assert marker in html, f"Missing renderer/visualization marker: {marker}"
 
         # Multi-format export suite and print stylesheet
         for marker in (
@@ -239,10 +229,11 @@ class TestAnalyticsChatTemplateAndBehavior:
             "exportSessionJson",
             "exportTableToCsv",
             "@media print",
+            "table-floating-actions",
             "telemetry-sidebar",
             "prompt-starters-section",
         ):
-            assert marker in html, f"Missing export marker: {marker}"
+            assert marker in html, f"Missing export/print marker: {marker}"
 
         # Dynamic telemetry drawer & gateway health check
         for marker in (
@@ -258,154 +249,17 @@ class TestAnalyticsChatTemplateAndBehavior:
         ):
             assert marker in html, f"Missing telemetry marker: {marker}"
 
-    def test_parse_markdown_safe_delimiters_and_complex_resilience(self, client, staff_member):
-        """
-        Verify via Node.js that parseMarkdown uses underscore-free placeholder tokens
-        and renders both simple and complex multi-table markdown with zero broken tokens.
-        """
-        client.force_login(staff_member)
-        response = client.get(reverse("analytics:ai_chat"))
-        assert response.status_code == 200
-        html = response.content.decode("utf-8")
-
-        for delimiter in (
-            "%%%HTMLPART",
-            "%%%DIRECTCHARTPART",
-            "%%%CODEBLOCKPART",
-            "%%%INLINECODEPART",
-        ):
-            assert delimiter in html, f"Expected safe delimiter {delimiter!r} in template JS"
-
-        fn_start = html.find("function escapeHtml")
-        fn_end = html.find("// 5. Chart.js Dynamic Rendering Engine")
-        assert fn_start != -1 and fn_end > fn_start, "Could not locate parseMarkdown block in template"
-        extracted_js = html[fn_start:fn_end]
-
-        simple_markdown = """
-Summary for _monthly sales_:
-
-| Category | Sales ($) | Quantity |
-| :--- | :---: | ---: |
-| Electronics | 120,000 | 450 |
-| Footwear | 85,000 | 920 |
-
-Key takeaways:
-- Highest volume in *footwear*.
-- Highest margin in **electronics**.
-
-Second report for _inventory_:
-
-| Item | Stock |
-| --- | --- |
-| Laptop | 15 |
-| Mouse | 150 |
-"""
-
-        complex_markdown = r"""
-# Executive Sales & Margin Report - December 2025
-
-Breakdown by leading categories for _2025-12-01_ to _2025-12-31_:
-
-| Rank | Category | Revenue ($) | Gross Margin (%) | Units |
-| :---: | :--- | ---: | :---: | ---: |
-| 1 | Industrial_and_Scientific | $95,000.00 | 48.5% | 1,250 |
-| 2 | Cell_Phones_and_Accessories | $78,500.00 | 42.0% | 3,100 |
-| 3 | Electronics | $54,200.00 | 38.0% | 890 |
-| 4 | Home_and_Kitchen | $36,800.00 | 35.2% | 1,420 |
-| 5 | Automotive | $22,100.00 | 31.8% | 610 |
-
-### Observations:
-* **Industrial_and_Scientific** leads with a __48.5%__ margin.
-* Featured SKU is `industrial_sensor_pro_v2` with _high efficiency_ and field `gross_margin_pct`.
-- Steady growth in **Cell_Phones_and_Accessories**.
-- Reference link: [Open Analytics Portal](https://analytics.example.com/portal_2025).
-
-1. First step: restock *industrial sensors*.
-2. Second step: optimize logistics in **Home_and_Kitchen**.
-
-```json-chart
-{"type": "bar", "labels": ["Industrial_and_Scientific", "Cell_Phones_and_Accessories", "Electronics"], "datasets": [{"data": [95000, 78500, 54200]}]}
-```
-
-```python
-def verify_margin_aggregation(category_name, revenue, cost):
-    margin = (revenue - cost) / revenue * 100.0
-    return {"category": category_name, "margin_pct": round(margin, 2)}
-```
-
-### Payment Channel Performance
-
-| Channel | Transactions | Total Billed | Approval Rate |
-| :--- | :---: | ---: | ---: |
-| CREDIT_CARD | 4,200 | $185,000.00 | 98.2% |
-| TRANSFER | 1,150 | $68,500.00 | 99.5% |
-| DEBIT_CARD | 820 | $33,100.00 | 97.8% |
-
-### Critical Stock Summary
-
-| SKU | Description | Stock | Reorder Point | Status |
-| :--- | :--- | :---: | :---: | :---: |
-| IND-9901 | Industrial Laser Sensor Pro | 4 | 15 | CRITICAL |
-| CEL-4421 | Rugged Armor Case | 8 | 20 | LOW |
-| AUT-1029 | Synthetic Oil Filter | 0 | 10 | OUT |
-
-End of report.
-"""
-
-        js_test = f"""
-let tableCounter = 0;
-{extracted_js}
-
-const simpleOut = parseMarkdown({json.dumps(simple_markdown)});
-const complexOut = parseMarkdown({json.dumps(complex_markdown)});
-const brokenTokenRe = /(?:HTMLPART|CODEBLOCKPART|INLINECODEPART|DIRECTCHARTPART)/i;
-
-console.log(JSON.stringify({{
-    simple: {{
-        hasBrokenTokens: brokenTokenRe.test(simpleOut),
-        tableCardCount: (simpleOut.match(/class="table-container-card"/g) || []).length,
-        hasChartBtn: simpleOut.includes('btn-table-chart'),
-        hasCsvBtn: simpleOut.includes('btn-table-csv'),
-        hasCopyBtn: simpleOut.includes('btn-table-copy')
-    }},
-    complex: {{
-        hasBrokenTokens: brokenTokenRe.test(complexOut),
-        tableContainerCards: (complexOut.match(/class="table-container-card"/g) || []).length,
-        directChartBoxes: (complexOut.match(/class="direct-chart-box"/g) || []).length,
-        codeBlockWrappers: (complexOut.match(/class="code-block-wrapper"/g) || []).length,
-        inlineCodeCount: (complexOut.match(/class="inline-code"/g) || []).length,
-        boldTagsCount: (complexOut.match(/<strong>/g) || []).length,
-        italicTagsCount: (complexOut.match(/<em>/g) || []).length,
-        ulCount: (complexOut.match(/<ul/g) || []).length,
-        olCount: (complexOut.match(/<ol/g) || []).length
-    }}
-}}));
-"""
-        res = subprocess.run(["node", "-e", js_test], capture_output=True, text=True, check=True)
-        data = json.loads(res.stdout.strip())
-
-        simple = data["simple"]
-        assert not simple["hasBrokenTokens"], f"Simple markdown left broken placeholders: {simple}"
-        assert simple["tableCardCount"] == 2
-        assert simple["hasChartBtn"]
-        assert simple["hasCsvBtn"]
-        assert simple["hasCopyBtn"]
-
-        complex_res = data["complex"]
-        assert not complex_res["hasBrokenTokens"], f"Complex markdown left broken placeholders: {complex_res}"
-        assert complex_res["tableContainerCards"] == 3
-        assert complex_res["directChartBoxes"] == 1
-        assert complex_res["codeBlockWrappers"] == 1
-        assert complex_res["inlineCodeCount"] >= 2
-        assert complex_res["boldTagsCount"] >= 4
-        assert complex_res["italicTagsCount"] >= 3
-        assert complex_res["ulCount"] >= 1
-        assert complex_res["olCount"] >= 1
+        # Legacy fixed double-toolbar & redundant Pie selector must be gone from rendered template + CSS
+        assert "DATA TABLE" not in html
+        css_content = (BASE_DIR / "static" / "css" / "views" / "ai_chat.css").read_text(encoding="utf-8")
+        assert ".table-floating-actions" in css_content
+        assert ".table-toolbar" not in css_content
+        assert ".bi-chart-metric-select" in css_content
 
     def test_bi_assistant_unified_branding_and_redesign_structure(self, client, staff_member):
         """
-        Verify Iteration 1 redesign contracts:
-        - Unified 'BI Assistant' naming and minimalist SVG icon (no 'AI Copilot', robot, brain, or wave emoji).
+        Verify Iteration 1 & 2 branding and structural contracts:
+        - Unified 'BI Assistant' naming and minimalist SVG icon.
         - Clean empty state hero, floating composer, utility panel, and no character counter.
         """
         client.force_login(staff_member)
@@ -425,8 +279,260 @@ console.log(JSON.stringify({{
             'id="biChatShell"',
             'id="biEmptyHero"',
             'class="bi-composer"',
-            'static/css/views/ai_chat.css',
+            "static/css/views/ai_chat.css",
             'class="bi-drawer-section"',
             'class="bi-drawer-action bi-drawer-prompt"',
         ):
-            assert marker in html, f"Missing Iteration 1 redesign marker: {marker}"
+            assert marker in html, f"Missing redesign marker: {marker}"
+
+    def test_marked_markdown_rendering_and_screenshot_1_regression(self):
+        """
+        Regression test for Screenshot 1 using the vendored marked.min.js + bi_assistant_renderer.js:
+        - Renders headings (###), horizontal rules (---), bullet lists (*), and numbered lists.
+        - Never splits intraword underscores like Patio_Lawn_and_Garden into <em>Lawn</em>.
+        - Never lets bullet asterisks italicize subsequent lines.
+        """
+        marked_path = (BASE_DIR / "static" / "js" / "vendor" / "marked.min.js").as_posix()
+        renderer_path = (BASE_DIR / "static" / "js" / "bi_assistant_renderer.js").as_posix()
+
+        sample_md = """Aquí tienes un resumen ejecutivo rápido (Agosto 2026):
+
+* **Ingresos Mensuales:** $2,663,193.85
+* **Órdenes Totales:** 178
+* **Ticket Promedio (AOV):** $14,961.76
+* **Clientes Activos:** 169
+* **Carritos Abandonados:** 557
+
+### 🌟 Producto Estrella del Mes
+**Producto:** Dosens Carburetor Replacement (Categoría: Patio_Lawn_and_Garden)
+* **Unidades Vendidas:** 14 | **Ingresos Generados:** $657,040.95
+
+---
+
+¿En qué te gustaría profundizar hoy? Puedes pedirme:
+
+1. **Rentabilidad y márgenes** por producto o categoría.
+2. **Salud del inventario** y productos con stock crítico.
+3. **Métricas de conversión** y carritos abandonados.
+
+```json-chart
+{"type": "bar", "data": {"labels": ["A", "B"], "datasets": [{"data": [10, 20]}]}}
+```
+"""
+
+        js_script = f"""
+const marked = require({json.dumps(marked_path)});
+const R = require({json.dumps(renderer_path)});
+const html = R.renderMarkdownToSafeHtml({json.dumps(sample_md)}, {{
+    marked,
+    allowUnsanitizedForUnitTest: true,
+}});
+console.log(JSON.stringify({{
+    html,
+    hasH3: html.includes('<h3>') && html.includes('Producto Estrella del Mes'),
+    hasHr: html.includes('<hr'),
+    hasUl: html.includes('<ul>'),
+    hasOl: html.includes('<ol>'),
+    preservesCategoryIntact: html.includes('Patio_Lawn_and_Garden') && !html.includes('<em>Lawn</em>'),
+    hasNoBrokenEm: !html.includes('<em>'),
+    hasDirectChartPlaceholder: html.includes('class="direct-chart-placeholder"'),
+    slugTests: {{
+        patio: R.formatCategorySlug('Patio_Lawn_and_Garden'),
+        industrial: R.formatCategorySlug('Industrial_and_Scientific'),
+        creditCard: R.formatCategorySlug('CREDIT_CARD'),
+        sku: R.formatCategorySlug('IND-9901'),
+        snakeSql: R.formatCategorySlug('gross_margin_pct'),
+        plain: R.formatCategorySlug('Electronics'),
+    }},
+}}));
+"""
+        node_bin = shutil.which("node")
+        assert node_bin is not None, "Node.js is required for markdown renderer tests"
+        res = subprocess.run([node_bin, "-e", js_script], capture_output=True, text=True, check=True)  # noqa: S603
+        out = json.loads(res.stdout.strip())
+
+        assert out["hasH3"], f"Expected <h3> heading: {out['html']}"
+        assert out["hasHr"], f"Expected <hr> divider: {out['html']}"
+        assert out["hasUl"], f"Expected <ul> list: {out['html']}"
+        assert out["hasOl"], f"Expected <ol> list: {out['html']}"
+        assert out["preservesCategoryIntact"], f"Intraword underscores corrupted: {out['html']}"
+        assert out["hasNoBrokenEm"], f"Unexpected stray <em> tags: {out['html']}"
+        assert out["hasDirectChartPlaceholder"], f"Missing direct chart placeholder: {out['html']}"
+
+        slugs = out["slugTests"]
+        assert slugs["patio"] == "Patio Lawn & Garden"
+        assert slugs["industrial"] == "Industrial & Scientific"
+        assert slugs["creditCard"] == "CREDIT_CARD"
+        assert slugs["sku"] == "IND-9901"
+        assert slugs["snakeSql"] == "gross_margin_pct"
+        assert slugs["plain"] == "Electronics"
+
+    def test_smart_chart_eligibility_and_multi_metric_isolation(self):
+        """
+        Regression test for Screenshot 2 + eligibility rules:
+        - Top 10 mixed profitability table: eligible, 5 typed metrics, defaults to currency,
+          horizontal bar layout, only ['bar'] allowed, single solid #5B8DEF color (not multicolor array).
+        - 4-category revenue table: ['bar', 'doughnut'].
+        - 6-month temporal table: ['bar', 'line'] (and percent metric excludes doughnut).
+        - 1-row, text-only, all-zero, and 16-row tables: eligible === False.
+        - Rank / SKU columns excluded from numeric metrics.
+        """
+        renderer_path = (BASE_DIR / "static" / "js" / "bi_assistant_renderer.js").as_posix()
+
+        js_script = f"""
+const R = require({json.dumps(renderer_path)});
+
+// 1. Screenshot 2 Top 10 Profitability table (mixed units, long product names)
+const top10Headers = ['Rank', 'Producto', 'Unidades', 'Ingresos ($)', 'Costo ($)', 'Ganancia Bruta ($)', 'Margen Bruto (%)'];
+const top10Rows = [
+    ['1', 'VFENG Premium 4-in-1 3M Full Body Skin', '12', '$240,000.00', '$105,000.00', '$135,000.00', '56.25%'],
+    ['2', 'Dosens Carburetor Replacement Kit Pro', '14', '$657,040.95', '$320,000.00', '$337,040.95', '51.30%'],
+    ['3', 'Industrial Laser Distance Sensor v2', '5', '$125,000.00', '$62,000.00', '$63,000.00', '50.40%'],
+    ['4', 'Ergonomic Standing Desk Dual Motor', '8', '$312,000.00', '$160,000.00', '$152,000.00', '48.72%'],
+    ['5', 'Smart Thermostat WiFi Energy Saver', '22', '$98,500.00', '$52,000.00', '$46,500.00', '47.21%'],
+    ['6', 'Wireless Noise Cancelling Headphones', '18', '$145,200.00', '$80,000.00', '$65,200.00', '44.90%'],
+    ['7', 'Portable Solar Power Station 1000W', '4', '$180,000.00', '$102,000.00', '$78,000.00', '43.33%'],
+    ['8', 'Heavy Duty Stainless Steel Blender', '15', '$75,000.00', '$44,000.00', '$31,000.00', '41.33%'],
+    ['9', 'Mechanical Keyboard Low Profile RGB', '31', '$62,000.00', '$37,000.00', '$25,000.00', '40.32%'],
+    ['10', 'The Four Winds: A Novel Hardcover Ed', '45', '$1,620,450.50', '$710,000.00', '$910,450.50', '56.18%'],
+];
+const top10 = R.analyzeTableData(top10Headers, top10Rows);
+const top10Allowed = R.getAllowedChartTypes(top10, top10.defaultMetricIndex);
+const top10Cfg = R.buildChartConfig(top10, top10.defaultMetricIndex, 'bar');
+
+// 2. 4-category revenue table (should allow bar + doughnut)
+const catAnalysis = R.analyzeTableData(
+    ['Category', 'Revenue ($)'],
+    [
+        ['Patio_Lawn_and_Garden', '$120,000'],
+        ['Electronics', '$95,000'],
+        ['Home_and_Kitchen', '$60,000'],
+        ['Automotive', '$40,000'],
+    ]
+);
+const catAllowed = R.getAllowedChartTypes(catAnalysis, 0);
+
+// 3. 6-month temporal table (currency + margin %)
+const tsAnalysis = R.analyzeTableData(
+    ['Month', 'Revenue ($)', 'Margin (%)'],
+    [
+        ['2026-01', '$100,000', '35.2%'],
+        ['2026-02', '$115,000', '36.1%'],
+        ['2026-03', '$122,000', '37.4%'],
+        ['2026-04', '$130,000', '38.0%'],
+        ['2026-05', '$128,000', '37.8%'],
+        ['2026-06', '$140,000', '39.1%'],
+    ]
+);
+const tsCurrencyAllowed = R.getAllowedChartTypes(tsAnalysis, 0);
+const tsPercentAllowed = R.getAllowedChartTypes(tsAnalysis, 1);
+
+// 4. Ineligible tables
+const oneRow = R.analyzeTableData(['Metric', 'Value'], [['Revenue', '$1,000']]);
+const textOnly = R.analyzeTableData(['SKU', 'Description', 'Status'], [
+    ['IND-01', 'Sensor', 'CRITICAL'],
+    ['CEL-02', 'Case', 'LOW'],
+]);
+const allZero = R.analyzeTableData(['Category', 'Returns'], [
+    ['Electronics', '0'],
+    ['Books', '0'],
+]);
+const tooManyRows = R.analyzeTableData(
+    ['Item', 'Revenue ($)'],
+    Array.from({{ length: 16 }}, (_, i) => ['Product ' + (i + 1), '$' + ((i + 1) * 100)])
+);
+
+// 5. XSS fail-safe & allowlist config check
+const failSafeHtml = R.renderMarkdownToSafeHtml('<script>alert(1)</script><img src=x onerror=alert(2)>', {{}});
+
+console.log(JSON.stringify({{
+    top10: {{
+        eligible: top10.eligible,
+        metricLabels: top10.metrics.map(m => m.label),
+        metricUnits: top10.metrics.map(m => m.unit),
+        defaultMetricIndex: top10.defaultMetricIndex,
+        isHorizontal: top10.isHorizontal,
+        allowed: top10Allowed,
+        indexAxis: top10Cfg.options.indexAxis,
+        datasetCount: top10Cfg.data.datasets.length,
+        bgColor: top10Cfg.data.datasets[0].backgroundColor,
+        isBgColorArray: Array.isArray(top10Cfg.data.datasets[0].backgroundColor),
+        recommendedHeight: top10Cfg.recommendedHeight,
+    }},
+    cat: {{
+        eligible: catAnalysis.eligible,
+        firstLabel: catAnalysis.labels[0],
+        allowed: catAllowed,
+    }},
+    ts: {{
+        eligible: tsAnalysis.eligible,
+        currencyAllowed: tsCurrencyAllowed,
+        percentAllowed: tsPercentAllowed,
+    }},
+    ineligible: {{
+        oneRow: oneRow.eligible,
+        textOnly: textOnly.eligible,
+        allZero: allZero.eligible,
+        tooManyRows: tooManyRows.eligible,
+    }},
+    security: {{
+        allowedTagsHasScript: R.SANITIZE_CONFIG.ALLOWED_TAGS.includes('script'),
+        allowedTagsHasIframe: R.SANITIZE_CONFIG.ALLOWED_TAGS.includes('iframe'),
+        allowedAttrHasOnerror: R.SANITIZE_CONFIG.ALLOWED_ATTR.includes('onerror'),
+        uriSafeAttrs: R.SANITIZE_CONFIG.ADD_URI_SAFE_ATTR || [],
+        blocksJsUri: !R.SANITIZE_CONFIG.ALLOWED_URI_REGEXP.test('javascript:alert(1)'),
+        allowsHttpsUri: R.SANITIZE_CONFIG.ALLOWED_URI_REGEXP.test('https://example.com'),
+        failSafeEscaped: !failSafeHtml.includes('<script>') && failSafeHtml.includes('&lt;script&gt;'),
+    }},
+}}));
+"""
+        node_bin = shutil.which("node")
+        assert node_bin is not None, "Node.js is required for markdown renderer tests"
+        res = subprocess.run([node_bin, "-e", js_script], capture_output=True, text=True, check=True)  # noqa: S603
+        out = json.loads(res.stdout.strip())
+
+        t10 = out["top10"]
+        assert t10["eligible"] is True
+        assert "Rank" not in t10["metricLabels"]
+        assert t10["metricLabels"] == [
+            "Unidades",
+            "Ingresos ($)",
+            "Costo ($)",
+            "Ganancia Bruta ($)",
+            "Margen Bruto (%)",
+        ]
+        assert t10["metricUnits"] == ["number", "currency", "currency", "currency", "percent"]
+        assert t10["defaultMetricIndex"] == 1
+        assert t10["isHorizontal"] is True
+        assert t10["allowed"] == ["bar"]
+        assert t10["indexAxis"] == "y"
+        assert t10["datasetCount"] == 1
+        assert t10["isBgColorArray"] is False
+        assert t10["bgColor"] == "#5B8DEF"
+        assert t10["recommendedHeight"] >= 350
+
+        cat = out["cat"]
+        assert cat["eligible"] is True
+        assert cat["firstLabel"] == "Patio Lawn & Garden"
+        assert cat["allowed"] == ["bar", "doughnut"]
+
+        ts = out["ts"]
+        assert ts["eligible"] is True
+        assert ts["currencyAllowed"] == ["bar", "line", "doughnut"]
+        assert ts["percentAllowed"] == ["bar", "line"]
+
+        inel = out["ineligible"]
+        assert inel["oneRow"] is False
+        assert inel["textOnly"] is False
+        assert inel["allZero"] is False
+        assert inel["tooManyRows"] is False
+
+        sec = out["security"]
+        assert sec["allowedTagsHasScript"] is False
+        assert sec["allowedTagsHasIframe"] is False
+        assert sec["allowedAttrHasOnerror"] is False
+        for attr in ("data-lang", "data-direct-chart", "align"):
+            assert attr in sec["uriSafeAttrs"], f"DOMPurify must treat {attr} as URI-safe so it is not stripped"
+        assert sec["blocksJsUri"] is True
+        assert sec["allowsHttpsUri"] is True
+        assert sec["failSafeEscaped"] is True
