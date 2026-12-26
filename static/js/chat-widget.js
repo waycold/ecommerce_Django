@@ -1107,6 +1107,70 @@
         var reader = response.body.getReader();
         var decoder = new TextDecoder('utf-8');
         var buffer = '';
+        var currentEvent = null;
+        var streamDone = false;
+
+        var processSseLine = function (line) {
+          var trimmed = line.replace(/\r$/, '').trim();
+          if (!trimmed) {
+            currentEvent = null;
+            return;
+          }
+          if (trimmed.startsWith(':') || trimmed.startsWith('id:') || trimmed.startsWith('retry:')) {
+            return;
+          }
+          if (trimmed.startsWith('event:')) {
+            currentEvent = trimmed.slice(6).trim();
+            return;
+          }
+          if (!trimmed.startsWith('data:')) {
+            return;
+          }
+
+          var dataStr = trimmed.slice(5).trim();
+          if (dataStr === '[DONE]') {
+            streamDone = true;
+            return;
+          }
+          if (currentEvent === 'tool_start' || currentEvent === 'tool_end') {
+            return;
+          }
+
+          var parsed;
+          var isJson = true;
+          try {
+            parsed = JSON.parse(dataStr);
+          } catch (e) {
+            isJson = false;
+          }
+
+          if (isJson) {
+            if (currentEvent === 'error' || (parsed && parsed.error)) {
+              throw new Error((parsed && parsed.error) || 'Streaming error');
+            }
+            var chunk =
+              parsed && typeof parsed === 'object'
+                ? parsed.token || parsed.message || parsed.content || parsed.text || parsed.delta || ''
+                : typeof parsed === 'string'
+                ? parsed
+                : '';
+            if (chunk) {
+              accumulatedText += chunk;
+              botBubble.innerHTML = renderMarkdown(accumulatedText) + '<span class="streaming-cursor"></span>';
+              scrollToBottom(true);
+            }
+          } else {
+            if (currentEvent === 'error') {
+              throw new Error(dataStr || 'Streaming error');
+            }
+            // Plain string data chunk
+            if (dataStr) {
+              accumulatedText += dataStr;
+              botBubble.innerHTML = renderMarkdown(accumulatedText) + '<span class="streaming-cursor"></span>';
+              scrollToBottom(true);
+            }
+          }
+        };
 
         while (true) {
           var chunkRes = await reader.read();
@@ -1114,67 +1178,18 @@
 
           buffer += decoder.decode(chunkRes.value, { stream: true });
           var lines = buffer.split('\n');
-          buffer = lines.pop(); // keep remainder
+          buffer = lines.pop(); // keep last incomplete line
 
           for (var j = 0; j < lines.length; j++) {
-            var line = lines[j].trim();
-            if (!line || line.startsWith(':')) continue;
-
-            if (line.startsWith('data:')) {
-              var dataStr = line.substring(5).trim();
-              if (dataStr === '[DONE]') {
-                continue;
-              }
-              try {
-                var parsed = JSON.parse(dataStr);
-                var token =
-                  parsed.text !== undefined
-                    ? parsed.text
-                    : parsed.delta !== undefined
-                    ? parsed.delta
-                    : parsed.content !== undefined
-                    ? parsed.content
-                    : parsed.message !== undefined
-                    ? parsed.message
-                    : parsed.token !== undefined
-                    ? parsed.token
-                    : typeof parsed === 'string'
-                    ? parsed
-                    : '';
-                if (token) {
-                  accumulatedText += token;
-                  botBubble.innerHTML = renderMarkdown(accumulatedText) + '<span class="streaming-cursor"></span>';
-                  scrollToBottom(true);
-                }
-              } catch (e) {
-                accumulatedText += dataStr;
-                botBubble.innerHTML = renderMarkdown(accumulatedText) + '<span class="streaming-cursor"></span>';
-                scrollToBottom(true);
-              }
-            } else if (!line.startsWith('event:')) {
-              accumulatedText += line + ' ';
-              botBubble.innerHTML = renderMarkdown(accumulatedText) + '<span class="streaming-cursor"></span>';
-              scrollToBottom(true);
-            }
+            processSseLine(lines[j]);
+            if (streamDone) break;
           }
+
+          if (streamDone) break;
         }
 
-        if (buffer.trim()) {
-          var lastLine = buffer.trim();
-          if (lastLine.startsWith('data:')) {
-            var lastData = lastLine.substring(5).trim();
-            if (lastData !== '[DONE]') {
-              try {
-                var parsedLast = JSON.parse(lastData);
-                var lastToken = parsedLast.text || parsedLast.delta || parsedLast.content || parsedLast.message || '';
-                if (lastToken) accumulatedText += lastToken;
-              } catch (e) {
-                accumulatedText += lastData;
-              }
-            }
-          } else if (!lastLine.startsWith('event:')) {
-            accumulatedText += lastLine;
-          }
+        if (!streamDone && buffer.trim()) {
+          processSseLine(buffer);
         }
 
         if (accumulatedText.trim()) {
