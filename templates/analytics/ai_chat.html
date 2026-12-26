@@ -4,7 +4,7 @@
 {% block title %}BI Assistant | Analytics Portal{% endblock %}
 
 {% block extra_head %}
-<link rel="stylesheet" href="{% static 'css/views/ai_chat.css' %}?v=1.0">
+<link rel="stylesheet" href="{% static 'css/views/ai_chat.css' %}?v=2.0">
 <style>
     /* Print Media Styles for Executive PDF Report */
     @media print {
@@ -21,7 +21,7 @@
         .telemetry-sidebar,
         .telemetry-backdrop,
         #ai-chat-widget-root,
-        .table-toolbar,
+        .table-floating-actions,
         .chart-controls-bar {
             display: none !important;
         }
@@ -296,6 +296,9 @@
 {% endblock %}
 
 {% block extra_js %}
+<script src="{% static 'js/vendor/marked.min.js' %}?v=15.0.12"></script>
+<script src="{% static 'js/vendor/purify.min.js' %}?v=3.2.5"></script>
+<script src="{% static 'js/bi_assistant_renderer.js' %}?v=1.0"></script>
 <script>
 (function() {
     'use strict';
@@ -308,16 +311,9 @@
     const USER_TOKEN = '{{ user_jwt_token|default:"" }}';
     const STORAGE_SESSION_KEY = 'analytics_chat_session_id';
     const STORAGE_HISTORY_PREFIX = 'analytics_chat_history_';
+    const STREAM_RENDER_INTERVAL_MS = 80;
 
-    // DESIGN.md categorical palette (matched luminance, desaturated dark mode)
-    const CORPORATE_PALETTE = [
-        '#5B8DEF', // Steel Blue (--cat-1)
-        '#34B37E', // Sage Emerald (--cat-2)
-        '#D99B26', // Warm Amber (--cat-3)
-        '#D96B78', // Muted Coral (--cat-4)
-        '#4EA8B8', // Slate Teal (--cat-5)
-        '#6E7385'  // Other (--cat-other)
-    ];
+    const renderer = window.BiAssistantRenderer;
 
     const BOT_ICON_SVG =
         '<svg class="bi-assistant-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
@@ -363,8 +359,9 @@
     let isStreaming = false;
     let sessionId = getOrCreateSessionId();
     let messageHistory = [];
-    let tableCounter = 0;
     let healthIntervalId = null;
+    let streamRenderTimer = null;
+    let lastStreamRenderAt = 0;
     const activeCharts = {}; // Map of tableId -> Chart instance
 
     function generateSessionId() {
@@ -402,367 +399,90 @@
         }
     }
 
-    // 4. Markdown Parser with Interactive Table & Direct Chart Blocks Support
-    function escapeHtml(str) {
-        if (!str) return '';
-        return str
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;')
-            .replace(/'/g, '&#039;');
+    // 4. Safe Markdown Rendering & Throttled Streaming
+    function renderSafeHtml(rawText) {
+        if (!renderer || typeof renderer.renderMarkdownToSafeHtml !== 'function') {
+            const div = document.createElement('div');
+            div.textContent = rawText || '';
+            return '<p>' + div.innerHTML.replace(/\n/g, '<br>') + '</p>';
+        }
+        return renderer.renderMarkdownToSafeHtml(rawText, {
+            marked: window.marked,
+            domPurify: window.DOMPurify,
+        });
     }
 
-    function parseMarkdown(rawText) {
-        if (!rawText) return '';
-
-        // Step 1: Extract direct chart / json-chart blocks
-        const chartBlocks = [];
-        let text = rawText.replace(/```(?:chart|json-chart)\n?([\s\S]*?)```/g, function(_, jsonContent) {
-            const idx = chartBlocks.length;
-            chartBlocks.push(jsonContent.trim());
-            return '%%%DIRECTCHARTPART' + idx + 'END%%%';
-        });
-
-        // Step 2: Extract Fenced Code Blocks
-        const codeBlocks = [];
-        text = text.replace(/```([a-zA-Z0-9_-]*)\n?([\s\S]*?)```/g, function(_, lang, code) {
-            const idx = codeBlocks.length;
-            codeBlocks.push({ lang: lang.trim() || 'code', code: code.replace(/\n$/, '') });
-            return '%%%CODEBLOCKPART' + idx + 'END%%%';
-        });
-
-        // Step 3: Extract Inline Code
-        const inlineCodes = [];
-        text = text.replace(/`([^`\n]+)`/g, function(_, code) {
-            const idx = inlineCodes.length;
-            inlineCodes.push(code);
-            return '%%%INLINECODEPART' + idx + 'END%%%';
-        });
-
-        // Step 4: Markdown Tables Parsing with Interactive Toolbar & Chart Wrapper
-        const htmlParts = [];
-        text = text.replace(/((?:^[ \t]*\|.+?\|[ \t]*(?:\r?\n|$)){2,})/gm, function(tableBlock) {
-            const lines = tableBlock.trim().split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-            if (lines.length < 2) return tableBlock;
-
-            const isSeparator = function(line) {
-                return /^\|[ :\-|\t]+\|$/.test(line) && line.includes('-');
-            };
-
-            if (!isSeparator(lines[1])) {
-                return tableBlock;
-            }
-
-            const headerLine = lines[0];
-            const sepLine = lines[1];
-            const dataLines = lines.slice(2);
-
-            // Parse Alignments from separator
-            const sepCells = sepLine.split('|').slice(1, -1);
-            const alignments = sepCells.map(function(c) {
-                const cell = c.trim();
-                const left = cell.startsWith(':');
-                const right = cell.endsWith(':');
-                if (left && right) return 'text-center';
-                if (right) return 'text-end';
-                return 'text-start';
-            });
-
-            // Parse Header
-            const headers = headerLine.split('|').slice(1, -1).map(h => h.trim());
-            let headerHtml = '<thead><tr>';
-            headers.forEach(function(h, idx) {
-                const alignClass = alignments[idx] || 'text-start';
-                let formattedHeader = escapeHtml(h);
-                formattedHeader = formattedHeader.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-                formattedHeader = formattedHeader.replace(/__([^_]+)__/g, '<strong>$1</strong>');
-                formattedHeader = formattedHeader.replace(/(^|[^\*])\*([^*]+)\*([^\*]|$)/g, '$1<em>$2</em>$3');
-                headerHtml += '<th class="' + alignClass + '">' + formattedHeader + '</th>';
-            });
-            headerHtml += '</tr></thead>';
-
-            // Parse Body Rows
-            let bodyHtml = '<tbody>';
-            dataLines.forEach(function(rowLine) {
-                if (!rowLine.includes('|')) return;
-                const cells = rowLine.split('|').slice(1, -1).map(c => c.trim());
-                bodyHtml += '<tr>';
-                cells.forEach(function(cellContent, idx) {
-                    const alignClass = alignments[idx] || 'text-start';
-                    let formattedCell = escapeHtml(cellContent);
-                    formattedCell = formattedCell.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-                    formattedCell = formattedCell.replace(/__([^_]+)__/g, '<strong>$1</strong>');
-                    formattedCell = formattedCell.replace(/(^|[^\*])\*([^*]+)\*([^\*]|$)/g, '$1<em>$2</em>$3');
-                    formattedCell = formattedCell.replace(/`([^`]+)`/g, '<code class="inline-code">$1</code>');
-                    bodyHtml += '<td class="' + alignClass + '">' + formattedCell + '</td>';
-                });
-                bodyHtml += '</tr>';
-            });
-            bodyHtml += '</tbody>';
-
-            tableCounter++;
-            const tId = 'tbl_' + tableCounter + '_' + Math.random().toString(36).substring(2, 7);
-
-            // Construct Full Table Container with Toolbar and Hidden Chart Canvas
-            const tableHtml = (
-                '<div class="table-container-card" id="card_' + tId + '">' +
-                    '<div class="table-toolbar">' +
-                        '<span class="table-toolbar-title"><i class="fa-solid fa-table" aria-hidden="true"></i> Data Table</span>' +
-                        '<div class="table-toolbar-actions">' +
-                            '<button type="button" class="btn-table-action btn-table-chart" data-table-id="' + tId + '" title="Generate an interactive chart">' +
-                                '<i class="fa-solid fa-chart-column" aria-hidden="true"></i> View Chart' +
-                            '</button>' +
-                            '<button type="button" class="btn-table-action btn-table-csv" data-table-id="' + tId + '" title="Export data to CSV">' +
-                                '<i class="fa-solid fa-file-csv" aria-hidden="true"></i> CSV' +
-                            '</button>' +
-                            '<button type="button" class="btn-table-action btn-table-copy" data-table-id="' + tId + '" title="Copy table to clipboard">' +
-                                '<i class="fa-regular fa-copy" aria-hidden="true"></i> Copy' +
-                            '</button>' +
-                        '</div>' +
-                    '</div>' +
-                    '<div class="table-view-content" id="table_view_' + tId + '">' +
-                        '<div class="table-responsive">' +
-                            '<table class="table-custom" id="' + tId + '">' +
-                                headerHtml + bodyHtml +
-                            '</table>' +
-                        '</div>' +
-                    '</div>' +
-                    '<div class="chart-view-content d-none" id="chart_view_' + tId + '">' +
-                        '<div class="chart-controls-bar">' +
-                            '<div class="chart-type-selector" role="group" aria-label="Chart type">' +
-                                '<button type="button" class="btn btn-sm active" data-chart-type="bar" data-table-id="' + tId + '">' +
-                                    '<i class="fa-solid fa-chart-column" aria-hidden="true"></i> Bar' +
-                                '</button>' +
-                                '<button type="button" class="btn btn-sm" data-chart-type="line" data-table-id="' + tId + '">' +
-                                    '<i class="fa-solid fa-chart-line" aria-hidden="true"></i> Line' +
-                                '</button>' +
-                                '<button type="button" class="btn btn-sm" data-chart-type="doughnut" data-table-id="' + tId + '">' +
-                                    '<i class="fa-solid fa-circle-notch" aria-hidden="true"></i> Doughnut' +
-                                '</button>' +
-                                '<button type="button" class="btn btn-sm" data-chart-type="pie" data-table-id="' + tId + '">' +
-                                    '<i class="fa-solid fa-chart-pie" aria-hidden="true"></i> Pie' +
-                                '</button>' +
-                            '</div>' +
-                            '<button type="button" class="btn btn-sm btn-switch-to-table" data-table-id="' + tId + '">' +
-                                '<i class="fa-solid fa-table me-1" aria-hidden="true"></i> View Table' +
-                            '</button>' +
-                        '</div>' +
-                        '<div class="chart-canvas-wrapper">' +
-                            '<canvas id="canvas_' + tId + '"></canvas>' +
-                        '</div>' +
-                    '</div>' +
-                '</div>'
-            );
-
-            const idx = htmlParts.length;
-            htmlParts.push(tableHtml);
-            return '%%%HTMLPART' + idx + 'END%%%';
-        });
-
-        text = escapeHtml(text);
-
-        // Step 5: Markdown Links [label](url)
-        text = text.replace(/\[([^\]]+)\]\((https?:\/\/[^\s\)]+)\)/g, function(_, label, url) {
-            return '<a href="' + encodeURI(url.trim()) + '" target="_blank" rel="noopener noreferrer">' + label + ' <i class="fa-solid fa-arrow-up-right-from-square" style="font-size: 11px;"></i></a>';
-        });
-
-        // Step 6: Bold & Italics
-        text = text.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-        text = text.replace(/__([^_]+)__/g, '<strong>$1</strong>');
-        text = text.replace(/(^|[^\*])\*([^*]+)\*([^\*]|$)/g, '$1<em>$2</em>$3');
-        text = text.replace(/(^|[^_])_([^_]+)_([^_]|$)/g, '$1<em>$2</em>$3');
-
-        // Step 7: Bullet & Numbered Lists
-        text = text.replace(/((?:^(?:-|\*)\s+.+(?:\n|$))+)/gm, function(match) {
-            const items = match.trim().split('\n').map(l => l.replace(/^(?:-|\*)\s+/, '').trim()).filter(Boolean);
-            return '<ul class="my-2">' + items.map(it => '<li>' + it + '</li>').join('') + '</ul>';
-        });
-
-        text = text.replace(/((?:^\d+\.\s+.+(?:\n|$))+)/gm, function(match) {
-            const items = match.trim().split('\n').map(l => l.replace(/^\d+\.\s+/, '').trim()).filter(Boolean);
-            return '<ol class="my-2">' + items.map(it => '<li>' + it + '</li>').join('') + '</ol>';
-        });
-
-        // Step 8: Paragraphs & Breaks
-        text = text.replace(/\n\n+/g, '</p><p>');
-        text = text.replace(/\n/g, '<br>');
-        if (!text.startsWith('<div') && !text.startsWith('<ul') && !text.startsWith('<ol') && !text.startsWith('<p')) {
-            text = '<p>' + text + '</p>';
+    function clearStreamRenderTimer() {
+        if (streamRenderTimer !== null) {
+            clearTimeout(streamRenderTimer);
+            streamRenderTimer = null;
         }
-
-        // Step 9: Reinsert HTML Table containers
-        text = text.replace(/%%%HTMLPART(\d+)END%%%/g, function(_, id) {
-            return htmlParts[Number(id)] || '';
-        });
-        text = text.replace(/@@@?HTMLPART_?(?:<em>)?(\d+)(?:<\/em>)?@@@?/gi, function(_, id) {
-            return htmlParts[Number(id)] || '';
-        });
-
-        // Step 10: Reinsert Direct Chart Blocks
-        text = text.replace(/%%%DIRECTCHARTPART(\d+)END%%%/g, function(_, id) {
-            const rawJson = chartBlocks[Number(id)];
-            tableCounter++;
-            const directChartId = 'dchart_' + tableCounter;
-            return (
-                '<div class="direct-chart-box" id="box_' + directChartId + '">' +
-                    '<div class="direct-chart-box__title">' +
-                        '<i class="fa-solid fa-chart-pie" aria-hidden="true"></i> Chart' +
-                    '</div>' +
-                    '<div class="chart-canvas-wrapper">' +
-                        '<canvas id="canvas_' + directChartId + '" data-direct-chart="' + encodeURIComponent(rawJson) + '"></canvas>' +
-                    '</div>' +
-                '</div>'
-            );
-        });
-        text = text.replace(/@@@?DIRECTCHART_?(?:<em>)?(\d+)(?:<\/em>)?@@@?/gi, function(_, id) {
-            const rawJson = chartBlocks[Number(id)];
-            tableCounter++;
-            const directChartId = 'dchart_' + tableCounter;
-            return (
-                '<div class="direct-chart-box" id="box_' + directChartId + '">' +
-                    '<div class="direct-chart-box__title">' +
-                        '<i class="fa-solid fa-chart-pie" aria-hidden="true"></i> Chart' +
-                    '</div>' +
-                    '<div class="chart-canvas-wrapper">' +
-                        '<canvas id="canvas_' + directChartId + '" data-direct-chart="' + encodeURIComponent(rawJson) + '"></canvas>' +
-                    '</div>' +
-                '</div>'
-            );
-        });
-
-        // Step 11: Reinsert Code Blocks
-        text = text.replace(/%%%CODEBLOCKPART(\d+)END%%%/g, function(_, id) {
-            const block = codeBlocks[Number(id)];
-            if (!block) return '';
-            const safeCode = escapeHtml(block.code);
-            return (
-                '<div class="code-block-wrapper">' +
-                '<div class="code-block-header">' +
-                    '<span><i class="fa-solid fa-code me-1" aria-hidden="true"></i>' + escapeHtml(block.lang) + '</span>' +
-                    '<button type="button" class="copy-code-btn" data-code="' + encodeURIComponent(block.code) + '"><i class="fa-regular fa-copy me-1" aria-hidden="true"></i>Copy</button>' +
-                '</div>' +
-                '<pre><code>' + safeCode + '</code></pre>' +
-                '</div>'
-            );
-        });
-        text = text.replace(/@@@?CODEBLOCK_?(?:<em>)?(\d+)(?:<\/em>)?@@@?/gi, function(_, id) {
-            const block = codeBlocks[Number(id)];
-            if (!block) return '';
-            const safeCode = escapeHtml(block.code);
-            return (
-                '<div class="code-block-wrapper">' +
-                '<div class="code-block-header">' +
-                    '<span><i class="fa-solid fa-code me-1" aria-hidden="true"></i>' + escapeHtml(block.lang) + '</span>' +
-                    '<button type="button" class="copy-code-btn" data-code="' + encodeURIComponent(block.code) + '"><i class="fa-regular fa-copy me-1" aria-hidden="true"></i>Copy</button>' +
-                '</div>' +
-                '<pre><code>' + safeCode + '</code></pre>' +
-                '</div>'
-            );
-        });
-
-        // Step 12: Reinsert Inline Code
-        text = text.replace(/%%%INLINECODEPART(\d+)END%%%/g, function(_, id) {
-            return '<code class="inline-code">' + escapeHtml(inlineCodes[Number(id)] || '') + '</code>';
-        });
-        text = text.replace(/@@@?INLINECODE_?(?:<em>)?(\d+)(?:<\/em>)?@@@?/gi, function(_, id) {
-            return '<code class="inline-code">' + escapeHtml(inlineCodes[Number(id)] || '') + '</code>';
-        });
-
-        return text;
     }
 
-    // 5. Chart.js Dynamic Rendering Engine
-    function extractDataFromTable(tableEl) {
-        if (!tableEl) return null;
-
-        const ths = Array.from(tableEl.querySelectorAll('thead th')).map(th => th.textContent.trim());
-        const trs = Array.from(tableEl.querySelectorAll('tbody tr'));
-        if (ths.length === 0 || trs.length === 0) return null;
-
-        const rows = trs.map(tr => {
-            return Array.from(tr.querySelectorAll('td')).map(td => td.textContent.trim());
-        });
-
-        // Column detection: check which columns are numeric
-        const colTypes = ths.map((_, colIdx) => {
-            let numericCount = 0;
-            let totalValid = 0;
-            rows.forEach(r => {
-                const val = r[colIdx];
-                if (val !== undefined && val !== '') {
-                    totalValid++;
-                    const clean = val.replace(/[\$,€,%, ]/g, '').replace(/,/g, '');
-                    if (!isNaN(parseFloat(clean)) && isFinite(clean)) {
-                        numericCount++;
-                    }
-                }
-            });
-            return (totalValid > 0 && numericCount / totalValid >= 0.7) ? 'numeric' : 'category';
-        });
-
-        let labelColIdx = colTypes.indexOf('category');
-        if (labelColIdx === -1) labelColIdx = 0;
-
-        const numColIndices = [];
-        colTypes.forEach((type, idx) => {
-            if (type === 'numeric' && idx !== labelColIdx) {
-                numColIndices.push(idx);
-            }
-        });
-
-        if (numColIndices.length === 0 && ths.length > 1) {
-            numColIndices.push(1);
-        }
-
-        const labels = rows.map(r => r[labelColIdx] || 'Item');
-
-        const datasets = numColIndices.map((colIdx, dsIdx) => {
-            const label = ths[colIdx] || `Column ${colIdx + 1}`;
-            const data = rows.map(r => {
-                const raw = r[colIdx] || '0';
-                const clean = raw.replace(/[\$,€,%, ]/g, '');
-                const num = parseFloat(clean);
-                return isNaN(num) ? 0 : num;
-            });
-
-            const baseColor = CORPORATE_PALETTE[dsIdx % CORPORATE_PALETTE.length];
-
-            return {
-                label: label,
-                data: data,
-                backgroundColor: data.map((_, i) => CORPORATE_PALETTE[i % CORPORATE_PALETTE.length]),
-                borderColor: baseColor,
-                borderWidth: 1.5,
-                borderRadius: 3
-            };
-        });
-
-        return {
-            labels: labels,
-            datasets: datasets
+    function scheduleStreamRender(botContentEl, getText) {
+        if (!botContentEl) return;
+        const now = performance.now();
+        const runRender = function() {
+            streamRenderTimer = null;
+            lastStreamRenderAt = performance.now();
+            botContentEl.innerHTML = renderSafeHtml(getText()) + '<span class="streaming-cursor"></span>';
+            scrollToBottom(false);
         };
+
+        if (now - lastStreamRenderAt >= STREAM_RENDER_INTERVAL_MS) {
+            clearStreamRenderTimer();
+            runRender();
+        } else if (streamRenderTimer === null) {
+            const remaining = Math.max(0, STREAM_RENDER_INTERVAL_MS - (now - lastStreamRenderAt));
+            streamRenderTimer = setTimeout(runRender, remaining);
+        }
     }
 
-    function renderChartForTable(tableId, chartType = 'bar') {
-        if (typeof Chart === 'undefined') {
-            console.error('[AnalyticsChat] Chart.js is not loaded.');
+    // 5. Smart Chart.js Rendering Engine (backed by BiAssistantRenderer + ChartTheme)
+    function renderChartForTable(tableId, metricIdx, chartType) {
+        if (typeof Chart === 'undefined' || !renderer) {
+            console.error('[AnalyticsChat] Chart.js or BiAssistantRenderer is not loaded.');
             return;
         }
 
-        const tableEl = document.getElementById(tableId);
+        const analysis = renderer.getTableAnalysis(tableId);
+        const cardEl = document.getElementById('card_' + tableId);
         const canvasEl = document.getElementById('canvas_' + tableId);
         const tableViewEl = document.getElementById('table_view_' + tableId);
         const chartViewEl = document.getElementById('chart_view_' + tableId);
 
-        if (!tableEl || !canvasEl || !tableViewEl || !chartViewEl) return;
-
-        const tableData = extractDataFromTable(tableEl);
-        if (!tableData || tableData.datasets.length === 0) {
-            alert('Not enough numeric data was detected in the table to generate a chart.');
+        if (!analysis || !analysis.eligible || !cardEl || !canvasEl || !tableViewEl || !chartViewEl) {
             return;
         }
 
+        const safeMetricIdx = typeof metricIdx === 'number' && !Number.isNaN(metricIdx)
+            ? metricIdx
+            : analysis.defaultMetricIndex;
+        const allowedTypes = renderer.getAllowedChartTypes(analysis, safeMetricIdx);
+        if (!allowedTypes.length) return;
+
+        const activeType = allowedTypes.indexOf(chartType) !== -1 ? chartType : allowedTypes[0];
+        const config = renderer.buildChartConfig(analysis, safeMetricIdx, activeType, window.ChartTheme);
+        if (!config) return;
+
+        // Sync metric select and dynamic type pills
+        const metricSelect = chartViewEl.querySelector('.bi-chart-metric-select');
+        if (metricSelect && String(metricSelect.value) !== String(safeMetricIdx)) {
+            metricSelect.value = String(safeMetricIdx);
+        }
+
+        const selectorEl = chartViewEl.querySelector('.chart-type-selector');
+        if (selectorEl) {
+            selectorEl.innerHTML = renderer.buildChartTypeButtonsHtml(tableId, allowedTypes, activeType);
+            selectorEl.classList.toggle('d-none', allowedTypes.length <= 1);
+        }
+
+        const wrapperEl = chartViewEl.querySelector('.chart-canvas-wrapper');
+        if (wrapperEl) {
+            wrapperEl.style.height = (config.recommendedHeight || 250) + 'px';
+        }
+
+        cardEl.classList.add('is-chart-mode');
         tableViewEl.classList.add('d-none');
         chartViewEl.classList.remove('d-none');
 
@@ -770,75 +490,30 @@
             activeCharts[tableId].destroy();
         }
 
-        const isCircular = chartType === 'pie' || chartType === 'doughnut';
-        const fontSans = window.AnalyticsTheme?.fontSans || "'DM Sans', sans-serif";
-        const fontMono = window.AnalyticsTheme?.fontMono || "'DM Mono', monospace";
-
-        const chartConfig = {
-            type: chartType,
-            data: {
-                labels: tableData.labels,
-                datasets: isCircular ? [
-                    {
-                        label: tableData.datasets[0].label,
-                        data: tableData.datasets[0].data,
-                        backgroundColor: tableData.labels.map((_, i) => CORPORATE_PALETTE[i % CORPORATE_PALETTE.length]),
-                        borderColor: '#17171D',
-                        borderWidth: 2
-                    }
-                ] : tableData.datasets
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                    legend: {
-                        display: true,
-                        position: isCircular ? 'right' : 'top',
-                        labels: {
-                            color: '#9A9AA6',
-                            font: { size: 11, family: fontSans }
-                        }
-                    },
-                    tooltip: {
-                        backgroundColor: '#21212A',
-                        titleColor: '#F2F2F5',
-                        bodyColor: '#9A9AA6',
-                        borderColor: 'rgba(255, 255, 255, 0.08)',
-                        borderWidth: 1,
-                        padding: 10,
-                        boxPadding: 4
-                    }
-                },
-                scales: isCircular ? {} : {
-                    x: {
-                        grid: { display: false },
-                        ticks: { color: '#656572', font: { size: 11, family: fontSans }, maxRotation: 0 }
-                    },
-                    y: {
-                        grid: { color: 'rgba(255, 255, 255, 0.04)' },
-                        ticks: { color: '#656572', font: { size: 11, family: fontMono } }
-                    }
-                }
-            }
-        };
+        const plugins = [];
+        if (config.type !== 'doughnut' && config.options && config.options.indexAxis !== 'y' && window.ChartTheme?.verticalCrosshairPlugin) {
+            plugins.push(window.ChartTheme.verticalCrosshairPlugin);
+        }
 
         const ctx = canvasEl.getContext('2d');
-        activeCharts[tableId] = new Chart(ctx, chartConfig);
+        activeCharts[tableId] = new Chart(ctx, Object.assign({}, config, { plugins: plugins }));
     }
 
     function renderDirectChartBlocks() {
         if (typeof Chart === 'undefined') return;
         const directCanvases = document.querySelectorAll('canvas[data-direct-chart]');
-        directCanvases.forEach(canvas => {
+        directCanvases.forEach(function(canvas) {
             if (canvas.getAttribute('data-rendered')) return;
             canvas.setAttribute('data-rendered', 'true');
 
             try {
                 const rawJson = decodeURIComponent(canvas.getAttribute('data-direct-chart'));
-                const config = JSON.parse(rawJson);
+                const parsedConfig = JSON.parse(rawJson);
+                const mergedConfig = renderer && typeof renderer.mergeDirectChartConfig === 'function'
+                    ? renderer.mergeDirectChartConfig(parsedConfig, window.ChartTheme)
+                    : parsedConfig;
                 const ctx = canvas.getContext('2d');
-                new Chart(ctx, config);
+                new Chart(ctx, mergedConfig);
             } catch (e) {
                 console.warn('[AnalyticsChat] Error parsing direct chart JSON:', e);
             }
@@ -850,12 +525,12 @@
         const table = document.getElementById(tableId);
         if (!table) return;
 
-        let csv = [];
+        const csv = [];
         const rows = table.querySelectorAll('tr');
-        rows.forEach(row => {
+        rows.forEach(function(row) {
             const cols = row.querySelectorAll('th, td');
-            const rowData = Array.from(cols).map(c => {
-                let text = c.textContent.trim().replace(/"/g, '""');
+            const rowData = Array.from(cols).map(function(c) {
+                const text = c.textContent.trim().replace(/"/g, '""');
                 return '"' + text + '"';
             });
             csv.push(rowData.join(','));
@@ -869,24 +544,25 @@
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
+        URL.revokeObjectURL(url);
     }
 
     function copyTableToClipboard(tableId, btnEl) {
         const table = document.getElementById(tableId);
         if (!table || !navigator.clipboard) return;
 
-        let tsv = [];
+        const tsv = [];
         const rows = table.querySelectorAll('tr');
-        rows.forEach(row => {
+        rows.forEach(function(row) {
             const cols = row.querySelectorAll('th, td');
-            const rowData = Array.from(cols).map(c => c.textContent.trim());
+            const rowData = Array.from(cols).map(function(c) { return c.textContent.trim(); });
             tsv.push(rowData.join('\t'));
         });
 
-        navigator.clipboard.writeText(tsv.join('\n')).then(() => {
+        navigator.clipboard.writeText(tsv.join('\n')).then(function() {
             const original = btnEl.innerHTML;
             btnEl.innerHTML = '<i class="fa-solid fa-check" style="color: var(--semantic-positive);" aria-hidden="true"></i> Copied';
-            setTimeout(() => { btnEl.innerHTML = original; }, 2000);
+            setTimeout(function() { btnEl.innerHTML = original; }, 2000);
         });
     }
 
@@ -904,7 +580,7 @@
         md += `- **Total Turns:** ${messageHistory.filter(m => m.role === 'user').length}\n\n`;
         md += `---\n\n`;
 
-        messageHistory.forEach((msg) => {
+        messageHistory.forEach(function(msg) {
             const roleName = msg.role === 'user' ? 'User' : 'BI Assistant';
             const timeStr = new Date(msg.timestamp || Date.now()).toLocaleTimeString();
             md += `### ${roleName} (${timeStr})\n\n`;
@@ -926,11 +602,11 @@
             return;
         }
 
-        let combinedCsv = [];
-        tables.forEach((tbl, idx) => {
+        const combinedCsv = [];
+        tables.forEach(function(tbl, idx) {
             combinedCsv.push(`"=== TABLE ${idx + 1} ==="`);
             const rows = tbl.querySelectorAll('tr');
-            rows.forEach(r => {
+            rows.forEach(function(r) {
                 const cols = r.querySelectorAll('th, td');
                 const line = Array.from(cols).map(c => `"${c.textContent.trim().replace(/"/g, '""')}"`).join(',');
                 combinedCsv.push(line);
@@ -980,6 +656,15 @@
         return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     }
 
+    function finalizeBotContent(contentEl, rawText) {
+        if (!contentEl) return;
+        contentEl.innerHTML = renderSafeHtml(rawText);
+        if (renderer && typeof renderer.enhanceMessageElement === 'function') {
+            renderer.enhanceMessageElement(contentEl, { chartTheme: window.ChartTheme });
+        }
+        renderDirectChartBlocks();
+    }
+
     function appendMessageElement(role, textContent, isError, timestamp) {
         const row = document.createElement('div');
         row.className = 'message-row ' + role + (isError ? ' error' : '');
@@ -1008,11 +693,10 @@
                     <div class="message-meta">${timeStr}</div>
                 </div>
             `;
-            row.querySelector('.message-content').innerHTML = parseMarkdown(textContent);
+            finalizeBotContent(row.querySelector('.message-content'), textContent);
         }
 
         chatFeed.appendChild(row);
-        renderDirectChartBlocks();
         scrollToBottom(true);
         return row;
     }
@@ -1075,7 +759,7 @@
         telemetrySessionId.textContent = sessionId.length > 16 ? sessionId.substring(0, 15) + '…' : sessionId;
 
         let totalWords = 0;
-        messageHistory.forEach(m => {
+        messageHistory.forEach(function(m) {
             totalWords += (m.text || '').split(/\s+/).filter(Boolean).length;
         });
         const estTokens = Math.round(totalWords * 1.3);
@@ -1124,6 +808,9 @@
 
     function initializeChat() {
         chatFeed.innerHTML = '';
+        if (renderer && typeof renderer.clearTableAnalyses === 'function') {
+            renderer.clearTableAnalyses();
+        }
         sessionId = getOrCreateSessionId();
         const saved = loadSavedHistory(sessionId);
         const hasUserTurn = Array.isArray(saved) && saved.some(function(m) { return m.role === 'user'; });
@@ -1167,6 +854,8 @@
         userInput.style.height = 'auto';
         userInput.disabled = true;
         sendBtn.disabled = true;
+        lastStreamRenderAt = 0;
+        clearStreamRenderTimer();
         setStreamingStatus();
         showTypingIndicator();
 
@@ -1249,18 +938,15 @@
                                               typeof parsed === 'string' ? parsed : '';
                                 if (token) {
                                     accumulatedText += token;
-                                    botContentEl.innerHTML = parseMarkdown(accumulatedText) + '<span class="streaming-cursor"></span>';
-                                    scrollToBottom(false);
+                                    scheduleStreamRender(botContentEl, function() { return accumulatedText; });
                                 }
                             } catch (e) {
                                 accumulatedText += dataStr;
-                                botContentEl.innerHTML = parseMarkdown(accumulatedText) + '<span class="streaming-cursor"></span>';
-                                scrollToBottom(false);
+                                scheduleStreamRender(botContentEl, function() { return accumulatedText; });
                             }
                         } else if (!line.startsWith('event:')) {
                             accumulatedText += line + ' ';
-                            botContentEl.innerHTML = parseMarkdown(accumulatedText) + '<span class="streaming-cursor"></span>';
-                            scrollToBottom(false);
+                            scheduleStreamRender(botContentEl, function() { return accumulatedText; });
                         }
                     }
                 }
@@ -1351,11 +1037,11 @@
             }
         }
 
-        // Finalize Assistant Bubble
+        // Finalize Assistant Bubble (single full DOM enhancement pass)
+        clearStreamRenderTimer();
         const elapsed = Math.round(performance.now() - startTime);
         if (botContentEl) {
-            botContentEl.innerHTML = parseMarkdown(accumulatedText);
-            renderDirectChartBlocks();
+            finalizeBotContent(botContentEl, accumulatedText);
         }
 
         messageHistory.push({
@@ -1376,14 +1062,16 @@
         scrollToBottom(true);
     }
 
-    // 11. Event Delegation for Tables & Charts
+    // 11. Event Delegation for Tables, Metric Switcher & Charts
     chatFeed.addEventListener('click', function(e) {
         const target = e.target;
 
         const chartBtn = target.closest ? target.closest('.btn-table-chart') : null;
         if (chartBtn) {
             const tableId = chartBtn.getAttribute('data-table-id');
-            renderChartForTable(tableId, 'bar');
+            const analysis = renderer && renderer.getTableAnalysis(tableId);
+            const metricIdx = analysis ? analysis.defaultMetricIndex : 0;
+            renderChartForTable(tableId, metricIdx, 'bar');
             return;
         }
 
@@ -1391,20 +1079,25 @@
         if (typeBtn) {
             const tableId = typeBtn.getAttribute('data-table-id');
             const chartType = typeBtn.getAttribute('data-chart-type');
-            const parent = typeBtn.closest('.chart-type-selector');
-            if (parent) {
-                parent.querySelectorAll('button').forEach(b => b.classList.remove('active'));
-                typeBtn.classList.add('active');
-            }
-            renderChartForTable(tableId, chartType);
+            const chartViewEl = document.getElementById('chart_view_' + tableId);
+            const selectEl = chartViewEl ? chartViewEl.querySelector('.bi-chart-metric-select') : null;
+            const analysis = renderer && renderer.getTableAnalysis(tableId);
+            const metricIdx = selectEl ? parseInt(selectEl.value, 10) : (analysis ? analysis.defaultMetricIndex : 0);
+            renderChartForTable(tableId, metricIdx, chartType);
             return;
         }
 
         const switchTableBtn = target.closest ? target.closest('.btn-switch-to-table') : null;
         if (switchTableBtn) {
             const tableId = switchTableBtn.getAttribute('data-table-id');
+            const cardEl = document.getElementById('card_' + tableId);
             const tableViewEl = document.getElementById('table_view_' + tableId);
             const chartViewEl = document.getElementById('chart_view_' + tableId);
+            if (activeCharts[tableId]) {
+                activeCharts[tableId].destroy();
+                delete activeCharts[tableId];
+            }
+            if (cardEl) cardEl.classList.remove('is-chart-mode');
             if (tableViewEl && chartViewEl) {
                 chartViewEl.classList.add('d-none');
                 tableViewEl.classList.remove('d-none');
@@ -1432,11 +1125,23 @@
             if (navigator.clipboard) {
                 navigator.clipboard.writeText(code).then(function() {
                     const originalHtml = copyCodeBtn.innerHTML;
-                    copyCodeBtn.innerHTML = '<i class="fa-solid fa-check me-1" style="color: var(--semantic-positive);" aria-hidden="true"></i>Copied';
+                    copyCodeBtn.innerHTML = '<i class="fa-solid fa-check" style="color: var(--semantic-positive);" aria-hidden="true"></i> Copied';
                     setTimeout(function() { copyCodeBtn.innerHTML = originalHtml; }, 2000);
                 });
             }
             return;
+        }
+    });
+
+    chatFeed.addEventListener('change', function(e) {
+        const target = e.target;
+        if (target && target.classList && target.classList.contains('bi-chart-metric-select')) {
+            const tableId = target.getAttribute('data-table-id');
+            const metricIdx = parseInt(target.value, 10);
+            const chartViewEl = document.getElementById('chart_view_' + tableId);
+            const activeTypeBtn = chartViewEl ? chartViewEl.querySelector('.chart-type-selector button.active') : null;
+            const currentType = activeTypeBtn ? activeTypeBtn.getAttribute('data-chart-type') : 'bar';
+            renderChartForTable(tableId, metricIdx, currentType);
         }
     });
 
@@ -1470,7 +1175,8 @@
             return;
         }
         if (confirm('Start a new conversation? This will clear the current session from the screen.')) {
-            Object.keys(activeCharts).forEach(k => {
+            clearStreamRenderTimer();
+            Object.keys(activeCharts).forEach(function(k) {
                 if (activeCharts[k]) activeCharts[k].destroy();
                 delete activeCharts[k];
             });
