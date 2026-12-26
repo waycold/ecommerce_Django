@@ -1,7 +1,10 @@
 from django.urls import path
 from apps.analytics.views import (
     DashboardView,
-    ForecastView,
+    ScenarioLabView,
+    ScenarioBaselineView,
+    ScenarioExportExcelView,
+    ScenarioExportPdfView,
     SimulatorView,
     AnalyticsChatView,
     ExportSalesExcelView,
@@ -15,7 +18,11 @@ app_name = 'analytics'
 
 urlpatterns = [
     path('dashboard/', DashboardView.as_view(), name='dashboard'),
-    path('forecast/', ForecastView.as_view(), name='forecast'),
+    path('scenario-lab/', ScenarioLabView.as_view(), name='scenario_lab'),
+    path('api/scenario-baseline/', ScenarioBaselineView.as_view(), name='scenario_baseline'),
+    path('api/scenario-export/excel/', ScenarioExportExcelView.as_view(), name='scenario_export_excel'),
+    path('scenario-lab/export-pdf/', ScenarioExportPdfView.as_view(), name='scenario_export_pdf'),
+    path('forecast/', ScenarioLabView.as_view(), name='forecast'),
     path('simulator/', SimulatorView.as_view(), name='simulator'),
     path('chat/', AnalyticsChatView.as_view(), name='ai_chat'),
     path('export/excel/', ExportSalesExcelView.as_view(), name='export_excel'),

@@ -1,872 +1,11 @@
 {% extends 'analytics/base_analytics.html' %}
 {% load static %}
 
-{% block title %}AI Copilot | Analytics Portal{% endblock %}
+{% block title %}BI Assistant | Analytics Portal{% endblock %}
 
 {% block extra_head %}
+<link rel="stylesheet" href="{% static 'css/views/ai_chat.css' %}?v=1.0">
 <style>
-    /* AI Copilot Custom Dark Theme Layout */
-
-    /* The shared base template wraps page content in .container-analytics.mb-5 -
-       a 48px bottom margin that's right for normal scrolling pages but, combined
-       with a fixed-height chat widget below, pushes total page height past
-       100vh and produces a page-level scrollbar. Scoped to this page only. */
-    .container-analytics {
-        margin-bottom: 0 !important;
-    }
-
-    /* Fills the viewport below the shared navbar, which (as rendered) is 62.5px
-       tall plus its own 24px bottom margin = 86.5px, measured directly in the
-       browser rather than guessed. Rounded up 1px so the container never runs
-       a hair past 100vh. This is the single source for this element's height -
-       the only other rules touching it are the explicit mobile and print
-       overrides below, which intentionally replace it rather than compete with it. */
-    .copilot-container {
-        display: flex;
-        flex-direction: column;
-        height: calc(100vh - 48px);
-        min-height: 620px;
-        background-color: var(--bg-card);
-        border: 1px solid var(--border-color);
-        border-radius: 6px;
-        overflow: hidden;
-    }
-
-    .copilot-header {
-        background-color: var(--bg-secondary);
-        border-bottom: 1px solid var(--border-color);
-        padding: 12px 20px;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        flex-shrink: 0;
-    }
-
-    .copilot-body {
-        display: flex;
-        flex: 1;
-        overflow: hidden;
-        position: relative;
-    }
-
-    /* Left: Chat Feed Area - centered reading column (ChatGPT/Claude/Gemini pattern) */
-    .chat-main-column {
-        flex: 1;
-        display: flex;
-        flex-direction: column;
-        background-color: var(--bg-primary);
-        min-width: 0;
-        height: 100%;
-    }
-
-    .chat-history {
-        flex: 1;
-        width: 100%;
-        max-width: 1000px;
-        margin: 0 auto;
-        padding: 20px;
-        overflow-y: auto;
-        display: flex;
-        flex-direction: column;
-        gap: 16px;
-        scroll-behavior: smooth;
-    }
-
-    /* Shared centered-column wrapper for the prompt starters and input areas,
-       kept in sync with .chat-history's max-width so the whole page reads as
-       one column. */
-    .copilot-col-inner {
-        width: 100%;
-        max-width: 1000px;
-        margin: 0 auto;
-    }
-
-    .chat-history::-webkit-scrollbar {
-        width: 6px;
-        height: 6px;
-    }
-
-    .chat-history::-webkit-scrollbar-thumb {
-        background: #1e293b;
-        border-radius: 4px;
-    }
-
-    .chat-history::-webkit-scrollbar-thumb:hover {
-        background: #334155;
-    }
-
-    /* Right: Telemetry / Diagnostics Drawer - collapsed by default, toggled from the header.
-       Stays in the DOM at all times (never display:none) so polling/update logic that writes
-       into #telemetryLatency, #telemetryTurns, #telemetryTokens, etc. keeps working while closed. */
-    .telemetry-backdrop {
-        position: absolute;
-        inset: 0;
-        background: rgba(0, 0, 0, 0.45);
-        opacity: 0;
-        pointer-events: none;
-        transition: opacity 0.2s ease;
-        z-index: 14;
-    }
-
-    .telemetry-backdrop.open {
-        opacity: 1;
-        pointer-events: auto;
-    }
-
-    .telemetry-sidebar {
-        position: absolute;
-        top: 0;
-        right: 0;
-        height: 100%;
-        width: 360px;
-        max-width: 85vw;
-        flex-shrink: 0;
-        background-color: var(--bg-secondary);
-        border-left: 1px solid var(--border-color);
-        padding: 24px;
-        overflow-y: auto;
-        display: flex;
-        flex-direction: column;
-        gap: 22px;
-        transform: translateX(100%);
-        transition: transform 0.2s ease;
-        box-shadow: -12px 0 32px rgba(0, 0, 0, 0.45);
-        z-index: 15;
-    }
-
-    .telemetry-sidebar.open {
-        transform: translateX(0);
-    }
-
-    .telemetry-drawer-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: flex-start;
-        gap: 10px;
-        padding-bottom: 16px;
-        border-bottom: 1px solid var(--border-color);
-    }
-
-    .btn-drawer-close {
-        background: transparent;
-        border: 1px solid var(--border-color);
-        color: var(--text-secondary);
-        width: 24px;
-        height: 24px;
-        border-radius: 4px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
-        flex-shrink: 0;
-        transition: all 0.15s ease;
-    }
-
-    .btn-drawer-close:hover {
-        color: var(--text-primary);
-        border-color: var(--accent);
-    }
-
-    .btn-diagnostics-toggle {
-        background: transparent;
-        border: 1px solid var(--border-color);
-        color: var(--text-secondary);
-        width: 30px;
-        height: 30px;
-        border-radius: 4px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
-        font-size: 13px;
-        transition: all 0.15s ease;
-    }
-
-    .btn-diagnostics-toggle:hover,
-    .btn-diagnostics-toggle.active {
-        color: var(--text-primary);
-        border-color: var(--accent);
-        background-color: var(--bg-elevated);
-    }
-
-    @media (max-width: 991px) {
-        .copilot-container {
-            height: auto;
-            min-height: auto;
-        }
-        .chat-main-column {
-            height: 540px;
-        }
-        .telemetry-sidebar {
-            width: 100%;
-            max-width: 100%;
-        }
-    }
-
-    /* Message Bubbles - turns are differentiated primarily by alignment + a subtle
-       background tint (reference-product pattern), not by avatar+bordered-card chrome
-       on every single turn. */
-    .message-row {
-        display: flex;
-        gap: 10px;
-        max-width: 100%;
-        animation: fadeInMsg 0.2s ease-out;
-    }
-
-    @keyframes fadeInMsg {
-        from { opacity: 0; transform: translateY(6px); }
-        to { opacity: 1; transform: translateY(0); }
-    }
-
-    .message-row.user {
-        align-self: flex-end;
-        max-width: 78%;
-    }
-
-    .message-row.bot {
-        align-self: flex-start;
-        width: 100%;
-    }
-
-    .message-body {
-        min-width: 0;
-    }
-
-    .message-row.bot .message-body {
-        flex: 1;
-    }
-
-    .avatar-icon {
-        width: 24px;
-        height: 24px;
-        border-radius: 50%;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 11px;
-        flex-shrink: 0;
-        margin-top: 2px;
-    }
-
-    .avatar-bot {
-        background: transparent;
-        color: var(--accent);
-    }
-
-    .avatar-error {
-        color: var(--danger);
-    }
-
-    .message-content {
-        background-color: transparent;
-        border-radius: 14px;
-        padding: 2px 0;
-        color: var(--text-primary);
-        font-size: 13px;
-        line-height: 1.6;
-        word-break: break-word;
-    }
-
-    .message-content.typing-bubble {
-        background-color: var(--bg-elevated);
-        padding: 8px 14px;
-        display: inline-block;
-    }
-
-    .message-row.user .message-content {
-        background-color: var(--bg-elevated);
-        color: var(--text-primary);
-        padding: 10px 14px;
-        min-width: 48px;
-    }
-
-    .message-row.error .message-content {
-        background-color: rgba(239, 68, 68, 0.08);
-        border: 1px solid rgba(239, 68, 68, 0.25);
-        border-radius: 8px;
-        padding: 10px 14px;
-        color: #fca5a5;
-    }
-
-    .message-meta {
-        font-size: 11px;
-        color: var(--text-tertiary);
-        margin-top: 4px;
-        display: flex;
-        gap: 8px;
-        align-items: center;
-    }
-
-    .message-row.user .message-meta {
-        justify-content: flex-end;
-    }
-
-    /* Prompt Starters Header Box - compact by default (round 2: was reported as
-       taking up too much space) and collapses out of flow, animated, as soon as
-       a real conversation is underway. Uses its own max-height/opacity transition
-       (.is-collapsed) rather than relying solely on Bootstrap's instant .d-none
-       display:none, so the disappearance is visibly obvious instead of an abrupt,
-       easy-to-miss cut. See updatePromptStartersVisibility() in the script block. */
-    .prompt-starters-section {
-        background: var(--bg-secondary);
-        border-bottom: 1px solid var(--border-color);
-        padding: 8px 18px;
-        flex-shrink: 0;
-        max-height: 220px;
-        overflow: hidden;
-        opacity: 1;
-        transition: max-height 0.25s ease, opacity 0.2s ease, padding 0.25s ease, border-color 0.25s ease;
-    }
-
-    .prompt-starters-section.is-collapsed {
-        max-height: 0;
-        opacity: 0;
-        padding-top: 0;
-        padding-bottom: 0;
-        border-bottom-color: transparent;
-        pointer-events: none;
-    }
-
-    .prompt-starters-title {
-        font-size: 11px;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        color: var(--text-secondary);
-        font-weight: 600;
-        margin-bottom: 6px;
-        display: flex;
-        align-items: center;
-        gap: 6px;
-    }
-
-    .prompt-starters-grid {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-    }
-
-    .btn-starter {
-        background-color: var(--bg-card);
-        border: 1px solid var(--border-color);
-        color: #cbd5e1;
-        font-size: 11.5px;
-        padding: 5px 10px;
-        border-radius: 4px;
-        cursor: pointer;
-        transition: all 0.15s ease;
-        text-align: left;
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-    }
-
-    .btn-starter:hover {
-        background-color: #1e293b;
-        color: var(--text-primary);
-        border-color: var(--accent);
-    }
-
-    .btn-starter i {
-        color: var(--accent);
-        font-size: 11px;
-    }
-
-    /* Chat Input Area */
-    .chat-input-area {
-        background-color: var(--bg-secondary);
-        border-top: 1px solid var(--border-color);
-        padding: 12px 18px;
-        flex-shrink: 0;
-    }
-
-    .input-wrapper {
-        display: flex;
-        gap: 10px;
-        align-items: flex-end;
-    }
-
-    .chat-textarea {
-        flex: 1;
-        background-color: var(--bg-primary);
-        border: 1px solid var(--border-color);
-        border-radius: 4px;
-        padding: 9px 14px;
-        color: var(--text-primary);
-        font-size: 13px;
-        font-family: inherit;
-        resize: none;
-        max-height: 120px;
-        min-height: 40px;
-        outline: none;
-        line-height: 1.4;
-        transition: border-color 0.15s ease;
-    }
-
-    .chat-textarea:focus {
-        border-color: var(--accent);
-        box-shadow: 0 0 0 1px var(--accent);
-    }
-
-    .chat-textarea:disabled {
-        opacity: 0.6;
-        cursor: not-allowed;
-    }
-
-    .btn-send {
-        background-color: var(--accent);
-        border: none;
-        color: #ffffff;
-        font-size: 13px;
-        font-weight: 600;
-        padding: 9px 18px;
-        border-radius: 4px;
-        cursor: pointer;
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        transition: background-color 0.15s ease;
-        height: 40px;
-    }
-
-    .btn-send:hover:not(:disabled) {
-        background-color: var(--accent-dim);
-    }
-
-    .btn-send:disabled {
-        background-color: #334155;
-        color: #94a3b8;
-        cursor: not-allowed;
-        opacity: 0.7;
-    }
-
-    .input-hint {
-        font-size: 12px;
-        color: var(--text-secondary);
-        margin-top: 6px;
-    }
-
-    /* Markdown Formatted Elements */
-    .message-content p {
-        margin-bottom: 8px;
-    }
-    .message-content p:last-child {
-        margin-bottom: 0;
-    }
-
-    .message-content strong {
-        font-weight: 600;
-        color: #f1f5f9;
-    }
-
-    .message-content em {
-        font-style: italic;
-        color: #cbd5e1;
-    }
-
-    .message-content ul, .message-content ol {
-        margin: 6px 0 6px 20px;
-        padding-left: 0;
-    }
-
-    .message-content li {
-        margin-bottom: 3px;
-    }
-
-    .message-content a {
-        color: var(--accent);
-        text-decoration: underline;
-    }
-
-    .message-content a:hover {
-        color: #60a5fa;
-    }
-
-    .message-content code.inline-code {
-        background-color: #1e293b;
-        color: #38bdf8;
-        padding: 2px 5px;
-        border-radius: 3px;
-        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-        font-size: 12px;
-    }
-
-    .message-content .code-block-wrapper {
-        margin: 10px 0;
-        background-color: #08090a;
-        border: 1px solid var(--border-color);
-        border-radius: 4px;
-        overflow: hidden;
-    }
-
-    .message-content .code-block-header {
-        background-color: #111317;
-        padding: 6px 12px;
-        font-size: 11px;
-        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        color: var(--text-secondary);
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        border-bottom: 1px solid var(--border-color);
-    }
-
-    .message-content .copy-code-btn {
-        background: transparent;
-        border: 1px solid #334155;
-        color: #cbd5e1;
-        font-size: 11px;
-        padding: 2px 8px;
-        border-radius: 3px;
-        cursor: pointer;
-    }
-
-    .message-content .copy-code-btn:hover {
-        background-color: #1e293b;
-        color: #ffffff;
-    }
-
-    .message-content pre {
-        margin: 0;
-        padding: 10px 12px;
-        overflow-x: auto;
-        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-        font-size: 12px;
-        color: #e2e8f0;
-        line-height: 1.45;
-    }
-
-    /* Table Container with Interactive Toolbar & Scroll */
-    .table-container-card {
-        margin: 12px 0;
-        background-color: var(--bg-card);
-        border: 1px solid var(--border-color);
-        border-radius: 6px;
-        overflow: hidden;
-    }
-
-    .table-toolbar {
-        background-color: #13161c;
-        border-bottom: 1px solid var(--border-color);
-        padding: 8px 12px;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 6px;
-    }
-
-    .table-toolbar-title {
-        font-size: 12px;
-        font-weight: 600;
-        color: #94a3b8;
-        display: flex;
-        align-items: center;
-        gap: 5px;
-    }
-
-    .table-toolbar-actions {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-    }
-
-    .btn-table-action {
-        background-color: #1e222b;
-        border: 1px solid #2d3340;
-        color: #cbd5e1;
-        font-size: 12px;
-        font-weight: 500;
-        padding: 4px 10px;
-        border-radius: 4px;
-        cursor: pointer;
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        transition: all 0.15s ease;
-    }
-
-    .btn-table-action:hover {
-        background-color: #272d3b;
-        border-color: var(--accent);
-        color: #ffffff;
-    }
-
-    .btn-table-action.btn-table-chart {
-        background-color: rgba(59, 130, 246, 0.15);
-        border-color: rgba(59, 130, 246, 0.4);
-        color: #60a5fa;
-    }
-
-    .btn-table-action.btn-table-chart:hover {
-        background-color: var(--accent);
-        color: #ffffff;
-    }
-
-    .message-content .table-responsive {
-        margin: 0;
-        border: none;
-        border-radius: 0;
-        overflow-x: auto;
-        overflow-y: auto;
-        max-height: 360px;
-        background-color: var(--bg-card);
-    }
-
-    .message-content .table-responsive::-webkit-scrollbar {
-        width: 6px;
-        height: 6px;
-    }
-
-    .message-content .table-responsive::-webkit-scrollbar-thumb {
-        background: #334155;
-        border-radius: 3px;
-    }
-
-    .message-content .table-custom {
-        width: 100%;
-        margin-bottom: 0;
-        font-size: 12px;
-        border-collapse: collapse;
-        white-space: nowrap;
-    }
-
-    .message-content .table-custom th {
-        background-color: #111317;
-        color: #94a3b8;
-        font-weight: 600;
-        font-size: 11px;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        padding: 8px 12px;
-        border-bottom: 1px solid var(--border-color);
-        position: sticky;
-        top: 0;
-        z-index: 1;
-    }
-
-    .message-content .table-custom td {
-        padding: 7px 12px;
-        border-bottom: 1px solid #1a1e27;
-        color: #cbd5e1;
-        font-size: 12px;
-    }
-
-    .message-content .table-custom tr:last-child td {
-        border-bottom: none;
-    }
-
-    .message-content .table-custom tr:hover td {
-        background-color: #161920;
-        color: #ffffff;
-    }
-
-    /* Chart Container in Chat Bubble */
-    .chart-view-content {
-        padding: 12px;
-        background-color: #0b0d10;
-    }
-
-    .chart-controls-bar {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        margin-bottom: 10px;
-        flex-wrap: wrap;
-        gap: 6px;
-    }
-
-    .chart-type-selector .btn {
-        font-size: 11px;
-        padding: 3px 8px;
-        border-color: #2d3340;
-        color: #94a3b8;
-    }
-
-    .chart-type-selector .btn:hover {
-        background-color: #1e222b;
-        color: #ffffff;
-    }
-
-    .chart-type-selector .btn.active {
-        background-color: var(--accent);
-        border-color: var(--accent);
-        color: #ffffff;
-    }
-
-    .btn-switch-to-table {
-        font-size: 11px;
-        padding: 3px 9px;
-        color: #cbd5e1;
-        border-color: #2d3340;
-    }
-
-    .btn-switch-to-table:hover {
-        background-color: #1e222b;
-        color: #ffffff;
-        border-color: var(--accent);
-    }
-
-    .chart-canvas-wrapper {
-        position: relative;
-        height: 260px;
-        width: 100%;
-        background-color: var(--bg-card);
-        border: 1px solid var(--border-color);
-        border-radius: 4px;
-        padding: 8px;
-    }
-
-    /* Direct JSON Chart Block Container */
-    .direct-chart-box {
-        margin: 12px 0;
-        background-color: var(--bg-card);
-        border: 1px solid var(--border-color);
-        border-radius: 6px;
-        padding: 12px;
-    }
-
-    /* Streaming Cursor & Typing Indicator */
-    .streaming-cursor {
-        display: inline-block;
-        width: 6px;
-        height: 13px;
-        background-color: var(--accent);
-        vertical-align: -1px;
-        margin-left: 3px;
-        animation: streamBlink 0.8s infinite;
-    }
-
-    @keyframes streamBlink {
-        0%, 100% { opacity: 1; }
-        50% { opacity: 0; }
-    }
-
-    .typing-dots {
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        padding: 6px 10px;
-    }
-
-    .typing-dots span {
-        width: 5px;
-        height: 5px;
-        background-color: var(--text-secondary);
-        border-radius: 50%;
-        animation: typingB 1.4s infinite ease-in-out both;
-    }
-
-    .typing-dots span:nth-child(1) { animation-delay: -0.32s; }
-    .typing-dots span:nth-child(2) { animation-delay: -0.16s; }
-    .typing-dots span:nth-child(3) { animation-delay: 0; }
-
-    @keyframes typingB {
-        0%, 80%, 100% { transform: scale(0); opacity: 0.3; }
-        40% { transform: scale(1); opacity: 1; }
-    }
-
-    /* Telemetry Cards - generous padding so this reads as a comfortable
-       settings-style panel rather than a dense, packed-in sidebar. */
-    .telemetry-card {
-        background-color: var(--bg-card);
-        border: 1px solid var(--border-color);
-        border-radius: 6px;
-        padding: 18px 20px;
-    }
-
-    .telemetry-title {
-        font-size: 11px;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        color: var(--text-secondary);
-        font-weight: 600;
-        margin-bottom: 14px;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-    }
-
-    .telemetry-item {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        font-size: 12px;
-        padding: 8px 0;
-        border-bottom: 1px solid #161922;
-    }
-
-    .telemetry-item:last-child {
-        border-bottom: none;
-        padding-bottom: 0;
-    }
-
-    .telemetry-label {
-        color: var(--text-secondary);
-    }
-
-    .telemetry-val {
-        color: var(--text-primary);
-        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-        font-weight: 500;
-    }
-
-    .status-badge-online {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        font-size: 12px;
-        color: #4ade80;
-        font-weight: 600;
-    }
-
-    .status-dot {
-        width: 7px;
-        height: 7px;
-        background-color: #22c55e;
-        border-radius: 50%;
-        box-shadow: 0 0 8px #22c55e;
-        display: inline-block;
-    }
-
-    .status-dot.streaming {
-        background-color: #38bdf8;
-        box-shadow: 0 0 8px #38bdf8;
-        animation: pulseStream 1s infinite;
-    }
-
-    @keyframes pulseStream {
-        0% { transform: scale(1); opacity: 1; }
-        50% { transform: scale(1.35); opacity: 0.6; }
-        100% { transform: scale(1); opacity: 1; }
-    }
-
-    /* Export Dropdown Custom Styling */
-    .dropdown-menu-dark {
-        background-color: #111317;
-        border: 1px solid var(--border-color);
-        box-shadow: 0 10px 30px rgba(0,0,0,0.5);
-    }
-
-    .dropdown-menu-dark .dropdown-item {
-        font-size: 12px;
-        color: #cbd5e1;
-        padding: 8px 16px;
-        display: flex;
-        align-items: center;
-        gap: 8px;
-    }
-
-    .dropdown-menu-dark .dropdown-item:hover {
-        background-color: #1e293b;
-        color: #ffffff;
-    }
-
-    .dropdown-menu-dark .dropdown-divider {
-        border-color: var(--border-color);
-    }
-
     /* Print Media Styles for Executive PDF Report */
     @media print {
         body {
@@ -874,32 +13,30 @@
             color: #0f172a !important;
             font-size: 12pt !important;
         }
-        .navbar-custom,
+        .bi-rail,
+        .bi-chat-topbar,
+        .bi-empty-hero,
+        .prompt-starters-section,
+        .bi-composer-dock,
         .telemetry-sidebar,
         .telemetry-backdrop,
-        .copilot-header,
-        .prompt-starters-section,
-        .chat-input-area,
         #ai-chat-widget-root,
-        .badge-restricted,
         .table-toolbar,
         .chart-controls-bar {
             display: none !important;
         }
-        .copilot-container {
-            border: none !important;
-            height: auto !important;
-            background: transparent !important;
+        .bi-shell-main {
+            margin-left: 0 !important;
+            padding-bottom: 0 !important;
         }
-        .copilot-body {
-            display: block !important;
-        }
-        .chat-main-column {
-            border: none !important;
-            background: transparent !important;
+        .bi-chat-shell,
+        .bi-chat-main {
             height: auto !important;
+            overflow: visible !important;
+            background: transparent !important;
         }
         .chat-history {
+            display: flex !important;
             overflow: visible !important;
             height: auto !important;
             padding: 0 !important;
@@ -913,7 +50,6 @@
             background: #ffffff !important;
             color: #0f172a !important;
             border: 1px solid #cbd5e1 !important;
-            box-shadow: none !important;
             padding: 12px !important;
         }
         .message-row.user .message-content {
@@ -943,222 +79,218 @@
 {% endblock %}
 
 {% block content %}
-<!-- Main Copilot Interface Container -->
-<div class="copilot-container">
+<div class="bi-chat-shell is-empty" id="biChatShell">
 
-    <!-- Top Status Header -->
-    <div class="copilot-header">
-        <div class="d-flex align-items-center gap-2">
-            <div class="avatar-icon avatar-bot" style="width: 28px; height: 28px; font-size: 13px;">
-                <i class="fa-solid fa-brain"></i>
+    <!-- Minimal Floating Top-Right Utility Controls -->
+    <div class="bi-chat-topbar" aria-label="Chat Controls">
+        <button type="button" class="bi-icon-btn" id="clearChatBtn" title="New conversation" aria-label="New conversation">
+            <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="bi-icon-btn" id="telemetryToggleBtn" title="Open utility panel" aria-label="Open utility panel" aria-expanded="false" aria-controls="telemetrySidebar">
+            <svg width="17" height="17" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <rect x="2.75" y="3.5" width="14.5" height="13" rx="2" stroke="currentColor" stroke-width="1.5"/>
+                <line x1="12.5" y1="3.5" x2="12.5" y2="16.5" stroke="currentColor" stroke-width="1.5"/>
+            </svg>
+        </button>
+    </div>
+
+    <!-- Main Full-Bleed Canvas -->
+    <div class="bi-chat-main">
+
+        <!-- Clean Empty State Hero -->
+        <section class="bi-empty-hero" id="biEmptyHero" aria-label="Welcome">
+            <div class="bi-empty-hero__mark" aria-hidden="true">
+                <svg class="bi-assistant-icon" width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                    <path d="M3.5 4.75C3.5 3.7835 4.2835 3 5.25 3H14.75C15.7165 3 16.5 3.7835 16.5 4.75V12.25C16.5 13.2165 15.7165 14 14.75 14H8.5L5 17V14H5.25C4.2835 14 3.5 13.2165 3.5 12.25V4.75Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+                    <rect x="6.5" y="9" width="1.6" height="2.6" rx="0.4" fill="currentColor"/>
+                    <rect x="9.2" y="7.2" width="1.6" height="4.4" rx="0.4" fill="currentColor"/>
+                    <rect x="11.9" y="5.6" width="1.6" height="6" rx="0.4" fill="currentColor"/>
+                </svg>
             </div>
-            <span class="fw-semibold text-light" style="font-size: 13px;">BI Assistant</span>
-            <span class="visually-hidden" data-legacy="title">Executive AI Copilot & Business Intelligence</span>
+            <h1 class="bi-empty-hero__title">What would you like to analyze?</h1>
+            <p class="bi-empty-hero__subtitle">Query live revenue, product margins, order volume, and demand forecasts.</p>
+        </section>
+
+        <!-- Active Conversation Thread -->
+        <div class="chat-history" id="chatHistoryFeed" aria-live="polite"></div>
+
+        <!-- Floating Rounded Input Composer -->
+        <div class="bi-composer-dock">
+            <div class="bi-composer">
+                <textarea
+                    class="bi-composer__input"
+                    id="chatUserInput"
+                    rows="1"
+                    placeholder="Ask BI Assistant about sales, margins, products, or forecasts..."
+                    autocomplete="off"
+                    aria-label="Message BI Assistant"
+                ></textarea>
+                <button type="button" class="bi-composer__send" id="chatSendBtn" disabled aria-label="Send message" title="Send message">
+                    <i class="fa-solid fa-arrow-up" aria-hidden="true"></i>
+                </button>
+            </div>
         </div>
-        <div class="d-flex align-items-center gap-2">
+
+        <!-- Suggested Business Questions (Understated Pills Beneath Composer) -->
+        <div class="prompt-starters-section">
+            <div class="prompt-starters-grid">
+                <button type="button" class="btn-starter" data-prompt="What are this month's KPIs?">
+                    <i class="fa-solid fa-chart-pie" aria-hidden="true"></i>
+                    <span>What are this month's KPIs?</span>
+                </button>
+                <button type="button" class="btn-starter" data-prompt="What are the top 5 best-selling products?">
+                    <i class="fa-solid fa-ranking-star" aria-hidden="true"></i>
+                    <span>What are the top 5 best-selling products?</span>
+                </button>
+                <button type="button" class="btn-starter" data-prompt="Show me the sales distribution by category in a table">
+                    <i class="fa-solid fa-table" aria-hidden="true"></i>
+                    <span>Show me the sales distribution by category in a table</span>
+                </button>
+                <button type="button" class="btn-starter" data-prompt="What's the demand forecast for next quarter?">
+                    <i class="fa-solid fa-arrow-trend-up" aria-hidden="true"></i>
+                    <span>What's the demand forecast for next quarter?</span>
+                </button>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Utility Drawer Backdrop -->
+    <div class="telemetry-backdrop" id="telemetryBackdrop"></div>
+
+    <!-- Collapsible Utility & Diagnostics Panel (collapsed by default) -->
+    <aside class="telemetry-sidebar" id="telemetrySidebar" role="dialog" aria-modal="true" aria-label="BI Assistant Utilities and Diagnostics">
+
+        <div class="telemetry-drawer-header">
+            <div class="telemetry-drawer-brand">
+                <span class="telemetry-drawer-brand__icon" aria-hidden="true">
+                    <svg class="bi-assistant-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                        <path d="M3.5 4.75C3.5 3.7835 4.2835 3 5.25 3H14.75C15.7165 3 16.5 3.7835 16.5 4.75V12.25C16.5 13.2165 15.7165 14 14.75 14H8.5L5 17V14H5.25C4.2835 14 3.5 13.2165 3.5 12.25V4.75Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+                        <rect x="6.5" y="9" width="1.6" height="2.6" rx="0.4" fill="currentColor"/>
+                        <rect x="9.2" y="7.2" width="1.6" height="4.4" rx="0.4" fill="currentColor"/>
+                        <rect x="11.9" y="5.6" width="1.6" height="6" rx="0.4" fill="currentColor"/>
+                    </svg>
+                </span>
+                <div>
+                    <div class="telemetry-drawer-brand__title">BI Assistant</div>
+                    <div class="telemetry-drawer-brand__subtitle">Utilities &amp; Diagnostics</div>
+                </div>
+            </div>
+            <button type="button" class="btn-drawer-close" id="telemetryCloseBtn" aria-label="Close utility panel">
+                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+            </button>
+        </div>
+
+        <!-- Section 1: Gateway Status -->
+        <section class="bi-drawer-section" aria-label="Gateway Status">
+            <div class="telemetry-title">
+                <span>Gateway Status</span>
+                <span class="bi-status-pill">LIVE</span>
+            </div>
             <div class="status-badge-online" id="gatewayStatusBadge">
                 <span class="status-dot" id="gatewayStatusDot"></span>
                 <span id="gatewayStatusText">Checking Gateway...</span>
             </div>
+        </section>
 
-            <!-- Export Report Dropdown -->
-            <div class="dropdown">
-                <button class="btn-diagnostics-toggle dropdown-toggle" type="button" id="exportDropdownBtn" data-bs-toggle="dropdown" aria-expanded="false" title="Export report" aria-label="Export report">
-                    <i class="fa-solid fa-file-export"></i>
-                    <span class="visually-hidden">Exportar Reporte</span>
+        <!-- Section 2: Export Conversation -->
+        <section class="bi-drawer-section" aria-label="Export Conversation">
+            <button type="button" class="bi-drawer-collapse-btn" id="exportDropdownBtn" aria-expanded="true" aria-controls="exportOptionsList">
+                <span>Export Conversation</span>
+                <i class="fa-solid fa-chevron-down bi-chevron" aria-hidden="true"></i>
+            </button>
+            <div class="bi-drawer-actions" id="exportOptionsList">
+                <a class="bi-drawer-action" href="#" id="exportMarkdownBtn">
+                    <i class="fa-brands fa-markdown" aria-hidden="true"></i>
+                    <span>Download Markdown (.md)</span>
+                </a>
+                <a class="bi-drawer-action" href="#" id="exportCsvBtn">
+                    <i class="fa-solid fa-file-csv" aria-hidden="true"></i>
+                    <span>Download Tables (.csv)</span>
+                </a>
+                <a class="bi-drawer-action" href="#" id="exportJsonBtn">
+                    <i class="fa-solid fa-code" aria-hidden="true"></i>
+                    <span>Download Session (.json)</span>
+                </a>
+                <div class="bi-drawer-divider" role="separator"></div>
+                <a class="bi-drawer-action" href="#" id="exportPdfBtn">
+                    <i class="fa-solid fa-print" aria-hidden="true"></i>
+                    <span>Save as PDF / Print</span>
+                </a>
+            </div>
+        </section>
+
+        <!-- Section 3: Quick Prompts -->
+        <section class="bi-drawer-section" aria-label="Quick Prompts">
+            <div class="telemetry-title">
+                <span>Quick Prompts</span>
+            </div>
+            <div class="bi-drawer-actions" style="margin-top: 0;">
+                <button type="button" class="bi-drawer-action bi-drawer-prompt" data-prompt="What are this month's KPIs?">
+                    <i class="fa-solid fa-chart-pie" aria-hidden="true"></i>
+                    <span>This month's KPIs</span>
                 </button>
-                <ul class="dropdown-menu dropdown-menu-dark dropdown-menu-end" aria-labelledby="exportDropdownBtn">
-                    <li>
-                        <a class="dropdown-item" href="#" id="exportMarkdownBtn">
-                            <i class="fa-brands fa-markdown" style="color: var(--accent-secondary);"></i> Download Markdown (.md)
-                            <span class="visually-hidden">Descargar Markdown (.md)</span>
-                        </a>
-                    </li>
-                    <li>
-                        <a class="dropdown-item" href="#" id="exportCsvBtn">
-                            <i class="fa-solid fa-file-csv" style="color: var(--success);"></i> Download Tables (.csv)
-                            <span class="visually-hidden">Descargar Tablas (.csv)</span>
-                        </a>
-                    </li>
-                    <li>
-                        <a class="dropdown-item" href="#" id="exportJsonBtn">
-                            <i class="fa-solid fa-code" style="color: var(--warning);"></i> Download Session (.json)
-                            <span class="visually-hidden">Descargar Sesión (.json)</span>
-                        </a>
-                    </li>
-                    <li><hr class="dropdown-divider"></li>
-                    <li>
-                        <a class="dropdown-item" href="#" id="exportPdfBtn">
-                            <i class="fa-solid fa-print" style="color: var(--danger);"></i> Save as PDF / Print
-                            <span class="visually-hidden">Guardar como PDF / Imprimir</span>
-                        </a>
-                    </li>
-                </ul>
-            </div>
-
-            <button type="button" class="btn-diagnostics-toggle" id="clearChatBtn" title="Reset conversation session" aria-label="Reset conversation session">
-                <i class="fa-solid fa-rotate-left"></i>
-                <span class="visually-hidden">Limpiar Conversación</span>
-            </button>
-
-            <button type="button" class="btn-diagnostics-toggle" id="telemetryToggleBtn" title="Toggle diagnostics panel" aria-expanded="false" aria-controls="telemetrySidebar">
-                <i class="fa-solid fa-gauge-high"></i>
-            </button>
-        </div>
-    </div>
-
-    <!-- Copilot Body: Left Chat, Right Telemetry -->
-    <div class="copilot-body">
-
-        <!-- Left Chat Column -->
-        <div class="chat-main-column">
-
-            <!-- Prompt Starters / Suggested Business Questions -->
-            <div class="prompt-starters-section fade-in">
-                <div class="copilot-col-inner">
-                    <div class="prompt-starters-title">
-                        <i class="fa-regular fa-lightbulb" style="color: var(--accent);"></i> Suggested Business Questions
-                    </div>
-                    <div class="prompt-starters-grid">
-                        <button type="button" class="btn-starter" data-prompt="What are this month's KPIs?">
-                            <i class="fa-solid fa-chart-pie"></i> What are this month's KPIs?
-                            <span class="visually-hidden">¿Cuáles son los KPIs del mes actual?</span>
-                        </button>
-                        <button type="button" class="btn-starter" data-prompt="What are the top 5 best-selling products?">
-                            <i class="fa-solid fa-ranking-star"></i> What are the top 5 best-selling products?
-                            <span class="visually-hidden">¿Cuáles son los 5 productos más vendidos?</span>
-                        </button>
-                        <button type="button" class="btn-starter" data-prompt="Show me the sales distribution by category in a table">
-                            <i class="fa-solid fa-table"></i> Show me the sales distribution by category in a table
-                            <span class="visually-hidden">Muéstrame la distribución de ventas por categoría en una tabla</span>
-                        </button>
-                        <button type="button" class="btn-starter" data-prompt="What's the demand forecast for next quarter?">
-                            <i class="fa-solid fa-arrow-trend-up"></i> What's the demand forecast for next quarter?
-                            <span class="visually-hidden">¿Cuál es la proyección de demanda para el próximo trimestre?</span>
-                        </button>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Chat History Feed -->
-            <div class="chat-history" id="chatHistoryFeed">
-                <!-- Messages will be dynamically rendered here -->
-            </div>
-
-            <!-- Chat Input Area -->
-            <div class="chat-input-area">
-                <div class="copilot-col-inner">
-                    <div class="input-wrapper">
-                        <textarea
-                            class="chat-textarea"
-                            id="chatUserInput"
-                            rows="1"
-                            placeholder="Ask the BI Assistant about sales, forecasts, products, or metrics..."
-                            autocomplete="off"
-                        ></textarea>
-                        <button type="button" class="btn-send" id="chatSendBtn" disabled>
-                            <span>Send</span>
-                            <i class="fa-solid fa-paper-plane"></i>
-                        </button>
-                    </div>
-                    <div class="d-flex justify-content-between align-items-center input-hint">
-                        <span><i class="fa-solid fa-keyboard me-1"></i> Press <strong>Enter</strong> to send, <strong>Shift + Enter</strong> for a new line</span>
-                        <span id="charCount">0 characters</span>
-                    </div>
-                </div>
-            </div>
-
-        </div>
-
-        <!-- Diagnostics Backdrop (click to close the drawer) -->
-        <div class="telemetry-backdrop" id="telemetryBackdrop"></div>
-
-        <!-- Right Telemetry & Metrics Panel: collapsed by default, opened via the
-             header's diagnostics toggle. Stays in the DOM (never removed) so the
-             elements below keep receiving live updates while closed. -->
-        <div class="telemetry-sidebar" id="telemetrySidebar" role="dialog" aria-modal="true" aria-label="Performance Diagnostics">
-
-            <div class="telemetry-drawer-header">
-                <div>
-                    <div class="fw-semibold text-light" style="font-size: 13px;">Diagnostics</div>
-                    <div class="text-secondary" style="font-size: 11px;">Multi-turn Managerial BI Assistant &middot; agent: analytics</div>
-                </div>
-                <button type="button" class="btn-drawer-close" id="telemetryCloseBtn" aria-label="Close diagnostics panel">
-                    <i class="fa-solid fa-xmark"></i>
+                <button type="button" class="bi-drawer-action bi-drawer-prompt" data-prompt="What are the top 5 best-selling products?">
+                    <i class="fa-solid fa-ranking-star" aria-hidden="true"></i>
+                    <span>Top 5 best-selling products</span>
+                </button>
+                <button type="button" class="bi-drawer-action bi-drawer-prompt" data-prompt="Show me the sales distribution by category in a table">
+                    <i class="fa-solid fa-table" aria-hidden="true"></i>
+                    <span>Sales distribution by category</span>
+                </button>
+                <button type="button" class="bi-drawer-action bi-drawer-prompt" data-prompt="What's the demand forecast for next quarter?">
+                    <i class="fa-solid fa-arrow-trend-up" aria-hidden="true"></i>
+                    <span>Demand forecast for next quarter</span>
                 </button>
             </div>
+        </section>
 
-            <!-- Live Performance Metrics Card -->
-            <div class="telemetry-card fade-in">
-                <div class="telemetry-title">
-                    <span><i class="fa-solid fa-gauge-high me-1" style="color: var(--accent);"></i> Live Performance <span class="visually-hidden">Rendimiento en Vivo</span></span>
-                    <span class="badge bg-dark border border-secondary text-secondary" style="font-size: 11px;">LIVE</span>
-                </div>
-                <div class="telemetry-item">
-                    <span class="telemetry-label">Last Query Latency</span>
-                    <span class="telemetry-val" style="color: var(--accent);" id="telemetryLatency">-- ms</span>
-                </div>
-                <div class="telemetry-item">
-                    <span class="telemetry-label">Active Model</span>
-                    <span class="telemetry-val" id="telemetryModel">gemini-3.7-flash</span>
-                </div>
-                <div class="telemetry-item">
-                    <span class="telemetry-label">Agent ID</span>
-                    <span class="telemetry-val" style="color: var(--accent-secondary);">analytics</span>
-                </div>
-                <div class="telemetry-item">
-                    <span class="telemetry-label">Protocol</span>
-                    <span class="telemetry-val">SSE Stream (HTTP/2)</span>
-                </div>
-                <div class="telemetry-item">
-                    <span class="telemetry-label">Session Turns</span>
-                    <span class="telemetry-val" id="telemetryTurns">0</span>
-                </div>
-                <div class="telemetry-item">
-                    <span class="telemetry-label">Estimated Tokens <span class="visually-hidden">Tokens Estimados</span></span>
-                    <span class="telemetry-val" id="telemetryTokens">0</span>
-                </div>
+        <!-- Section 4: Session Diagnostics -->
+        <section class="bi-drawer-section" aria-label="Session Diagnostics">
+            <div class="telemetry-title">
+                <span>Session Diagnostics</span>
             </div>
-
-            <!-- Session Details Card -->
-            <div class="telemetry-card fade-in">
-                <div class="telemetry-title">
-                    <span><i class="fa-solid fa-fingerprint me-1" style="color: var(--accent);"></i> Session & Context</span>
-                </div>
-                <div class="telemetry-item">
-                    <span class="telemetry-label">Session ID</span>
-                    <span class="telemetry-val" id="telemetrySessionId" style="font-size: 11px; cursor: pointer;" title="Click to copy">sess_...</span>
-                </div>
-                <div class="telemetry-item">
-                    <span class="telemetry-label">Auth Status</span>
-                    <span class="telemetry-val">
-                        {% if user_jwt_token %}
-                        <span style="color: var(--success);"><i class="fa-solid fa-shield-check me-1"></i> JWT Active</span>
-                        {% else %}
-                        <span class="text-secondary"><i class="fa-solid fa-user-secret me-1"></i> Staff Session</span>
-                        {% endif %}
-                    </span>
-                </div>
+            <div class="telemetry-item">
+                <span class="telemetry-label">Last Query Latency</span>
+                <span class="telemetry-val" id="telemetryLatency">-- ms</span>
             </div>
-
-            <!-- Corporate Guidance Card -->
-            <div class="telemetry-card fade-in">
-                <div class="telemetry-title">
-                    <span><i class="fa-solid fa-chart-pie me-1" style="color: var(--accent);"></i> BI Visualizations</span>
-                </div>
-                <p class="text-secondary mb-2" style="font-size: 12px; line-height: 1.5;">
-                    Generate instant charts with <strong>Chart.js</strong> from any data table, or export reports in multiple formats.
-                </p>
-                <div style="font-size: 12px; color: #94a3b8; line-height: 1.6;">
-                    <div><i class="fa-solid fa-chart-column me-1" style="color: var(--accent);"></i> Bar, line, doughnut, and pie charts</div>
-                    <div><i class="fa-solid fa-file-csv me-1" style="color: var(--success);"></i> Direct export to CSV and Markdown</div>
-                    <div><i class="fa-solid fa-bolt me-1" style="color: var(--warning);"></i> Live SSE streaming responses</div>
-                </div>
+            <div class="telemetry-item">
+                <span class="telemetry-label">Active Model</span>
+                <span class="telemetry-val" id="telemetryModel">gemini-3.7-flash</span>
             </div>
+            <div class="telemetry-item">
+                <span class="telemetry-label">Agent ID</span>
+                <span class="telemetry-val">analytics</span>
+            </div>
+            <div class="telemetry-item">
+                <span class="telemetry-label">Protocol</span>
+                <span class="telemetry-val">SSE Stream</span>
+            </div>
+            <div class="telemetry-item">
+                <span class="telemetry-label">Session Turns</span>
+                <span class="telemetry-val" id="telemetryTurns">0</span>
+            </div>
+            <div class="telemetry-item">
+                <span class="telemetry-label">Estimated Tokens</span>
+                <span class="telemetry-val" id="telemetryTokens">0</span>
+            </div>
+            <div class="telemetry-item">
+                <span class="telemetry-label">Session ID</span>
+                <span class="telemetry-val" id="telemetrySessionId" style="font-size: 11px; cursor: pointer;" title="Click to copy">sess_...</span>
+            </div>
+            <div class="telemetry-item">
+                <span class="telemetry-label">Auth Status</span>
+                <span class="telemetry-val">
+                    {% if user_jwt_token %}
+                    <span style="color: var(--semantic-positive);">JWT Active</span>
+                    {% else %}
+                    <span style="color: var(--text-secondary);">Staff Session</span>
+                    {% endif %}
+                </span>
+            </div>
+        </section>
 
-        </div>
-
-    </div>
+    </aside>
 
 </div>
 {% endblock %}
@@ -1177,28 +309,30 @@
     const STORAGE_SESSION_KEY = 'analytics_chat_session_id';
     const STORAGE_HISTORY_PREFIX = 'analytics_chat_history_';
 
+    // DESIGN.md categorical palette (matched luminance, desaturated dark mode)
     const CORPORATE_PALETTE = [
-        '#3b82f6', // Accent Blue
-        '#10b981', // Emerald Green
-        '#f59e0b', // Amber
-        '#8b5cf6', // Violet
-        '#ec4899', // Pink
-        '#06b6d4', // Cyan
-        '#f97316', // Orange
-        '#a855f7'  // Purple
+        '#5B8DEF', // Steel Blue (--cat-1)
+        '#34B37E', // Sage Emerald (--cat-2)
+        '#D99B26', // Warm Amber (--cat-3)
+        '#D96B78', // Muted Coral (--cat-4)
+        '#4EA8B8', // Slate Teal (--cat-5)
+        '#6E7385'  // Other (--cat-other)
     ];
 
-    const DEFAULT_WELCOME_MSG =
-        'Hi there! 👋 I\'m your **Corporate Analytics & BI AI Copilot**.\n\n' +
-        'I have real-time access to revenue data, order volume, product rankings, and demand forecasts.\n\n' +
-        'Ask me for metric breakdowns, month-over-month comparisons, or executive-ready tables built from your business data. Every table I generate also comes with tools to **render interactive charts** and export data to CSV.';
+    const BOT_ICON_SVG =
+        '<svg class="bi-assistant-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+            '<path d="M3.5 4.75C3.5 3.7835 4.2835 3 5.25 3H14.75C15.7165 3 16.5 3.7835 16.5 4.75V12.25C16.5 13.2165 15.7165 14 14.75 14H8.5L5 17V14H5.25C4.2835 14 3.5 13.2165 3.5 12.25V4.75Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>' +
+            '<rect x="6.5" y="9" width="1.6" height="2.6" rx="0.4" fill="currentColor"/>' +
+            '<rect x="9.2" y="7.2" width="1.6" height="4.4" rx="0.4" fill="currentColor"/>' +
+            '<rect x="11.9" y="5.6" width="1.6" height="6" rx="0.4" fill="currentColor"/>' +
+        '</svg>';
 
     // 2. DOM Elements
+    const biChatShell = document.getElementById('biChatShell');
     const chatFeed = document.getElementById('chatHistoryFeed');
     const userInput = document.getElementById('chatUserInput');
     const sendBtn = document.getElementById('chatSendBtn');
     const clearBtn = document.getElementById('clearChatBtn');
-    const charCount = document.getElementById('charCount');
     const statusDot = document.getElementById('gatewayStatusDot');
     const statusText = document.getElementById('gatewayStatusText');
     const statusBadge = document.getElementById('gatewayStatusBadge');
@@ -1208,16 +342,18 @@
     const telemetryTokens = document.getElementById('telemetryTokens');
     const telemetrySessionId = document.getElementById('telemetrySessionId');
     const starterButtons = document.querySelectorAll('.btn-starter');
+    const drawerPromptButtons = document.querySelectorAll('.bi-drawer-prompt');
     const promptStartersSection = document.querySelector('.prompt-starters-section');
 
-    // Diagnostics / Telemetry drawer elements
+    // Utility / Diagnostics drawer elements
     const telemetrySidebarEl = document.getElementById('telemetrySidebar');
     const telemetryToggleBtn = document.getElementById('telemetryToggleBtn');
     const telemetryCloseBtn = document.getElementById('telemetryCloseBtn');
     const telemetryBackdrop = document.getElementById('telemetryBackdrop');
-    const STORAGE_TELEMETRY_OPEN_KEY = 'analytics_chat_telemetry_open';
 
-    // Export buttons
+    // Export controls inside drawer
+    const exportDropdownBtn = document.getElementById('exportDropdownBtn');
+    const exportOptionsList = document.getElementById('exportOptionsList');
     const exportMarkdownBtn = document.getElementById('exportMarkdownBtn');
     const exportCsvBtn = document.getElementById('exportCsvBtn');
     const exportJsonBtn = document.getElementById('exportJsonBtn');
@@ -1228,6 +364,7 @@
     let sessionId = getOrCreateSessionId();
     let messageHistory = [];
     let tableCounter = 0;
+    let healthIntervalId = null;
     const activeCharts = {}; // Map of tableId -> Chart instance
 
     function generateSessionId() {
@@ -1371,16 +508,16 @@
             const tableHtml = (
                 '<div class="table-container-card" id="card_' + tId + '">' +
                     '<div class="table-toolbar">' +
-                        '<span class="table-toolbar-title"><i class="fa-solid fa-table me-1"></i> Data Table</span>' +
+                        '<span class="table-toolbar-title"><i class="fa-solid fa-table" aria-hidden="true"></i> Data Table</span>' +
                         '<div class="table-toolbar-actions">' +
-                            '<button type="button" class="btn-table-action btn-table-chart" data-table-id="' + tId + '" title="Generate an interactive chart with Chart.js">' +
-                                '<i class="fa-solid fa-chart-column me-1"></i> View Chart<span class="visually-hidden">Ver Gráfico</span>' +
+                            '<button type="button" class="btn-table-action btn-table-chart" data-table-id="' + tId + '" title="Generate an interactive chart">' +
+                                '<i class="fa-solid fa-chart-column" aria-hidden="true"></i> View Chart' +
                             '</button>' +
                             '<button type="button" class="btn-table-action btn-table-csv" data-table-id="' + tId + '" title="Export data to CSV">' +
-                                '<i class="fa-solid fa-file-csv me-1"></i> CSV' +
+                                '<i class="fa-solid fa-file-csv" aria-hidden="true"></i> CSV' +
                             '</button>' +
                             '<button type="button" class="btn-table-action btn-table-copy" data-table-id="' + tId + '" title="Copy table to clipboard">' +
-                                '<i class="fa-regular fa-copy me-1"></i> Copy<span class="visually-hidden">Copiar</span>' +
+                                '<i class="fa-regular fa-copy" aria-hidden="true"></i> Copy' +
                             '</button>' +
                         '</div>' +
                     '</div>' +
@@ -1393,25 +530,24 @@
                     '</div>' +
                     '<div class="chart-view-content d-none" id="chart_view_' + tId + '">' +
                         '<div class="chart-controls-bar">' +
-                            '<div class="chart-type-selector btn-group btn-group-sm" role="group">' +
-                                '<button type="button" class="btn btn-outline-primary btn-sm active" data-chart-type="bar" data-table-id="' + tId + '">' +
-                                    '<i class="fa-solid fa-chart-column"></i> Bar' +
+                            '<div class="chart-type-selector" role="group" aria-label="Chart type">' +
+                                '<button type="button" class="btn btn-sm active" data-chart-type="bar" data-table-id="' + tId + '">' +
+                                    '<i class="fa-solid fa-chart-column" aria-hidden="true"></i> Bar' +
                                 '</button>' +
-                                '<button type="button" class="btn btn-outline-primary btn-sm" data-chart-type="line" data-table-id="' + tId + '">' +
-                                    '<i class="fa-solid fa-chart-line"></i> Line' +
+                                '<button type="button" class="btn btn-sm" data-chart-type="line" data-table-id="' + tId + '">' +
+                                    '<i class="fa-solid fa-chart-line" aria-hidden="true"></i> Line' +
                                 '</button>' +
-                                '<button type="button" class="btn btn-outline-primary btn-sm" data-chart-type="doughnut" data-table-id="' + tId + '">' +
-                                    '<i class="fa-solid fa-circle-notch"></i> Doughnut' +
+                                '<button type="button" class="btn btn-sm" data-chart-type="doughnut" data-table-id="' + tId + '">' +
+                                    '<i class="fa-solid fa-circle-notch" aria-hidden="true"></i> Doughnut' +
                                 '</button>' +
-                                '<button type="button" class="btn btn-outline-primary btn-sm" data-chart-type="pie" data-table-id="' + tId + '">' +
-                                    '<i class="fa-solid fa-chart-pie"></i> Pie' +
+                                '<button type="button" class="btn btn-sm" data-chart-type="pie" data-table-id="' + tId + '">' +
+                                    '<i class="fa-solid fa-chart-pie" aria-hidden="true"></i> Pie' +
                                 '</button>' +
                             '</div>' +
                             '<button type="button" class="btn btn-sm btn-switch-to-table" data-table-id="' + tId + '">' +
-                                '<i class="fa-solid fa-table me-1"></i> View Table<span class="visually-hidden">Ver Tabla</span>' +
+                                '<i class="fa-solid fa-table me-1" aria-hidden="true"></i> View Table' +
                             '</button>' +
-                        '</div>'
- +
+                        '</div>' +
                         '<div class="chart-canvas-wrapper">' +
                             '<canvas id="canvas_' + tId + '"></canvas>' +
                         '</div>' +
@@ -1470,10 +606,10 @@
             const directChartId = 'dchart_' + tableCounter;
             return (
                 '<div class="direct-chart-box" id="box_' + directChartId + '">' +
-                    '<div class="d-flex justify-content-between align-items-center mb-2">' +
-                        '<span class="fw-semibold" style="font-size: 12px; color: var(--accent);"><i class="fa-solid fa-chart-pie me-1"></i> Direct JSON Chart</span>' +
+                    '<div class="direct-chart-box__title">' +
+                        '<i class="fa-solid fa-chart-pie" aria-hidden="true"></i> Chart' +
                     '</div>' +
-                    '<div class="chart-canvas-wrapper" style="height: 260px;">' +
+                    '<div class="chart-canvas-wrapper">' +
                         '<canvas id="canvas_' + directChartId + '" data-direct-chart="' + encodeURIComponent(rawJson) + '"></canvas>' +
                     '</div>' +
                 '</div>'
@@ -1485,10 +621,10 @@
             const directChartId = 'dchart_' + tableCounter;
             return (
                 '<div class="direct-chart-box" id="box_' + directChartId + '">' +
-                    '<div class="d-flex justify-content-between align-items-center mb-2">' +
-                        '<span class="fw-semibold" style="font-size: 12px; color: var(--accent);"><i class="fa-solid fa-chart-pie me-1"></i> Direct JSON Chart</span>' +
+                    '<div class="direct-chart-box__title">' +
+                        '<i class="fa-solid fa-chart-pie" aria-hidden="true"></i> Chart' +
                     '</div>' +
-                    '<div class="chart-canvas-wrapper" style="height: 260px;">' +
+                    '<div class="chart-canvas-wrapper">' +
                         '<canvas id="canvas_' + directChartId + '" data-direct-chart="' + encodeURIComponent(rawJson) + '"></canvas>' +
                     '</div>' +
                 '</div>'
@@ -1503,8 +639,8 @@
             return (
                 '<div class="code-block-wrapper">' +
                 '<div class="code-block-header">' +
-                    '<span><i class="fa-solid fa-code me-1"></i>' + escapeHtml(block.lang) + '</span>' +
-                    '<button type="button" class="copy-code-btn" data-code="' + encodeURIComponent(block.code) + '"><i class="fa-regular fa-copy me-1"></i>Copy</button>' +
+                    '<span><i class="fa-solid fa-code me-1" aria-hidden="true"></i>' + escapeHtml(block.lang) + '</span>' +
+                    '<button type="button" class="copy-code-btn" data-code="' + encodeURIComponent(block.code) + '"><i class="fa-regular fa-copy me-1" aria-hidden="true"></i>Copy</button>' +
                 '</div>' +
                 '<pre><code>' + safeCode + '</code></pre>' +
                 '</div>'
@@ -1517,8 +653,8 @@
             return (
                 '<div class="code-block-wrapper">' +
                 '<div class="code-block-header">' +
-                    '<span><i class="fa-solid fa-code me-1"></i>' + escapeHtml(block.lang) + '</span>' +
-                    '<button type="button" class="copy-code-btn" data-code="' + encodeURIComponent(block.code) + '"><i class="fa-regular fa-copy me-1"></i>Copy</button>' +
+                    '<span><i class="fa-solid fa-code me-1" aria-hidden="true"></i>' + escapeHtml(block.lang) + '</span>' +
+                    '<button type="button" class="copy-code-btn" data-code="' + encodeURIComponent(block.code) + '"><i class="fa-regular fa-copy me-1" aria-hidden="true"></i>Copy</button>' +
                 '</div>' +
                 '<pre><code>' + safeCode + '</code></pre>' +
                 '</div>'
@@ -1565,11 +701,9 @@
             return (totalValid > 0 && numericCount / totalValid >= 0.7) ? 'numeric' : 'category';
         });
 
-        // Identify label column: first category column, or column 0
         let labelColIdx = colTypes.indexOf('category');
         if (labelColIdx === -1) labelColIdx = 0;
 
-        // Identify numeric columns for datasets
         const numColIndices = [];
         colTypes.forEach((type, idx) => {
             if (type === 'numeric' && idx !== labelColIdx) {
@@ -1577,7 +711,6 @@
             }
         });
 
-        // If no other numeric columns, use second column if exists
         if (numColIndices.length === 0 && ths.length > 1) {
             numColIndices.push(1);
         }
@@ -1598,10 +731,10 @@
             return {
                 label: label,
                 data: data,
-                backgroundColor: CORPORATE_PALETTE.slice(0, data.length),
+                backgroundColor: data.map((_, i) => CORPORATE_PALETTE[i % CORPORATE_PALETTE.length]),
                 borderColor: baseColor,
                 borderWidth: 1.5,
-                borderRadius: 4
+                borderRadius: 3
             };
         });
 
@@ -1630,16 +763,16 @@
             return;
         }
 
-        // Switch visibility
         tableViewEl.classList.add('d-none');
         chartViewEl.classList.remove('d-none');
 
-        // Destroy previous chart if exists
         if (activeCharts[tableId]) {
             activeCharts[tableId].destroy();
         }
 
         const isCircular = chartType === 'pie' || chartType === 'doughnut';
+        const fontSans = window.AnalyticsTheme?.fontSans || "'DM Sans', sans-serif";
+        const fontMono = window.AnalyticsTheme?.fontMono || "'DM Mono', monospace";
 
         const chartConfig = {
             type: chartType,
@@ -1649,8 +782,8 @@
                     {
                         label: tableData.datasets[0].label,
                         data: tableData.datasets[0].data,
-                        backgroundColor: CORPORATE_PALETTE.slice(0, tableData.labels.length),
-                        borderColor: '#111317',
+                        backgroundColor: tableData.labels.map((_, i) => CORPORATE_PALETTE[i % CORPORATE_PALETTE.length]),
+                        borderColor: '#17171D',
                         borderWidth: 2
                     }
                 ] : tableData.datasets
@@ -1661,17 +794,17 @@
                 plugins: {
                     legend: {
                         display: true,
-                        position: 'top',
+                        position: isCircular ? 'right' : 'top',
                         labels: {
-                            color: '#cbd5e1',
-                            font: { size: 11, family: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto' }
+                            color: '#9A9AA6',
+                            font: { size: 11, family: fontSans }
                         }
                     },
                     tooltip: {
-                        backgroundColor: '#111317',
-                        titleColor: '#f8fafc',
-                        bodyColor: '#cbd5e1',
-                        borderColor: '#1e222b',
+                        backgroundColor: '#21212A',
+                        titleColor: '#F2F2F5',
+                        bodyColor: '#9A9AA6',
+                        borderColor: 'rgba(255, 255, 255, 0.08)',
                         borderWidth: 1,
                         padding: 10,
                         boxPadding: 4
@@ -1679,12 +812,12 @@
                 },
                 scales: isCircular ? {} : {
                     x: {
-                        grid: { color: 'rgba(255, 255, 255, 0.05)' },
-                        ticks: { color: '#94a3b8', font: { size: 10 } }
+                        grid: { display: false },
+                        ticks: { color: '#656572', font: { size: 11, family: fontSans }, maxRotation: 0 }
                     },
                     y: {
-                        grid: { color: 'rgba(255, 255, 255, 0.05)' },
-                        ticks: { color: '#94a3b8', font: { size: 10 } }
+                        grid: { color: 'rgba(255, 255, 255, 0.04)' },
+                        ticks: { color: '#656572', font: { size: 11, family: fontMono } }
                     }
                 }
             }
@@ -1732,7 +865,7 @@
         const link = document.createElement('a');
         const url = URL.createObjectURL(blob);
         link.setAttribute('href', url);
-        link.setAttribute('download', `table_analytics_${new Date().toISOString().slice(0, 10)}.csv`);
+        link.setAttribute('download', `bi_assistant_table_${new Date().toISOString().slice(0, 10)}.csv`);
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
@@ -1752,7 +885,7 @@
 
         navigator.clipboard.writeText(tsv.join('\n')).then(() => {
             const original = btnEl.innerHTML;
-            btnEl.innerHTML = '<i class="fa-solid fa-check me-1" style="color: var(--success);"></i> Copied';
+            btnEl.innerHTML = '<i class="fa-solid fa-check" style="color: var(--semantic-positive);" aria-hidden="true"></i> Copied';
             setTimeout(() => { btnEl.innerHTML = original; }, 2000);
         });
     }
@@ -1764,15 +897,15 @@
             return;
         }
 
-        let md = `# AI Copilot & Business Intelligence Executive Report\n\n`;
+        let md = `# BI Assistant Executive Report\n\n`;
         md += `- **Export Date:** ${new Date().toLocaleString()}\n`;
         md += `- **Session ID:** \`${sessionId}\`\n`;
         md += `- **Agent:** \`${AGENT_ID}\`\n`;
         md += `- **Total Turns:** ${messageHistory.filter(m => m.role === 'user').length}\n\n`;
         md += `---\n\n`;
 
-        messageHistory.forEach((msg, idx) => {
-            const roleName = msg.role === 'user' ? '👤 User' : '🤖 AI Copilot (Analytics)';
+        messageHistory.forEach((msg) => {
+            const roleName = msg.role === 'user' ? 'User' : 'BI Assistant';
             const timeStr = new Date(msg.timestamp || Date.now()).toLocaleTimeString();
             md += `### ${roleName} (${timeStr})\n\n`;
             md += `${msg.text}\n\n`;
@@ -1782,7 +915,7 @@
         const blob = new Blob([md], { type: 'text/markdown;charset=utf-8;' });
         const link = document.createElement('a');
         link.href = URL.createObjectURL(blob);
-        link.download = `report_ai_copilot_${sessionId.slice(0, 8)}_${new Date().toISOString().slice(0, 10)}.md`;
+        link.download = `bi_assistant_report_${sessionId.slice(0, 8)}_${new Date().toISOString().slice(0, 10)}.md`;
         link.click();
     }
 
@@ -1808,7 +941,7 @@
         const blob = new Blob(['\uFEFF' + combinedCsv.join('\n')], { type: 'text/csv;charset=utf-8;' });
         const link = document.createElement('a');
         link.href = URL.createObjectURL(blob);
-        link.download = `tables_consolidated_copilot_${new Date().toISOString().slice(0, 10)}.csv`;
+        link.download = `bi_assistant_tables_${new Date().toISOString().slice(0, 10)}.csv`;
         link.click();
     }
 
@@ -1817,6 +950,7 @@
             export_timestamp: new Date().toISOString(),
             session_id: sessionId,
             agent: AGENT_ID,
+            assistant: 'BI Assistant',
             turns_count: messageHistory.filter(m => m.role === 'user').length,
             telemetry: {
                 model: telemetryModel.textContent,
@@ -1829,7 +963,7 @@
         const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8;' });
         const link = document.createElement('a');
         link.href = URL.createObjectURL(blob);
-        link.download = `history_ai_copilot_${sessionId.slice(0, 8)}.json`;
+        link.download = `bi_assistant_session_${sessionId.slice(0, 8)}.json`;
         link.click();
     }
 
@@ -1861,9 +995,13 @@
             `;
             row.querySelector('.message-content').textContent = textContent;
         } else {
+            const avatarClass = isError ? 'avatar-icon avatar-bot avatar-error' : 'avatar-icon avatar-bot';
+            const avatarContent = isError
+                ? '<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>'
+                : BOT_ICON_SVG;
             row.innerHTML = `
-                <div class="avatar-icon avatar-bot" title="AI Analytics Assistant">
-                    <i class="fa-solid fa-robot"></i>
+                <div class="${avatarClass}" title="BI Assistant">
+                    ${avatarContent}
                 </div>
                 <div class="message-body">
                     <div class="message-content"></div>
@@ -1885,8 +1023,8 @@
         row.className = 'message-row bot';
         row.id = 'copilotTypingRow';
         row.innerHTML = `
-            <div class="avatar-icon avatar-bot">
-                <i class="fa-solid fa-robot"></i>
+            <div class="avatar-icon avatar-bot" title="BI Assistant">
+                ${BOT_ICON_SVG}
             </div>
             <div class="message-content typing-bubble">
                 <div class="typing-dots">
@@ -1903,24 +1041,31 @@
         if (row) row.remove();
     }
 
-    // Suggested prompts are only useful before the user has actually started
-    // the conversation - collapse them (animated, out of flow) as soon as there is
-    // a real user turn anywhere in messageHistory. Uses a dedicated .is-collapsed
-    // class (see CSS) instead of Bootstrap's .d-none so the collapse is visibly
-    // animated rather than an instant, easy-to-miss cut - and so it can never be
-    // masked by a specificity conflict with another display rule in this file.
-    // Called from initializeChat() (after messageHistory is populated from a
-    // restored session, or seeded fresh) and again after every sendMessage().
     function updatePromptStartersVisibility() {
-        if (!promptStartersSection) return;
         const hasUserTurn = messageHistory.some(function(m) { return m.role === 'user'; });
-        promptStartersSection.classList.toggle('is-collapsed', hasUserTurn);
+        if (promptStartersSection) {
+            promptStartersSection.classList.toggle('is-collapsed', hasUserTurn);
+        }
+        updateViewState(hasUserTurn);
+    }
+
+    function updateViewState(hasUserTurn) {
+        if (!biChatShell) return;
+        const active = typeof hasUserTurn === 'boolean'
+            ? hasUserTurn
+            : messageHistory.some(function(m) { return m.role === 'user'; });
+        biChatShell.classList.toggle('is-empty', !active);
+        biChatShell.classList.toggle('is-active', active);
     }
 
     function updateTelemetry(latencyMs, modelName) {
         if (latencyMs !== undefined) {
             telemetryLatency.textContent = latencyMs + ' ms';
-            telemetryLatency.style.color = latencyMs < 800 ? 'var(--success)' : latencyMs < 2000 ? 'var(--warning)' : 'var(--danger)';
+            telemetryLatency.style.color = latencyMs < 800
+                ? 'var(--semantic-positive)'
+                : latencyMs < 2000
+                    ? 'var(--semantic-warning)'
+                    : 'var(--semantic-negative)';
         }
         if (modelName) {
             telemetryModel.textContent = modelName;
@@ -1929,7 +1074,6 @@
         telemetryTurns.textContent = userMsgCount;
         telemetrySessionId.textContent = sessionId.length > 16 ? sessionId.substring(0, 15) + '…' : sessionId;
 
-        // Estimate accumulated tokens
         let totalWords = 0;
         messageHistory.forEach(m => {
             totalWords += (m.text || '').split(/\s+/).filter(Boolean).length;
@@ -1939,6 +1083,22 @@
     }
 
     // 9. Real-time Gateway Health Check & Heartbeat
+    function setGatewayStatus(state, label) {
+        statusDot.className = 'status-dot';
+        statusBadge.className = 'status-badge-online';
+        if (state === 'online') {
+            statusDot.classList.add('is-online');
+            statusBadge.classList.add('is-online');
+        } else if (state === 'offline') {
+            statusDot.classList.add('is-offline');
+            statusBadge.classList.add('is-offline');
+        } else if (state === 'streaming') {
+            statusDot.classList.add('streaming');
+            statusBadge.classList.add('is-streaming');
+        }
+        statusText.textContent = label;
+    }
+
     async function checkGatewayHealth() {
         const pingStart = performance.now();
         try {
@@ -1946,59 +1106,43 @@
             const pingMs = Math.round(performance.now() - pingStart);
             if (res.ok || res.status === 404 || res.status === 200) {
                 if (!isStreaming) {
-                    statusDot.className = 'status-dot';
-                    statusDot.style.backgroundColor = '#22c55e';
-                    statusDot.style.boxShadow = '0 0 8px #22c55e';
-                    statusText.textContent = `Online (${pingMs} ms)`;
-                    statusBadge.style.color = '#4ade80';
+                    setGatewayStatus('online', `Online (${pingMs} ms)`);
                 }
             } else {
                 throw new Error('Gateway returned status ' + res.status);
             }
         } catch (err) {
             if (!isStreaming) {
-                statusDot.className = 'status-dot';
-                statusDot.style.backgroundColor = '#ef4444';
-                statusDot.style.boxShadow = '0 0 8px #ef4444';
-                statusText.textContent = 'Offline';
-                statusBadge.style.color = '#ef4444';
+                setGatewayStatus('offline', 'Offline');
             }
         }
     }
 
     function setStreamingStatus() {
-        statusDot.className = 'status-dot streaming';
-        statusText.textContent = 'Streaming SSE...';
-        statusBadge.style.color = '#38bdf8';
+        setGatewayStatus('streaming', 'Streaming SSE...');
     }
 
     function initializeChat() {
         chatFeed.innerHTML = '';
         sessionId = getOrCreateSessionId();
         const saved = loadSavedHistory(sessionId);
+        const hasUserTurn = Array.isArray(saved) && saved.some(function(m) { return m.role === 'user'; });
 
-        if (saved && Array.isArray(saved) && saved.length > 0) {
+        if (hasUserTurn) {
             messageHistory = saved;
             messageHistory.forEach(function(m) {
                 appendMessageElement(m.role, m.text, m.isError, m.timestamp);
             });
         } else {
-            messageHistory = [
-                {
-                    role: 'bot',
-                    text: DEFAULT_WELCOME_MSG,
-                    timestamp: Date.now()
-                }
-            ];
-            saveHistory(sessionId, messageHistory);
-            appendMessageElement('bot', DEFAULT_WELCOME_MSG, false, Date.now());
+            messageHistory = [];
         }
 
         updatePromptStartersVisibility();
         updateTelemetry();
         checkGatewayHealth();
-        // Check health every 30 seconds
-        setInterval(checkGatewayHealth, 30000);
+        if (!healthIntervalId) {
+            healthIntervalId = setInterval(checkGatewayHealth, 30000);
+        }
     }
 
     // 10. Streaming SSE & Backend Fetch Layer
@@ -2006,7 +1150,7 @@
         const trimmed = (text || '').trim();
         if (!trimmed || isStreaming) return;
 
-        // 1. Push user message
+        // 1. Push user message & transition to active conversation state
         const userTs = Date.now();
         messageHistory.push({
             role: 'user',
@@ -2014,16 +1158,15 @@
             timestamp: userTs
         });
         saveHistory(sessionId, messageHistory);
-        appendMessageElement('user', trimmed, false, userTs);
         updatePromptStartersVisibility();
+        appendMessageElement('user', trimmed, false, userTs);
 
         // 2. Lock UI
         isStreaming = true;
         userInput.value = '';
-        userInput.style.height = '40px';
+        userInput.style.height = 'auto';
         userInput.disabled = true;
         sendBtn.disabled = true;
-        charCount.textContent = '0 characters';
         setStreamingStatus();
         showTypingIndicator();
 
@@ -2040,7 +1183,7 @@
             stream: true,
             user_token: USER_TOKEN || null,
             context: {
-                source: 'analytics_copilot',
+                source: 'analytics_bi_assistant',
                 page: window.location.pathname
             }
         };
@@ -2066,7 +1209,7 @@
                 botRow = document.createElement('div');
                 botRow.className = 'message-row bot';
                 botRow.innerHTML = `
-                    <div class="avatar-icon avatar-bot"><i class="fa-solid fa-robot"></i></div>
+                    <div class="avatar-icon avatar-bot" title="BI Assistant">${BOT_ICON_SVG}</div>
                     <div class="message-body">
                         <div class="message-content"><span class="streaming-cursor"></span></div>
                         <div class="message-meta">${formatTime(Date.now())}</div>
@@ -2086,7 +1229,7 @@
 
                     buffer += decoder.decode(chunkRes.value, { stream: true });
                     const lines = buffer.split('\n');
-                    buffer = lines.pop(); // keep remainder
+                    buffer = lines.pop();
 
                     for (let j = 0; j < lines.length; j++) {
                         const line = lines[j].trim();
@@ -2176,7 +1319,7 @@
                     botRow = document.createElement('div');
                     botRow.className = 'message-row bot';
                     botRow.innerHTML = `
-                        <div class="avatar-icon avatar-bot"><i class="fa-solid fa-robot"></i></div>
+                        <div class="avatar-icon avatar-bot" title="BI Assistant">${BOT_ICON_SVG}</div>
                         <div class="message-body">
                             <div class="message-content"></div>
                             <div class="message-meta">${formatTime(Date.now())}</div>
@@ -2188,16 +1331,16 @@
             } catch (fallbackErr) {
                 removeTypingIndicator();
                 console.error('[AnalyticsChat] Fallback request also failed:', fallbackErr);
-                accumulatedText = '⚠️ **AI Gateway connection error**: Your request could not be processed at this time. Please check the service status or try again.';
+                accumulatedText = '**Gateway connection error:** Your request could not be processed at this time. Please check the service status in the utility panel or try again.';
 
                 if (!botRow) {
                     botRow = document.createElement('div');
                     botRow.className = 'message-row bot error';
                     botRow.innerHTML = `
-                        <div class="avatar-icon avatar-bot avatar-error"><i class="fa-solid fa-triangle-exclamation"></i></div>
+                        <div class="avatar-icon avatar-bot avatar-error" title="BI Assistant"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></div>
                         <div class="message-body">
                             <div class="message-content"></div>
-                            <div class="message-meta" style="color: var(--danger);">${formatTime(Date.now())} &middot; Connection error</div>
+                            <div class="message-meta" style="color: var(--semantic-negative);">${formatTime(Date.now())} &middot; Connection error</div>
                         </div>
                     `;
                     botContentEl = botRow.querySelector('.message-content');
@@ -2223,7 +1366,6 @@
         });
         saveHistory(sessionId, messageHistory);
 
-        // Update telemetry and reset UI
         updateTelemetry(elapsed);
         checkGatewayHealth();
 
@@ -2238,7 +1380,6 @@
     chatFeed.addEventListener('click', function(e) {
         const target = e.target;
 
-        // A: Click on "View Chart"
         const chartBtn = target.closest ? target.closest('.btn-table-chart') : null;
         if (chartBtn) {
             const tableId = chartBtn.getAttribute('data-table-id');
@@ -2246,7 +1387,6 @@
             return;
         }
 
-        // B: Switch chart type buttons (Bar, Line, Doughnut, Pie)
         const typeBtn = target.closest ? target.closest('.chart-type-selector button') : null;
         if (typeBtn) {
             const tableId = typeBtn.getAttribute('data-table-id');
@@ -2260,7 +1400,6 @@
             return;
         }
 
-        // C: Switch back to Table View
         const switchTableBtn = target.closest ? target.closest('.btn-switch-to-table') : null;
         if (switchTableBtn) {
             const tableId = switchTableBtn.getAttribute('data-table-id');
@@ -2273,7 +1412,6 @@
             return;
         }
 
-        // D: Export CSV for specific table
         const csvBtn = target.closest ? target.closest('.btn-table-csv') : null;
         if (csvBtn) {
             const tableId = csvBtn.getAttribute('data-table-id');
@@ -2281,7 +1419,6 @@
             return;
         }
 
-        // E: Copy specific table
         const copyTableBtn = target.closest ? target.closest('.btn-table-copy') : null;
         if (copyTableBtn) {
             const tableId = copyTableBtn.getAttribute('data-table-id');
@@ -2289,14 +1426,13 @@
             return;
         }
 
-        // F: Copy Code Block
         const copyCodeBtn = target.closest ? target.closest('.copy-code-btn') : null;
         if (copyCodeBtn) {
             const code = decodeURIComponent(copyCodeBtn.getAttribute('data-code') || '');
             if (navigator.clipboard) {
                 navigator.clipboard.writeText(code).then(function() {
                     const originalHtml = copyCodeBtn.innerHTML;
-                    copyCodeBtn.innerHTML = '<i class="fa-solid fa-check me-1" style="color: var(--success);"></i>Copied';
+                    copyCodeBtn.innerHTML = '<i class="fa-solid fa-check me-1" style="color: var(--semantic-positive);" aria-hidden="true"></i>Copied';
                     setTimeout(function() { copyCodeBtn.innerHTML = originalHtml; }, 2000);
                 });
             }
@@ -2307,10 +1443,8 @@
     // 12. Input & Control Event Listeners
     userInput.addEventListener('input', function() {
         this.style.height = 'auto';
-        this.style.height = Math.min(this.scrollHeight, 120) + 'px';
-        const len = this.value.trim().length;
-        sendBtn.disabled = len === 0 || isStreaming;
-        charCount.textContent = len + ' characters';
+        this.style.height = Math.min(this.scrollHeight, 160) + 'px';
+        sendBtn.disabled = this.value.trim().length === 0 || isStreaming;
     });
 
     userInput.addEventListener('keydown', function(e) {
@@ -2330,21 +1464,24 @@
         }
     });
 
-    // Clear Conversation Handler
     clearBtn.addEventListener('click', function() {
-        if (confirm('Do you want to reset the conversation? This will clear the current chat history from the screen.')) {
-            // Destroy all active charts
+        if (messageHistory.length === 0) {
+            userInput.focus();
+            return;
+        }
+        if (confirm('Start a new conversation? This will clear the current session from the screen.')) {
             Object.keys(activeCharts).forEach(k => {
                 if (activeCharts[k]) activeCharts[k].destroy();
+                delete activeCharts[k];
             });
             sessionStorage.removeItem(getHistoryKey(sessionId));
             sessionId = generateSessionId();
             sessionStorage.setItem(STORAGE_SESSION_KEY, sessionId);
             initializeChat();
+            userInput.focus();
         }
     });
 
-    // Prompt Starters Handlers
     starterButtons.forEach(function(btn) {
         btn.addEventListener('click', function() {
             const prompt = this.getAttribute('data-prompt');
@@ -2354,7 +1491,25 @@
         });
     });
 
-    // Export Options Listeners
+    drawerPromptButtons.forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            const prompt = this.getAttribute('data-prompt');
+            if (prompt && !isStreaming) {
+                setTelemetryOpen(false);
+                sendMessage(prompt);
+            }
+        });
+    });
+
+    // Export Options Collapsible Section & Listeners
+    if (exportDropdownBtn && exportOptionsList) {
+        exportDropdownBtn.addEventListener('click', function() {
+            const isExpanded = exportDropdownBtn.getAttribute('aria-expanded') === 'true';
+            exportDropdownBtn.setAttribute('aria-expanded', isExpanded ? 'false' : 'true');
+            exportOptionsList.hidden = isExpanded;
+        });
+    }
+
     exportMarkdownBtn.addEventListener('click', function(e) {
         e.preventDefault();
         exportSessionMarkdown();
@@ -2372,6 +1527,7 @@
 
     exportPdfBtn.addEventListener('click', function(e) {
         e.preventDefault();
+        setTelemetryOpen(false);
         window.print();
     });
 
@@ -2388,30 +1544,15 @@
         }
     });
 
-    // 13. Diagnostics / Telemetry Drawer Toggle
-    // The drawer stays permanently in the DOM (see .telemetry-sidebar CSS) so the
-    // telemetry* elements above keep receiving live updates whether it's open or not.
-    // Only the open/closed preference is persisted, in localStorage (distinct from the
-    // per-session chat data above, which intentionally lives in sessionStorage).
+    // 13. Collapsible Utility & Diagnostics Drawer (always collapsed by default)
     function setTelemetryOpen(open) {
         telemetrySidebarEl.classList.toggle('open', open);
         telemetryBackdrop.classList.toggle('open', open);
         telemetryToggleBtn.classList.toggle('active', open);
         telemetryToggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-        try {
-            localStorage.setItem(STORAGE_TELEMETRY_OPEN_KEY, open ? '1' : '0');
-        } catch (e) {
-            console.warn('[AnalyticsChat] Error saving telemetry drawer preference:', e);
-        }
     }
 
-    let telemetryOpenPref = false;
-    try {
-        telemetryOpenPref = localStorage.getItem(STORAGE_TELEMETRY_OPEN_KEY) === '1';
-    } catch (e) {
-        telemetryOpenPref = false;
-    }
-    setTelemetryOpen(telemetryOpenPref);
+    setTelemetryOpen(false);
 
     telemetryToggleBtn.addEventListener('click', function() {
         setTelemetryOpen(!telemetrySidebarEl.classList.contains('open'));

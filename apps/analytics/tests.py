@@ -15,6 +15,7 @@ from apps.analytics.services import (
     get_dashboard_kpis,
     get_forecast_data,
     get_product_performance_series,
+    get_scenario_baseline,
 )
 from apps.analytics.services.kpi_service import (
     CATEGORICAL_PALETTE,
@@ -90,15 +91,16 @@ class AnalyticsTestCase(TestCase):
         response_staff = self.client.get('/analytics/dashboard/')
         self.assertEqual(response_staff.status_code, 200)
         self.assertContains(response_staff, "Management Dashboard")
-        self.assertContains(response_staff, "Forecast & Trends")
+        self.assertContains(response_staff, "Scenario Lab")
         self.assertContains(response_staff, "Data Simulator")
 
     def test_forecast_view(self):
         self.client.force_login(self.staff)
         response = self.client.get('/analytics/forecast/')
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Forecast & Trends")
-        self.assertContains(response, "Projected Next Month Revenue")
+        self.assertContains(response, "Scenario Lab")
+        self.assertContains(response, "Contribution Profit Bridge")
+        self.assertNotContains(response, "Projected Next Month Revenue")
 
     def test_simulator_view(self):
         self.client.force_login(self.staff)
@@ -1290,4 +1292,613 @@ class TestForecastPartialMonthAndDiagnostics(TestCase):
         self.assertEqual(data['cumulative_3m_projected'], 1800.0)
         self.assertEqual(data['confidence_margin'], 0.0)
         self.assertEqual(data['peak_seasonality_month'], 'Mar 2026')
+
+
+class TestScenarioLabBackend(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.user1 = User.objects.create_user(username="scenario_buyer_1", password="password123")
+        cls.user2 = User.objects.create_user(username="scenario_buyer_2", password="password123")
+        cls.staff = User.objects.create_user(username="scenario_staff", password="password123", is_staff=True)
+
+        cls.cat_tech = Category.objects.create(name="Electronics")
+        cls.cat_home = Category.objects.create(name="Home_and_Garden")
+        cls.brand = Brand.objects.create(name="ScenarioBrand")
+        cls.supplier = Supplier.objects.create(name="ScenarioSupplier", country="United States")
+
+        cls.item_laptop = Item.objects.create(
+            title="Laptop Ultra", price=Decimal("600.00"), cost=Decimal("300.00"), stock=20,
+            category=cls.cat_tech, brand=cls.brand, supplier=cls.supplier,
+        )
+        cls.item_monitor = Item.objects.create(
+            title="Studio Monitor", price=Decimal("200.00"), cost=Decimal("100.00"), stock=20,
+            category=cls.cat_tech, brand=cls.brand, supplier=cls.supplier,
+        )
+        cls.item_lamp = Item.objects.create(
+            title="Desk Lamp", price=Decimal("200.00"), cost=Decimal("80.00"), stock=20,
+            category=cls.cat_home, brand=cls.brand, supplier=cls.supplier,
+        )
+
+    def test_scenario_lab_view_and_baseline_api(self):
+        # Anonymous and non-staff rejected.
+        for url in ('/analytics/scenario-lab/', '/analytics/api/scenario-baseline/'):
+            res_anon = self.client.get(url)
+            self.assertEqual(res_anon.status_code, 302)
+            self.assertIn('/login/', res_anon['Location'])
+
+        self.client.force_login(self.user1)
+        for url in ('/analytics/scenario-lab/', '/analytics/api/scenario-baseline/'):
+            res_user = self.client.get(url)
+            self.assertEqual(res_user.status_code, 302)
+            self.assertIn('/login/', res_user['Location'])
+
+        # Staff access succeeds and returns all 20 frozen contract keys.
+        self.client.force_login(self.staff)
+        res_html = self.client.get('/analytics/scenario-lab/')
+        self.assertEqual(res_html.status_code, 200)
+        self.assertContains(res_html, 'Scenario Lab')
+
+        res_api = self.client.get('/analytics/api/scenario-baseline/?scope=all&period=12m')
+        self.assertEqual(res_api.status_code, 200)
+        self.assertEqual(res_api['Content-Type'], 'application/json')
+        data = res_api.json()
+        expected_keys = (
+            'revenue',
+            'cogs',
+            'gross_profit',
+            'gross_margin_pct',
+            'contribution_profit',
+            'contribution_margin_pct',
+            'orders_count',
+            'aov',
+            'shipping_total',
+            'domestic_shipping_total',
+            'international_shipping_total',
+            'domestic_shipping',
+            'international_shipping',
+            'has_shipping_data',
+            'has_domestic_shipping',
+            'has_international_shipping',
+            'abandoned_carts_count',
+            'abandoned_revenue',
+            'first_time_buyers_count',
+            'star_products_count',
+            'active_scope',
+            'active_scope_label',
+            'active_period',
+            'active_period_label',
+            'scope_options',
+            'period_options',
+        )
+        self.assertEqual(len(expected_keys), 26)
+        for key in expected_keys:
+            self.assertIn(key, data)
+        self.assertEqual(set(data.keys()), set(expected_keys))
+        self.assertEqual(data['active_scope'], 'all')
+        self.assertEqual(data['active_period'], '12m')
+        self.assertEqual(
+            [opt['value'] for opt in data['period_options']],
+            ['latest', '6m', '12m', 'all'],
+        )
+
+    def test_scenario_baseline_scopes_stars_and_prorated_shipping(self):
+        frozen_now = _aware_dt(2026, 5, 15, 12)
+        # Complete month April 2026: one multi-category domestic order (total item rev = 1000.00).
+        # Electronics: Laptop (600) + Monitor (200) = 800 (80% -> shipping 400.00)
+        # Home & Garden: Lamp (200) = 200 (20% -> shipping 100.00)
+        o_dom = Order.objects.create(
+            user=self.user1,
+            status=OrderStatus.PAID,
+            shipping_cost=Decimal("500.00"),
+            total=Decimal("1500.00"),
+            ordered_date=_aware_dt(2026, 4, 26, 12),
+        )
+        OrderItem.objects.create(
+            order=o_dom, item=self.item_laptop, quantity=1,
+            unit_price=Decimal("600.00"), unit_cost=Decimal("300.00"), subtotal=Decimal("600.00"),
+        )
+        OrderItem.objects.create(
+            order=o_dom, item=self.item_monitor, quantity=1,
+            unit_price=Decimal("200.00"), unit_cost=Decimal("100.00"), subtotal=Decimal("200.00"),
+        )
+        OrderItem.objects.create(
+            order=o_dom, item=self.item_lamp, quantity=1,
+            unit_price=Decimal("200.00"), unit_cost=Decimal("80.00"), subtotal=Decimal("200.00"),
+        )
+
+        # Pending cart containing only Home & Garden lamp.
+        o_pend = Order.objects.create(
+            user=self.user2,
+            status=OrderStatus.PENDING,
+            total=Decimal("200.00"),
+            ordered_date=_aware_dt(2026, 4, 27, 12),
+        )
+        OrderItem.objects.create(
+            order=o_pend, item=self.item_lamp, quantity=1,
+            unit_price=Decimal("200.00"), unit_cost=Decimal("80.00"), subtotal=Decimal("200.00"),
+        )
+
+        with patch('apps.analytics.services.scenario_service.timezone.now', return_value=frozen_now):
+            res_all = get_scenario_baseline(scope='all', period='12m', use_cache=False)
+            res_tech = get_scenario_baseline(scope='electronics', period='12m', use_cache=False)
+            res_home = get_scenario_baseline(scope='Home & Garden', period='12m', use_cache=False)
+            res_stars = get_scenario_baseline(scope='stars', period='12m', use_cache=False)
+
+        # All store gets full shipping_cost = 500.00.
+        self.assertEqual(res_all['revenue'], 1000.0)
+        self.assertEqual(res_all['cogs'], 480.0)
+        self.assertEqual(res_all['gross_profit'], 520.0)
+        self.assertEqual(res_all['contribution_profit'], 20.0)
+        self.assertEqual(res_all['contribution_margin_pct'], 2.0)
+        self.assertEqual(res_all['shipping_total'], 500.0)
+        self.assertEqual(res_all['domestic_shipping_total'], 500.0)
+        self.assertEqual(res_all['international_shipping_total'], 0.0)
+        self.assertTrue(res_all['has_shipping_data'])
+        self.assertEqual(res_all['abandoned_carts_count'], 1)
+        self.assertEqual(res_all['abandoned_revenue'], 200.0)
+        self.assertEqual(res_all['star_products_count'], 1)
+
+        # Electronics gets 80% of shipping = 400.00 and 0 abandoned carts.
+        self.assertEqual(res_tech['active_scope'], 'Electronics')
+        self.assertEqual(res_tech['revenue'], 800.0)
+        self.assertEqual(res_tech['cogs'], 400.0)
+        self.assertEqual(res_tech['shipping_total'], 400.0)
+        self.assertEqual(res_tech['domestic_shipping_total'], 400.0)
+        self.assertEqual(res_tech['contribution_profit'], 0.0)
+        self.assertEqual(res_tech['contribution_margin_pct'], 0.0)
+        self.assertEqual(res_tech['abandoned_carts_count'], 0)
+        self.assertEqual(res_tech['abandoned_revenue'], 0.0)
+
+        # Home & Garden gets 20% of shipping = 100.00 and 1 abandoned cart.
+        self.assertEqual(res_home['active_scope'], 'Home & Garden')
+        self.assertEqual(res_home['revenue'], 200.0)
+        self.assertEqual(res_home['cogs'], 80.0)
+        self.assertEqual(res_home['shipping_total'], 100.0)
+        self.assertEqual(res_home['contribution_profit'], 20.0)
+        self.assertEqual(res_home['contribution_margin_pct'], 10.0)
+        self.assertEqual(res_home['abandoned_carts_count'], 1)
+        self.assertEqual(res_home['abandoned_revenue'], 200.0)
+
+        # Star Products selects Laptop Ultra (600 >= 20% of 1000 = 200) -> 60% of shipping = 300.00.
+        self.assertEqual(res_stars['active_scope'], 'stars')
+        self.assertEqual(res_stars['star_products_count'], 1)
+        self.assertEqual(res_stars['revenue'], 600.0)
+        self.assertEqual(res_stars['cogs'], 300.0)
+        self.assertEqual(res_stars['gross_profit'], 300.0)
+        self.assertEqual(res_stars['contribution_profit'], 0.0)
+        self.assertEqual(res_stars['contribution_margin_pct'], 0.0)
+        self.assertEqual(res_stars['shipping_total'], 300.0)
+
+    def test_scenario_baseline_excludes_partial_latest_month_and_counts_first_time_buyers(self):
+        frozen_now = _aware_dt(2026, 6, 10, 12)
+        # Repeat buyer (user1): 1 order in May 2026 (complete) + 1 order in June 2026 (partial).
+        for y, m, d, amount, ship in (
+            (2026, 5, 26, Decimal("300.00"), Decimal("500.00")),
+            (2026, 6, 3, Decimal("900.00"), Decimal("2500.00")),
+        ):
+            o = Order.objects.create(
+                user=self.user1,
+                status=OrderStatus.PAID,
+                shipping_cost=ship,
+                total=amount + ship,
+                ordered_date=_aware_dt(y, m, d, 12),
+            )
+            OrderItem.objects.create(
+                order=o, item=self.item_laptop, quantity=1,
+                unit_price=amount, unit_cost=Decimal("100.00"), subtotal=amount,
+            )
+
+        # First-time buyer (user2): 1 lifetime paid order in May 2026.
+        o_first = Order.objects.create(
+            user=self.user2,
+            status=OrderStatus.PAID,
+            shipping_cost=Decimal("2500.00"),
+            total=Decimal("2700.00"),
+            ordered_date=_aware_dt(2026, 5, 27, 12),
+        )
+        OrderItem.objects.create(
+            order=o_first, item=self.item_lamp, quantity=1,
+            unit_price=Decimal("200.00"), unit_cost=Decimal("80.00"), subtotal=Decimal("200.00"),
+        )
+
+        with patch('apps.analytics.services.scenario_service.timezone.now', return_value=frozen_now):
+            res_latest = get_scenario_baseline(scope='all', period='latest', use_cache=False)
+            res_all = get_scenario_baseline(scope='all', period='all', use_cache=False)
+
+        # 'latest' excludes partial June 2026 and picks complete May 2026.
+        self.assertEqual(res_latest['active_period_label'], 'May 2026 (Latest Complete)')
+        self.assertEqual(res_latest['revenue'], 500.0)
+        self.assertEqual(res_latest['orders_count'], 2)
+        self.assertEqual(res_latest['domestic_shipping_total'], 500.0)
+        self.assertEqual(res_latest['international_shipping_total'], 2500.0)
+        self.assertEqual(res_latest['shipping_total'], 3000.0)
+        self.assertEqual(res_latest['contribution_profit'], -2680.0)
+        self.assertEqual(res_latest['contribution_margin_pct'], -536.0)
+        # user1 has 2 lifetime paid orders (excluded), user2 has 1 (included).
+        self.assertEqual(res_latest['first_time_buyers_count'], 1)
+
+        # 'all' includes both May and June orders; user1 still excluded as repeat buyer.
+        self.assertEqual(res_all['active_period_label'], 'All Time')
+        self.assertEqual(res_all['revenue'], 1400.0)
+        self.assertEqual(res_all['orders_count'], 3)
+        self.assertEqual(res_all['international_shipping_total'], 5000.0)
+        self.assertEqual(res_all['first_time_buyers_count'], 1)
+
+    @override_settings(CACHES={'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}})
+    def test_scenario_baseline_cache_hit_and_invalidation(self):
+        cache.clear()
+        now = timezone.now()
+        o1 = Order.objects.create(
+            user=self.user1, status=OrderStatus.PAID, total=200.00, ordered_date=now,
+        )
+        OrderItem.objects.create(
+            order=o1, item=self.item_monitor, quantity=1,
+            unit_price=Decimal("200.00"), unit_cost=Decimal("100.00"), subtotal=Decimal("200.00"),
+        )
+
+        first = get_scenario_baseline(scope='all', period='all')
+        self.assertEqual(first['revenue'], 200.0)
+
+        # Insert a second order; cached payload remains stale until version bump.
+        o2 = Order.objects.create(
+            user=self.user2, status=OrderStatus.PAID, total=600.00, ordered_date=now,
+        )
+        OrderItem.objects.create(
+            order=o2, item=self.item_laptop, quantity=1,
+            unit_price=Decimal("600.00"), unit_cost=Decimal("300.00"), subtotal=Decimal("600.00"),
+        )
+        second_cached = get_scenario_baseline(scope='all', period='all')
+        self.assertEqual(second_cached['revenue'], 200.0)
+
+        invalidate_dashboard_cache()
+        third_fresh = get_scenario_baseline(scope='all', period='all')
+        self.assertEqual(third_fresh['revenue'], 800.0)
+        self.assertEqual(third_fresh['orders_count'], 2)
+
+    def test_scenario_baseline_exposes_split_shipping_keys(self):
+        frozen_now = _aware_dt(2026, 5, 15, 12)
+        o_dom = Order.objects.create(
+            user=self.user1,
+            status=OrderStatus.PAID,
+            shipping_cost=Decimal("500.00"),
+            total=Decimal("1100.00"),
+            ordered_date=_aware_dt(2026, 4, 26, 12),
+        )
+        OrderItem.objects.create(
+            order=o_dom, item=self.item_laptop, quantity=1,
+            unit_price=Decimal("600.00"), unit_cost=Decimal("300.00"), subtotal=Decimal("600.00"),
+        )
+
+        with patch('apps.analytics.services.scenario_service.timezone.now', return_value=frozen_now):
+            res_dom_only = get_scenario_baseline(scope='all', period='12m', use_cache=False)
+
+        self.assertEqual(res_dom_only['domestic_shipping'], 500.0)
+        self.assertEqual(res_dom_only['domestic_shipping_total'], 500.0)
+        self.assertEqual(res_dom_only['international_shipping'], 0.0)
+        self.assertEqual(res_dom_only['international_shipping_total'], 0.0)
+        self.assertTrue(res_dom_only['has_domestic_shipping'])
+        self.assertFalse(res_dom_only['has_international_shipping'])
+
+        o_intl = Order.objects.create(
+            user=self.user2,
+            status=OrderStatus.PAID,
+            shipping_cost=Decimal("2500.00"),
+            total=Decimal("2700.00"),
+            ordered_date=_aware_dt(2026, 4, 27, 12),
+        )
+        OrderItem.objects.create(
+            order=o_intl, item=self.item_lamp, quantity=1,
+            unit_price=Decimal("200.00"), unit_cost=Decimal("80.00"), subtotal=Decimal("200.00"),
+        )
+
+        with patch('apps.analytics.services.scenario_service.timezone.now', return_value=frozen_now):
+            res_both = get_scenario_baseline(scope='all', period='12m', use_cache=False)
+
+        self.assertEqual(res_both['domestic_shipping'], res_both['domestic_shipping_total'])
+        self.assertEqual(res_both['international_shipping'], res_both['international_shipping_total'])
+        self.assertEqual(res_both['domestic_shipping'], 500.0)
+        self.assertEqual(res_both['international_shipping'], 2500.0)
+        self.assertTrue(res_both['has_domestic_shipping'])
+        self.assertTrue(res_both['has_international_shipping'])
+
+    def test_scenario_export_excel_endpoint(self):
+        url = '/analytics/api/scenario-export/excel/'
+
+        # Anonymous POST rejected.
+        res_anon = self.client.post(url, data='{}', content_type='application/json')
+        self.assertEqual(res_anon.status_code, 302)
+        self.assertIn('/login/', res_anon['Location'])
+
+        # Non-staff POST rejected.
+        self.client.force_login(self.user1)
+        res_user = self.client.post(url, data='{}', content_type='application/json')
+        self.assertEqual(res_user.status_code, 302)
+        self.assertIn('/login/', res_user['Location'])
+
+        # Staff invalid JSON / non-object payload rejected with 400.
+        self.client.force_login(self.staff)
+        res_bad = self.client.post(url, data='{invalid-json', content_type='application/json')
+        self.assertEqual(res_bad.status_code, 400)
+        res_list = self.client.post(url, data='[1, 2, 3]', content_type='application/json')
+        self.assertEqual(res_list.status_code, 400)
+
+        # Staff POST with NO saved scenarios -> single sheet 'Scenario Summary'.
+        base_payload = {
+            'scenario_name': '=SUM(A1:A2) Promo Plan',
+            'scope_label': 'Electronics',
+            'period_label': 'Last 12 Months',
+            'assumptions': {
+                'price': 5.0,
+                'volume': -2.0,
+                'cogs': -3.0,
+                'domestic_shipping': 10.0,
+                'international_shipping': 0.0,
+                'recovery': 15.0,
+                'repeat': 8.0,
+            },
+            'baseline': {
+                'revenue': 10000.0,
+                'cogs': 5000.0,
+                'domestic_shipping': 400.0,
+                'international_shipping': 600.0,
+                'gross_profit': 5000.0,
+                'gross_margin_pct': 50.0,
+            },
+            'simulated': {
+                'revenue': 10500.0,
+                'cogs': 4850.0,
+                'domestic_shipping': 440.0,
+                'international_shipping': 600.0,
+                'gross_profit': 5650.0,
+                'gross_margin_pct': 53.8,
+            },
+            'guardrails': [
+                '<b>Margin healthy:</b> +3.8 pp above baseline.',
+                '=CMD|danger guardrail check',
+            ],
+            'saved_scenarios': [],
+        }
+        res_single = self.client.post(
+            url,
+            data=json.dumps(base_payload),
+            content_type='application/json',
+        )
+        self.assertEqual(res_single.status_code, 200)
+        self.assertEqual(
+            res_single['Content-Type'],
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        )
+        self.assertIn('scenario_lab_report_', res_single['Content-Disposition'])
+        self.assertIn('.xlsx', res_single['Content-Disposition'])
+
+        wb_single = load_workbook(io.BytesIO(res_single.content))
+        self.assertEqual(wb_single.sheetnames, ['Scenario Summary'])
+        ws_single = wb_single['Scenario Summary']
+        flat_vals = [
+            cell.value for row in ws_single.iter_rows() for cell in row if cell.value is not None
+        ]
+        self.assertIn('Scenario Lab — What-If P&L Summary', flat_vals)
+        self.assertIn("'=SUM(A1:A2) Promo Plan", flat_vals)
+        self.assertIn('Electronics', flat_vals)
+        self.assertIn('Last 12 Months', flat_vals)
+        self.assertIn('Net Revenue', flat_vals)
+        self.assertIn('COGS', flat_vals)
+        self.assertIn('Domestic Shipping', flat_vals)
+        self.assertIn('International Shipping', flat_vals)
+        self.assertIn('Contribution Profit', flat_vals)
+        self.assertIn('Contribution Margin (%)', flat_vals)
+        self.assertIn(10000.0, flat_vals)
+        self.assertIn(10500.0, flat_vals)
+        # Strict Option A fallback: 10000 - 5000 - 400 - 600 = 4000; 10500 - 4850 - 440 - 600 = 4610
+        self.assertIn(4000.0, flat_vals)
+        self.assertIn(4610.0, flat_vals)
+        self.assertIn('Margin healthy: +3.8 pp above baseline.', flat_vals)
+        self.assertIn("'=CMD|danger guardrail check", flat_vals)
+
+        # Verify P&L Excel number formats and decimal margin storage.
+        pnl_by_label = {}
+        for r in ws_single.iter_rows():
+            if r[0].value in (
+                'Net Revenue',
+                'COGS',
+                'Domestic Shipping',
+                'International Shipping',
+                'Contribution Profit',
+                'Contribution Margin (%)',
+            ):
+                pnl_by_label[r[0].value] = r
+        self.assertEqual(pnl_by_label['Domestic Shipping'][1].value, 400.0)
+        self.assertEqual(pnl_by_label['Domestic Shipping'][2].value, 440.0)
+        self.assertEqual(pnl_by_label['International Shipping'][1].value, 600.0)
+        self.assertEqual(pnl_by_label['Contribution Profit'][1].number_format, '$#,##0.00')
+        self.assertEqual(pnl_by_label['Contribution Profit'][3].number_format, '+$#,##0.00;-$#,##0.00;$0.00')
+        self.assertAlmostEqual(pnl_by_label['Contribution Margin (%)'][1].value, 0.4, places=4)
+        self.assertAlmostEqual(pnl_by_label['Contribution Margin (%)'][2].value, 0.439, places=4)
+        self.assertAlmostEqual(pnl_by_label['Contribution Margin (%)'][3].value, 3.9, places=1)
+        self.assertEqual(pnl_by_label['Contribution Margin (%)'][1].number_format, '0.0%')
+        self.assertEqual(pnl_by_label['Contribution Margin (%)'][2].number_format, '0.0%')
+        self.assertEqual(pnl_by_label['Contribution Margin (%)'][3].number_format, '+0.0" pp";-0.0" pp";0.0" pp"')
+
+        # Staff POST WITH 2 saved scenarios -> two sheets.
+        payload_with_saved = dict(base_payload)
+        payload_with_saved['saved_scenarios'] = [
+            {
+                'name': 'Conservative Lift',
+                'scope_label': 'All Store',
+                'period_label': 'Last 12 Months',
+                'revenue': 11200.0,
+                'contribution_profit': 4800.0,
+                'contribution_margin_pct': 42.9,
+                'profit_delta': 800.0,
+                'profit_delta_pct': 20.0,
+                'assumptions': {
+                    'price': 3.0,
+                    'volume': 1.0,
+                    'cogs': -1.0,
+                    'domestic_shipping': 0.0,
+                    'international_shipping': 0.0,
+                    'recovery': 10.0,
+                    'repeat': 5.0,
+                },
+            },
+            {
+                'name': 'Aggressive Promo',
+                'scope_label': 'Electronics',
+                'period_label': 'Last 6 Months',
+                'revenue': 12500.0,
+                'gross_profit': 5400.0,
+                'gross_margin_pct': 43.2,
+                'profit_delta': 400.0,
+                'profit_delta_pct': 8.0,
+                'assumptions': {
+                    'price': -10.0,
+                    'volume': 20.0,
+                    'cogs': -4.0,
+                    'domestic_shipping': 5.0,
+                    'international_shipping': 2.0,
+                    'recovery': 20.0,
+                    'repeat': 12.0,
+                },
+            },
+        ]
+        res_multi = self.client.post(
+            url,
+            data=json.dumps(payload_with_saved),
+            content_type='application/json',
+        )
+        self.assertEqual(res_multi.status_code, 200)
+        wb_multi = load_workbook(io.BytesIO(res_multi.content))
+        self.assertEqual(wb_multi.sheetnames, ['Scenario Summary', 'Saved Comparison'])
+        ws_cmp = wb_multi['Saved Comparison']
+        cmp_rows = list(ws_cmp.iter_rows(values_only=True))
+        self.assertEqual(len(cmp_rows), 3)
+        self.assertEqual(cmp_rows[0], (
+            'Scenario Name',
+            'Scope',
+            'Period',
+            'Net Revenue ($)',
+            'Contribution Profit ($)',
+            'Contribution Margin (%)',
+            'Profit Delta ($)',
+            'Profit Delta (%)',
+            'Price %',
+            'Volume %',
+            'COGS %',
+            'Dom. Ship %',
+            'Intl. Ship %',
+            'Recovery %',
+            'Repeat %',
+        ))
+        self.assertEqual(cmp_rows[1][0], 'Conservative Lift')
+        self.assertEqual(cmp_rows[1][3], 11200.0)
+        self.assertEqual(cmp_rows[1][4], 4800.0)
+        self.assertAlmostEqual(cmp_rows[1][5], 0.429, places=4)
+        self.assertEqual(ws_cmp.cell(row=2, column=6).number_format, '0.0%')
+        self.assertEqual(cmp_rows[1][6], 800.0)
+        self.assertEqual(ws_cmp.cell(row=2, column=7).number_format, '+$#,##0.00;-$#,##0.00;$0.00')
+        self.assertAlmostEqual(cmp_rows[1][7], 0.2, places=4)
+        # Legacy gross_profit / gross_margin_pct fallback still supported on Sheet 2.
+        self.assertEqual(cmp_rows[2][0], 'Aggressive Promo')
+        self.assertEqual(cmp_rows[2][4], 5400.0)
+        self.assertAlmostEqual(cmp_rows[2][5], 0.432, places=4)
+        self.assertAlmostEqual(cmp_rows[2][8], -0.1, places=4)
+        self.assertAlmostEqual(cmp_rows[2][9], 0.2, places=4)
+
+    def test_scenario_export_pdf_endpoint(self):
+        url = '/analytics/scenario-lab/export-pdf/'
+
+        # Anonymous POST rejected.
+        res_anon = self.client.post(url, data='{}', content_type='application/json')
+        self.assertEqual(res_anon.status_code, 302)
+        self.assertIn('/login/', res_anon['Location'])
+
+        # Non-staff POST rejected.
+        self.client.force_login(self.user1)
+        res_user = self.client.post(url, data='{}', content_type='application/json')
+        self.assertEqual(res_user.status_code, 302)
+        self.assertIn('/login/', res_user['Location'])
+
+        # Invalid JSON / non-object payload rejected with 400.
+        self.client.force_login(self.staff)
+        res_bad = self.client.post(url, data='{invalid-json', content_type='application/json')
+        self.assertEqual(res_bad.status_code, 400)
+        res_list = self.client.post(url, data='[1, 2, 3]', content_type='application/json')
+        self.assertEqual(res_list.status_code, 400)
+
+        # Full payload with waterfall_steps, negative deltas, HTML tags, '&', and >5 guardrails.
+        payload = {
+            'scenario_name': 'Q4 Margin Defense & Promo Plan',
+            'scope_label': 'Home & Garden',
+            'period_label': 'Last 12 Months',
+            'levers': {
+                'price': -4.0,
+                'volume': 12.0,
+                'cogs': -2.5,
+                'domestic_shipping': 8.0,
+                'international_shipping': -5.0,
+                'recovery': 10.0,
+                'repeat': 4.0,
+            },
+            'baseline': {
+                'revenue': 4100000.0,
+                'cogs': 2200000.0,
+                'domestic_shipping': 320000.0,
+                'international_shipping': 180000.0,
+                'contribution_profit': 1400000.0,
+                'contribution_margin_pct': 34.1,
+            },
+            'simulated': {
+                'revenue': 4420000.0,
+                'cogs': 2410000.0,
+                'domestic_shipping': 380000.0,
+                'international_shipping': 170000.0,
+                'contribution_profit': 1460000.0,
+                'contribution_margin_pct': 33.0,
+            },
+            'waterfall_steps': [
+                {'label': 'Baseline', 'value': 1400000.0, 'kind': 'baseline'},
+                {'label': 'Price & Promo', 'value': -164000.0, 'kind': 'delta'},
+                {'label': 'Volume Lift', 'value': 345000.0, 'kind': 'delta'},
+                {'label': 'COGS & Ship', 'value': -121000.0, 'kind': 'delta'},
+                {'label': 'Simulated', 'value': 1460000.0, 'kind': 'total'},
+            ],
+            'guardrails': [
+                {'level': 'warning', 'message': '<b>Margin Compression:</b> -1.1 pp vs baseline & below target.'},
+                'Volume lift assumes +12% conversion elasticity.',
+                'Domestic carrier surcharge exposure remains elevated.',
+                'International lane savings depend on Q4 freight lock.',
+                'Monitor repeat-buyer cohort retention monthly.',
+                'Extra guardrail note that must not push PDF onto page 2.',
+                'Second extra guardrail note for single-page stress test.',
+            ],
+        }
+        res_pdf = self.client.post(url, data=json.dumps(payload), content_type='application/json')
+        self.assertEqual(res_pdf.status_code, 200)
+        self.assertEqual(res_pdf['Content-Type'], 'application/pdf')
+        self.assertTrue(res_pdf['Content-Disposition'].startswith('attachment; filename="scenario_lab_brief_'))
+        self.assertTrue(res_pdf['Content-Disposition'].endswith('.pdf"'))
+        self.assertTrue(res_pdf.content.startswith(b'%PDF-'))
+        self.assertGreater(len(res_pdf.content), 1000)
+        # Ensure single-page A4 document (ReportLab writes /Count 1 on the Pages dictionary).
+        self.assertIn(b'/Count 1', res_pdf.content)
+
+        # Minimal empty payload and negative-profit fallback payload must also succeed on 1 page.
+        res_empty = self.client.post(url, data='{}', content_type='application/json')
+        self.assertEqual(res_empty.status_code, 200)
+        self.assertTrue(res_empty.content.startswith(b'%PDF-'))
+        self.assertGreater(len(res_empty.content), 1000)
+        self.assertIn(b'/Count 1', res_empty.content)
+
+        neg_payload = {
+            'name': 'Downside Stress Test',
+            'scope': 'Electronics',
+            'period': 'Last 6 Months',
+            'baseline': {'revenue': 50000.0, 'cogs': 30000.0, 'shipping': 5000.0},
+            'simulated': {'revenue': 40000.0, 'cogs': 32000.0, 'shipping': 12000.0},
+        }
+        res_neg = self.client.post(url, data=json.dumps(neg_payload), content_type='application/json')
+        self.assertEqual(res_neg.status_code, 200)
+        self.assertTrue(res_neg.content.startswith(b'%PDF-'))
+        self.assertGreater(len(res_neg.content), 1000)
+        self.assertIn(b'/Count 1', res_neg.content)
 

@@ -572,7 +572,9 @@ def generate_dataset_pipeline(config_override: dict = None, seed: int = None, co
                     else:
                         discount = round(min(500.0, subtotal * 0.25), 2)
 
-                shipping_cost = 2500.0 if is_intl else 500.0
+                shipping_cost = float(
+                    settings.INTERNATIONAL_SHIPPING_COST if is_intl else settings.DOMESTIC_SHIPPING_COST
+                )
                 total = max(0.0, subtotal + shipping_cost - discount)
 
                 chunk_orders.append(Order(

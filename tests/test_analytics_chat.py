@@ -401,3 +401,32 @@ console.log(JSON.stringify({{
         assert complex_res["italicTagsCount"] >= 3
         assert complex_res["ulCount"] >= 1
         assert complex_res["olCount"] >= 1
+
+    def test_bi_assistant_unified_branding_and_redesign_structure(self, client, staff_member):
+        """
+        Verify Iteration 1 redesign contracts:
+        - Unified 'BI Assistant' naming and minimalist SVG icon (no 'AI Copilot', robot, brain, or wave emoji).
+        - Clean empty state hero, floating composer, utility panel, and no character counter.
+        """
+        client.force_login(staff_member)
+        response = client.get(reverse("analytics:ai_chat"))
+        assert response.status_code == 200
+        html = response.content.decode("utf-8")
+
+        assert "<title>BI Assistant | Analytics Portal</title>" in html
+        assert 'data-tooltip="BI Assistant"' in html
+        assert 'aria-label="BI Assistant"' in html
+        assert "bi-assistant-icon" in html
+
+        for forbidden in ("AI Copilot", "fa-robot", "fa-brain", "👋", 'id="charCount"'):
+            assert forbidden not in html, f"Unexpected legacy artifact found: {forbidden}"
+
+        for marker in (
+            'id="biChatShell"',
+            'id="biEmptyHero"',
+            'class="bi-composer"',
+            'static/css/views/ai_chat.css',
+            'class="bi-drawer-section"',
+            'class="bi-drawer-action bi-drawer-prompt"',
+        ):
+            assert marker in html, f"Missing Iteration 1 redesign marker: {marker}"

@@ -1,0 +1,1171 @@
+/*
+ * static/css/views/ai_chat.css
+ *
+ * View-scoped styles for the BI Assistant full-bleed chat canvas.
+ * Adheres strictly to DESIGN.md ("Sober, Analytical & Anti-AI Slop"):
+ * borderless tonal elevation, tokens.css variables, zero decorative glow,
+ * optimal centered reading column, and collapsible utility drawer.
+ */
+
+:root {
+    --chat-col-max: 800px;
+}
+
+/* ==========================================================================
+   Full-Bleed Canvas Override
+   ========================================================================== */
+.container-analytics {
+    max-width: none;
+    padding: 0;
+    margin: 0;
+}
+
+.bi-chat-shell {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+    width: 100%;
+    background-color: var(--bg-canvas);
+    overflow: hidden;
+}
+
+/* ==========================================================================
+   Minimal Floating Top-Right Controls
+   ========================================================================== */
+.bi-chat-topbar {
+    position: absolute;
+    top: 14px;
+    right: 20px;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.bi-icon-btn {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: none;
+    border-radius: var(--radius-sm);
+    background-color: transparent;
+    color: var(--text-secondary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+    transition: background-color var(--ease-ui), color var(--ease-ui);
+}
+
+.bi-icon-btn:hover {
+    background-color: var(--bg-elevated);
+    color: var(--text-primary);
+}
+
+.bi-icon-btn.active {
+    background-color: var(--accent-primary-muted);
+    color: var(--accent-primary);
+}
+
+.bi-assistant-icon {
+    display: block;
+    flex-shrink: 0;
+}
+
+/* ==========================================================================
+   Main Canvas — Empty State vs. Active Conversation State
+   ========================================================================== */
+.bi-chat-main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+    position: relative;
+}
+
+/* Empty State */
+.bi-chat-shell.is-empty .bi-chat-main {
+    justify-content: center;
+    padding: 56px 0 36px;
+    overflow-y: auto;
+}
+
+.bi-chat-shell.is-empty .chat-history {
+    display: none;
+}
+
+.bi-empty-hero {
+    width: 100%;
+    max-width: var(--chat-col-max);
+    margin: 0 auto 24px;
+    padding-inline: 24px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.bi-empty-hero__mark {
+    width: 40px;
+    height: 40px;
+    border-radius: var(--radius-md);
+    background-color: var(--accent-primary-muted);
+    color: var(--accent-primary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 16px;
+}
+
+.bi-empty-hero__mark .bi-assistant-icon {
+    width: 20px;
+    height: 20px;
+}
+
+.bi-empty-hero__title {
+    margin: 0 0 8px;
+    font-family: var(--font-sans);
+    font-size: 24px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.25;
+    color: var(--text-primary);
+}
+
+.bi-empty-hero__subtitle {
+    margin: 0;
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--text-secondary);
+    max-width: 520px;
+}
+
+/* Active State */
+.bi-chat-shell.is-active .bi-empty-hero {
+    display: none;
+}
+
+.bi-chat-shell.is-active .bi-chat-main {
+    justify-content: flex-start;
+}
+
+.chat-history {
+    flex: 1;
+    width: 100%;
+    overflow-y: auto;
+    padding: 56px max(24px, calc((100% - var(--chat-col-max)) / 2)) 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    scroll-behavior: smooth;
+}
+
+.chat-history::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+.chat-history::-webkit-scrollbar-thumb {
+    background: var(--bg-active);
+    border-radius: var(--radius-full);
+}
+
+.chat-history::-webkit-scrollbar-thumb:hover {
+    background: var(--text-muted);
+}
+
+/* ==========================================================================
+   Floating Rounded Input Composer
+   ========================================================================== */
+.bi-composer-dock {
+    width: 100%;
+    padding: 0 24px;
+    flex-shrink: 0;
+    position: relative;
+    z-index: 10;
+}
+
+.bi-chat-shell.is-active .bi-composer-dock {
+    padding: 16px 24px 22px;
+    background: linear-gradient(to top, var(--bg-canvas) 68%, rgba(9, 9, 12, 0));
+}
+
+.bi-composer {
+    width: 100%;
+    max-width: var(--chat-col-max);
+    margin: 0 auto;
+    background-color: var(--bg-surface);
+    border: none;
+    border-radius: 16px;
+    padding: 10px 10px 10px 16px;
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+    transition: background-color var(--ease-ui), box-shadow var(--ease-ui);
+}
+
+.bi-composer:focus-within {
+    background-color: var(--bg-elevated);
+    box-shadow: 0 0 0 1px rgba(91, 141, 239, 0.45);
+}
+
+.bi-composer__input {
+    flex: 1;
+    background: transparent;
+    border: none;
+    outline: none;
+    box-shadow: none;
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+    resize: none;
+    min-height: 24px;
+    max-height: 160px;
+    padding: 5px 0;
+    overflow-y: auto;
+}
+
+.bi-composer__input::placeholder {
+    color: var(--text-muted);
+}
+
+.bi-composer__input:focus,
+.bi-composer__input:focus-visible {
+    outline: none;
+    box-shadow: none;
+}
+
+.bi-composer__input:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.bi-composer__send {
+    width: 34px;
+    height: 34px;
+    border-radius: var(--radius-full);
+    border: none;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    background-color: var(--accent-primary);
+    color: var(--bg-canvas);
+    cursor: pointer;
+    transition: background-color var(--ease-ui), color var(--ease-ui), opacity var(--ease-ui), transform var(--ease-ui);
+}
+
+.bi-composer__send:hover:not(:disabled) {
+    background-color: var(--accent-primary-hover);
+    transform: translateY(-1px);
+}
+
+.bi-composer__send:disabled {
+    background-color: var(--bg-active);
+    color: var(--text-muted);
+    cursor: not-allowed;
+    opacity: 0.7;
+    transform: none;
+}
+
+/* ==========================================================================
+   Suggested Business Questions (Understated Pills Beneath Composer)
+   ========================================================================== */
+.prompt-starters-section {
+    width: 100%;
+    max-width: var(--chat-col-max);
+    margin: 16px auto 0;
+    padding-inline: 24px;
+    background: transparent;
+    border: none;
+    flex-shrink: 0;
+    max-height: 260px;
+    opacity: 1;
+    overflow: hidden;
+    transition: max-height 0.22s ease, opacity 0.18s ease, margin 0.22s ease, padding 0.22s ease;
+}
+
+.prompt-starters-section.is-collapsed {
+    max-height: 0;
+    opacity: 0;
+    margin: 0 auto;
+    padding-top: 0;
+    padding-bottom: 0;
+    pointer-events: none;
+}
+
+.prompt-starters-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.btn-starter {
+    background-color: var(--bg-surface);
+    border: none;
+    border-radius: var(--radius-sm);
+    color: var(--text-secondary);
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    line-height: 1.35;
+    padding: 10px 13px;
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    transition: background-color var(--ease-ui), color var(--ease-ui);
+}
+
+.btn-starter:hover {
+    background-color: var(--bg-elevated);
+    color: var(--text-primary);
+}
+
+.btn-starter i {
+    color: var(--text-muted);
+    font-size: 12px;
+    flex-shrink: 0;
+    transition: color var(--ease-ui);
+}
+
+.btn-starter:hover i {
+    color: var(--accent-primary);
+}
+
+/* ==========================================================================
+   Message Rows & Avatars
+   ========================================================================== */
+.message-row {
+    display: flex;
+    gap: 12px;
+    max-width: 100%;
+    animation: biFadeInMsg 0.18s ease-out;
+}
+
+@keyframes biFadeInMsg {
+    from { opacity: 0; transform: translateY(5px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.message-row.user {
+    align-self: flex-end;
+    max-width: 78%;
+}
+
+.message-row.bot {
+    align-self: flex-start;
+    width: 100%;
+}
+
+.message-body {
+    min-width: 0;
+}
+
+.message-row.bot .message-body {
+    flex: 1;
+}
+
+.avatar-icon {
+    width: 26px;
+    height: 26px;
+    border-radius: var(--radius-sm);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    flex-shrink: 0;
+    margin-top: 2px;
+}
+
+.avatar-bot {
+    background-color: var(--accent-primary-muted);
+    color: var(--accent-primary);
+}
+
+.avatar-bot .bi-assistant-icon {
+    width: 15px;
+    height: 15px;
+}
+
+.avatar-error {
+    background-color: var(--semantic-negative-bg);
+    color: var(--semantic-negative);
+}
+
+.message-content {
+    background-color: transparent;
+    padding: 2px 0;
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.65;
+    word-break: break-word;
+}
+
+.message-content.typing-bubble {
+    background-color: var(--bg-surface);
+    border-radius: var(--radius-md);
+    padding: 8px 14px;
+    display: inline-block;
+}
+
+.message-row.user .message-content {
+    background-color: var(--bg-elevated);
+    color: var(--text-primary);
+    border-radius: 14px;
+    padding: 10px 15px;
+    min-width: 44px;
+}
+
+.message-row.error .message-content {
+    background-color: var(--semantic-negative-bg);
+    border-radius: var(--radius-md);
+    padding: 12px 15px;
+    color: var(--text-primary);
+}
+
+.message-meta {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-top: 5px;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+
+.message-row.user .message-meta {
+    justify-content: flex-end;
+}
+
+/* ==========================================================================
+   Markdown Content, Code Blocks, Tables & Charts
+   ========================================================================== */
+.message-content p {
+    margin-bottom: 10px;
+}
+
+.message-content p:last-child {
+    margin-bottom: 0;
+}
+
+.message-content strong {
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.message-content em {
+    font-style: italic;
+    color: var(--text-secondary);
+}
+
+.message-content ul,
+.message-content ol {
+    margin: 6px 0 8px 20px;
+    padding-left: 0;
+}
+
+.message-content li {
+    margin-bottom: 4px;
+}
+
+.message-content a {
+    color: var(--accent-primary);
+    text-decoration: underline;
+}
+
+.message-content a:hover {
+    color: var(--accent-primary-hover);
+}
+
+.message-content code.inline-code {
+    background-color: var(--bg-elevated);
+    color: var(--accent-primary-hover);
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+}
+
+.message-content .code-block-wrapper {
+    margin: 12px 0;
+    background-color: var(--bg-surface);
+    border: none;
+    border-radius: var(--radius-md);
+    overflow: hidden;
+}
+
+.message-content .code-block-header {
+    background-color: var(--bg-elevated);
+    padding: 7px 12px;
+    font-size: 11px;
+    font-family: var(--font-mono);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-secondary);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.message-content .copy-code-btn {
+    background: transparent;
+    border: none;
+    color: var(--text-secondary);
+    font-family: var(--font-sans);
+    font-size: 11.5px;
+    padding: 3px 8px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background-color var(--ease-ui), color var(--ease-ui);
+}
+
+.message-content .copy-code-btn:hover {
+    background-color: var(--bg-active);
+    color: var(--text-primary);
+}
+
+.message-content pre {
+    margin: 0;
+    padding: 12px 14px;
+    overflow-x: auto;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--text-primary);
+    line-height: 1.5;
+}
+
+/* Interactive Data Table Card (Borderless Surface) */
+.table-container-card {
+    margin: 14px 0;
+    background-color: var(--bg-surface);
+    border: none;
+    border-radius: var(--radius-md);
+    overflow: hidden;
+}
+
+.table-toolbar {
+    background-color: var(--bg-surface);
+    border-bottom: 1px solid var(--border-subtle);
+    padding: 9px 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.table-toolbar-title {
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.table-toolbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.btn-table-action {
+    background-color: var(--bg-elevated);
+    border: none;
+    color: var(--text-secondary);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 5px 10px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: background-color var(--ease-ui), color var(--ease-ui);
+}
+
+.btn-table-action:hover {
+    background-color: var(--bg-active);
+    color: var(--text-primary);
+}
+
+.btn-table-action.btn-table-chart {
+    background-color: var(--accent-primary-muted);
+    color: var(--accent-primary);
+}
+
+.btn-table-action.btn-table-chart:hover {
+    background-color: var(--accent-primary);
+    color: var(--bg-canvas);
+}
+
+.message-content .table-responsive {
+    margin: 0;
+    border: none;
+    border-radius: 0;
+    overflow-x: auto;
+    overflow-y: auto;
+    max-height: 360px;
+    background-color: var(--bg-surface);
+}
+
+.message-content .table-responsive::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+.message-content .table-responsive::-webkit-scrollbar-thumb {
+    background: var(--bg-active);
+    border-radius: var(--radius-full);
+}
+
+.message-content .table-custom {
+    width: 100%;
+    margin-bottom: 0;
+    font-size: 12.5px;
+    border-collapse: collapse;
+    white-space: nowrap;
+}
+
+.message-content .table-custom th {
+    background-color: var(--bg-surface);
+    color: var(--text-secondary);
+    font-family: var(--font-sans);
+    font-weight: 500;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    padding: 9px 14px;
+    border-bottom: 1px solid var(--border-subtle);
+    position: sticky;
+    top: 0;
+    z-index: 1;
+}
+
+.message-content .table-custom td {
+    padding: 9px 14px;
+    border-bottom: 1px solid var(--border-subtle);
+    color: var(--text-primary);
+    font-size: 12.5px;
+}
+
+.message-content .table-custom td.text-end,
+.message-content .table-custom th.text-end {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+}
+
+.message-content .table-custom tr:last-child td {
+    border-bottom: none;
+}
+
+.message-content .table-custom tr:hover td {
+    background-color: var(--bg-elevated);
+}
+
+/* Inline Chart View */
+.chart-view-content {
+    padding: 14px;
+    background-color: var(--bg-surface);
+}
+
+.chart-controls-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.chart-type-selector {
+    display: inline-flex;
+    background-color: var(--bg-elevated);
+    padding: 2px;
+    border-radius: var(--radius-sm);
+    gap: 2px;
+}
+
+.chart-type-selector .btn {
+    font-family: var(--font-sans);
+    font-size: 11.5px;
+    font-weight: 500;
+    padding: 4px 9px;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--text-secondary);
+}
+
+.chart-type-selector .btn:hover {
+    background-color: var(--bg-active);
+    color: var(--text-primary);
+}
+
+.chart-type-selector .btn.active {
+    background-color: var(--bg-active);
+    color: var(--accent-primary);
+}
+
+.btn-switch-to-table {
+    font-family: var(--font-sans);
+    font-size: 11.5px;
+    font-weight: 500;
+    padding: 5px 10px;
+    border: none;
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-elevated);
+    color: var(--text-secondary);
+}
+
+.btn-switch-to-table:hover {
+    background-color: var(--bg-active);
+    color: var(--text-primary);
+}
+
+.chart-canvas-wrapper {
+    position: relative;
+    height: 260px;
+    width: 100%;
+    background-color: var(--bg-elevated);
+    border: none;
+    border-radius: var(--radius-sm);
+    padding: 10px;
+}
+
+.direct-chart-box {
+    margin: 14px 0;
+    background-color: var(--bg-surface);
+    border: none;
+    border-radius: var(--radius-md);
+    padding: 14px;
+}
+
+.direct-chart-box__title {
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-secondary);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 10px;
+}
+
+/* ==========================================================================
+   Streaming Cursor & Typing Indicator
+   ========================================================================== */
+.streaming-cursor {
+    display: inline-block;
+    width: 6px;
+    height: 14px;
+    background-color: var(--accent-primary);
+    vertical-align: -2px;
+    margin-left: 3px;
+    border-radius: 1px;
+    animation: biStreamBlink 0.8s infinite;
+}
+
+@keyframes biStreamBlink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0; }
+}
+
+.typing-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 6px;
+}
+
+.typing-dots span {
+    width: 5px;
+    height: 5px;
+    background-color: var(--text-muted);
+    border-radius: 50%;
+    animation: biTypingBounce 1.4s infinite ease-in-out both;
+}
+
+.typing-dots span:nth-child(1) { animation-delay: -0.32s; }
+.typing-dots span:nth-child(2) { animation-delay: -0.16s; }
+.typing-dots span:nth-child(3) { animation-delay: 0; }
+
+@keyframes biTypingBounce {
+    0%, 80%, 100% { transform: scale(0.4); opacity: 0.35; }
+    40% { transform: scale(1); opacity: 1; }
+}
+
+/* ==========================================================================
+   Collapsible Utility & Diagnostics Drawer
+   ========================================================================== */
+.telemetry-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.5);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+    z-index: 140;
+}
+
+.telemetry-backdrop.open {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.telemetry-sidebar {
+    position: fixed;
+    inset-block: 0;
+    right: 0;
+    width: 348px;
+    max-width: 100vw;
+    background-color: var(--bg-surface);
+    border-left: 1px solid var(--border-structural);
+    padding: 20px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    transform: translateX(100%);
+    transition: transform 0.2s ease;
+    z-index: 150;
+}
+
+.telemetry-sidebar.open {
+    transform: translateX(0);
+}
+
+.telemetry-drawer-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.telemetry-drawer-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.telemetry-drawer-brand__icon {
+    width: 30px;
+    height: 30px;
+    border-radius: var(--radius-sm);
+    background-color: var(--accent-primary-muted);
+    color: var(--accent-primary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.telemetry-drawer-brand__icon .bi-assistant-icon {
+    width: 15px;
+    height: 15px;
+}
+
+.telemetry-drawer-brand__title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-primary);
+    line-height: 1.25;
+}
+
+.telemetry-drawer-brand__subtitle {
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    line-height: 1.3;
+}
+
+.btn-drawer-close {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: none;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-secondary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color var(--ease-ui), color var(--ease-ui);
+}
+
+.btn-drawer-close:hover {
+    background-color: var(--bg-elevated);
+    color: var(--text-primary);
+}
+
+.bi-drawer-section {
+    background-color: var(--bg-elevated);
+    border: none;
+    border-radius: var(--radius-md);
+    padding: 14px 16px;
+}
+
+.telemetry-title {
+    font-family: var(--font-sans);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-secondary);
+    font-weight: 500;
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.bi-drawer-collapse-btn {
+    width: 100%;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+}
+
+.bi-drawer-collapse-btn:hover {
+    color: var(--text-primary);
+}
+
+.bi-drawer-collapse-btn .bi-chevron {
+    font-size: 10px;
+    transition: transform var(--ease-ui);
+}
+
+.bi-drawer-collapse-btn[aria-expanded="false"] .bi-chevron {
+    transform: rotate(-90deg);
+}
+
+.bi-drawer-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-top: 10px;
+}
+
+.bi-drawer-action {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 8px 10px;
+    border: none;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    line-height: 1.35;
+    text-decoration: none;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color var(--ease-ui), color var(--ease-ui);
+}
+
+.bi-drawer-action:hover {
+    background-color: var(--bg-active);
+    color: var(--text-primary);
+}
+
+.bi-drawer-action i {
+    width: 14px;
+    text-align: center;
+    font-size: 12px;
+    color: var(--text-muted);
+    flex-shrink: 0;
+}
+
+.bi-drawer-action:hover i {
+    color: var(--accent-primary);
+}
+
+.bi-drawer-divider {
+    height: 1px;
+    background-color: var(--border-subtle);
+    margin: 4px 0;
+}
+
+.telemetry-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+    padding: 7px 0;
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.telemetry-item:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+}
+
+.telemetry-label {
+    color: var(--text-secondary);
+}
+
+.telemetry-val {
+    color: var(--text-primary);
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-weight: 500;
+    text-align: right;
+}
+
+/* Gateway Status Indicator (Desaturated, Zero Glow) */
+.status-badge-online {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--text-secondary);
+    font-weight: 500;
+}
+
+.status-badge-online.is-online {
+    color: var(--semantic-positive);
+}
+
+.status-badge-online.is-offline {
+    color: var(--semantic-negative);
+}
+
+.status-badge-online.is-streaming {
+    color: var(--accent-primary);
+}
+
+.status-dot {
+    width: 7px;
+    height: 7px;
+    background-color: var(--text-muted);
+    border-radius: 50%;
+    display: inline-block;
+    flex-shrink: 0;
+}
+
+.status-dot.is-online {
+    background-color: var(--semantic-positive);
+}
+
+.status-dot.is-offline {
+    background-color: var(--semantic-negative);
+}
+
+.status-dot.streaming {
+    background-color: var(--accent-primary);
+    animation: biPulseStream 1.1s infinite ease-in-out;
+}
+
+@keyframes biPulseStream {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+}
+
+.bi-status-pill {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.05em;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background-color: var(--bg-active);
+    color: var(--text-secondary);
+}
+
+/* ==========================================================================
+   Responsive Adjustments
+   ========================================================================== */
+@media (max-width: 767.98px) {
+    .bi-shell-main {
+        padding-bottom: 0;
+    }
+
+    .bi-chat-shell {
+        height: calc(100vh - var(--mobile-nav-height));
+        height: calc(100dvh - var(--mobile-nav-height));
+    }
+
+    .bi-chat-topbar {
+        top: 10px;
+        right: 12px;
+    }
+
+    .bi-icon-btn {
+        width: 40px;
+        height: 40px;
+    }
+
+    .bi-chat-shell.is-empty .bi-chat-main {
+        padding: 52px 0 24px;
+    }
+
+    .bi-empty-hero {
+        padding-inline: 16px;
+        margin-bottom: 20px;
+    }
+
+    .bi-empty-hero__title {
+        font-size: 21px;
+    }
+
+    .bi-empty-hero__subtitle {
+        font-size: 13px;
+    }
+
+    .chat-history {
+        padding: 54px 16px 20px;
+    }
+
+    .bi-composer-dock,
+    .bi-chat-shell.is-active .bi-composer-dock {
+        padding: 10px 16px 14px;
+    }
+
+    .prompt-starters-section {
+        padding-inline: 16px;
+    }
+
+    .message-row.user {
+        max-width: 88%;
+    }
+}
+
+@media (max-width: 560px) {
+    .prompt-starters-grid {
+        grid-template-columns: 1fr;
+    }
+}

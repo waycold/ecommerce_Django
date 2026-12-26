@@ -57,13 +57,18 @@ class Profile(models.Model):
         return reverse("orders:edit_profile", kwargs={'username': self.user.username})
 
 
+def default_domestic_shipping_cost():
+    """Return the configured domestic shipping cost for new orders."""
+    return settings.DOMESTIC_SHIPPING_COST
+
+
 class Order(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     status = models.CharField(max_length=20, choices=OrderStatus.choices, default=OrderStatus.PENDING)
     payment_method = models.CharField(max_length=30, choices=PaymentMethod.choices, default=PaymentMethod.CREDIT_CARD, null=True, blank=True)
     discount_code = models.CharField(max_length=50, null=True, blank=True)
     discount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
-    shipping_cost = models.DecimalField(max_digits=10, decimal_places=2, default=500.00)
+    shipping_cost = models.DecimalField(max_digits=10, decimal_places=2, default=default_domestic_shipping_cost)
     total = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     start_date = models.DateTimeField(auto_now_add=True)
     ordered_date = models.DateTimeField(null=True, blank=True)
@@ -85,11 +90,11 @@ class Order(models.Model):
     def recalculate_shipping_cost(self):
         try:
             if hasattr(self.user, 'profile') and self.user.profile and self.user.profile.is_international():
-                self.shipping_cost = Decimal('2500.00')
+                self.shipping_cost = settings.INTERNATIONAL_SHIPPING_COST
             else:
-                self.shipping_cost = Decimal('500.00')
+                self.shipping_cost = settings.DOMESTIC_SHIPPING_COST
         except Exception:
-            self.shipping_cost = Decimal('500.00')
+            self.shipping_cost = settings.DOMESTIC_SHIPPING_COST
         return self.shipping_cost
 
     def recalculate_discount(self):

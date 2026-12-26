@@ -6,6 +6,7 @@ Base settings common to all environments (local, testing, production).
 
 import os
 import sys
+from decimal import Decimal
 from pathlib import Path
 from decouple import config
 import dj_database_url
@@ -195,3 +196,7 @@ JWT_SECRET_KEY = os.environ.get(
     'JWT_SECRET_KEY',
     config('JWT_SECRET_KEY', default=SECRET_KEY)
 )
+
+# --- Shipping Costs ---
+DOMESTIC_SHIPPING_COST = Decimal('500.00')
+INTERNATIONAL_SHIPPING_COST = Decimal('2500.00')

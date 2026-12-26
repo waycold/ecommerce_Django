@@ -2,7 +2,7 @@
 apps/analytics/views.py
 
 Web Presentation Layer & API Endpoints for the Analytics module.
-Contains distinct views for Dashboard, Forecast & Trends, Data Simulator, and AI Chat Assistant.
+Contains distinct views for Dashboard, Scenario Lab, Data Simulator, and AI Chat Assistant.
 """
 
 import json
@@ -17,6 +17,9 @@ from apps.analytics.services import (
     get_product_performance_series,
     export_sales_to_excel,
     get_forecast_data,
+    get_scenario_baseline,
+    export_scenario_to_excel,
+    export_scenario_to_pdf,
     get_simulator_config,
     save_simulator_config,
     start_async_dataset_generation,
@@ -105,23 +108,69 @@ class ProductPerformanceView(View):
 
 
 @method_decorator(staff_member_required(login_url='login'), name='dispatch')
-class ForecastView(View):
+class ScenarioLabView(View):
     """
-    Forecast & Trends analytics view.
-    Renders time-series sales predictions, seasonality, and category distribution.
+    Scenario Lab analytics view (replaces legacy Forecast & Trends).
+    Renders interactive what-if profit simulations grounded in real DB baselines.
     """
-    template_name = 'analytics/forecast.html'
+    template_name = 'analytics/scenario_lab.html'
 
     def get(self, request):
-        forecast_data = get_forecast_data()
+        scope = request.GET.get('scope') or 'all'
+        period = request.GET.get('period') or '12m'
+        baseline = get_scenario_baseline(scope=scope, period=period)
         context = {
-            'forecast_data': forecast_data,
-            'forecast_data_json': json.dumps(forecast_data),
+            'baseline': baseline,
+            'baseline_json': json.dumps(baseline),
         }
         return render(request, self.template_name, context)
 
 
-AnalyticsForecastView = ForecastView
+@method_decorator(staff_member_required(login_url='login'), name='dispatch')
+class ScenarioBaselineView(View):
+    """
+    API endpoint returning real database baseline metrics for Scenario Lab scopes and periods.
+    """
+    def get(self, request):
+        scope = request.GET.get('scope') or 'all'
+        period = request.GET.get('period') or '12m'
+        return JsonResponse(get_scenario_baseline(scope=scope, period=period))
+
+
+@method_decorator(staff_member_required(login_url='login'), name='dispatch')
+class ScenarioExportExcelView(View):
+    """
+    Exports the active Scenario Lab state (and optional saved comparison scenarios)
+    as a formatted multi-sheet Excel (.xlsx) workbook.
+    """
+    def post(self, request):
+        try:
+            body = json.loads(request.body.decode('utf-8')) if request.body else {}
+            if not isinstance(body, dict):
+                return JsonResponse({'status': 'error', 'message': 'Expected JSON object payload.'}, status=400)
+        except (ValueError, UnicodeDecodeError):
+            return JsonResponse({'status': 'error', 'message': 'Invalid JSON payload.'}, status=400)
+        return export_scenario_to_excel(body)
+
+
+@method_decorator(staff_member_required(login_url='login'), name='dispatch')
+class ScenarioExportPdfView(View):
+    """
+    Exports the active Scenario Lab simulation as a crisp single-page A4
+    light-mode executive PDF brief with a vector waterfall chart.
+    """
+    def post(self, request):
+        try:
+            body = json.loads(request.body.decode('utf-8')) if request.body else {}
+            if not isinstance(body, dict):
+                return JsonResponse({'status': 'error', 'message': 'Expected JSON object payload.'}, status=400)
+        except (ValueError, UnicodeDecodeError):
+            return JsonResponse({'status': 'error', 'message': 'Invalid JSON payload.'}, status=400)
+        return export_scenario_to_pdf(body)
+
+
+ForecastView = ScenarioLabView
+AnalyticsForecastView = ScenarioLabView
 
 
 @method_decorator(staff_member_required(login_url='login'), name='dispatch')

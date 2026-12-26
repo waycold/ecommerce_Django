@@ -23,9 +23,10 @@ httpx==0.28.1
 # --- Data Processing & Export ---
 pandas==2.2.0
 openpyxl==3.1.2
+reportlab==5.2.0
 
 # --- Media & File Handling ---
-Pillow==10.4.0
+Pillow==13.0.0
 
 # --- Persistent Media Storage (Cloudinary, production only) ---
 # Render's web dyno disk is ephemeral -- product/profile images stored on it

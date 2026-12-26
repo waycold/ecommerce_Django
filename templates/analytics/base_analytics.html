@@ -15,7 +15,7 @@
     <!-- Chart.js CDN & Shared Chart Theme -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="{% static 'js/chartTheme.js' %}?v=2.3"></script>
-    <!-- Legacy styles retained for Forecast & Trends, Data Simulator, and AI Copilot -->
+    <!-- Legacy styles retained for Forecast & Trends, Data Simulator, and BI Assistant -->
     <style>
         .text-xs { font-size: 12px; }
         .text-2xs { font-size: 11px; }
@@ -317,17 +317,22 @@
                 <i class="fa-solid fa-table-cells-large" aria-hidden="true"></i>
                 <span class="visually-hidden">Dashboard</span>
             </a>
-            <a href="{% url 'analytics:forecast' %}" class="bi-rail-link nav-link-custom {% if request.resolver_match.url_name == 'forecast' %}active{% endif %}" data-tooltip="Forecast &amp; Trends" aria-label="Forecast &amp; Trends">
-                <i class="fa-solid fa-chart-line" aria-hidden="true"></i>
-                <span class="visually-hidden">Forecast &amp; Trends</span>
+            <a href="{% url 'analytics:scenario_lab' %}" class="bi-rail-link nav-link-custom {% if request.resolver_match.url_name == 'scenario_lab' or request.resolver_match.url_name == 'forecast' %}active{% endif %}" data-tooltip="Scenario Lab" aria-label="Scenario Lab">
+                <i class="fa-solid fa-flask" aria-hidden="true"></i>
+                <span class="visually-hidden">Scenario Lab</span>
             </a>
             <a href="{% url 'analytics:simulator' %}" class="bi-rail-link nav-link-custom {% if request.resolver_match.url_name == 'simulator' %}active{% endif %}" data-tooltip="Data Simulator" aria-label="Data Simulator">
                 <i class="fa-solid fa-sliders" aria-hidden="true"></i>
                 <span class="visually-hidden">Data Simulator</span>
             </a>
-            <a href="{% url 'analytics:ai_chat' %}" class="bi-rail-link nav-link-custom {% if request.resolver_match.url_name == 'ai_chat' %}active{% endif %}" data-tooltip="AI Copilot" aria-label="AI Copilot">
-                <i class="fa-solid fa-robot" aria-hidden="true"></i>
-                <span class="visually-hidden">AI Copilot</span>
+            <a href="{% url 'analytics:ai_chat' %}" class="bi-rail-link nav-link-custom {% if request.resolver_match.url_name == 'ai_chat' %}active{% endif %}" data-tooltip="BI Assistant" aria-label="BI Assistant">
+                <svg class="bi-assistant-icon" width="17" height="17" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                    <path d="M3.5 4.75C3.5 3.7835 4.2835 3 5.25 3H14.75C15.7165 3 16.5 3.7835 16.5 4.75V12.25C16.5 13.2165 15.7165 14 14.75 14H8.5L5 17V14H5.25C4.2835 14 3.5 13.2165 3.5 12.25V4.75Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+                    <rect x="6.5" y="9" width="1.6" height="2.6" rx="0.4" fill="currentColor"/>
+                    <rect x="9.2" y="7.2" width="1.6" height="4.4" rx="0.4" fill="currentColor"/>
+                    <rect x="11.9" y="5.6" width="1.6" height="6" rx="0.4" fill="currentColor"/>
+                </svg>
+                <span class="visually-hidden">BI Assistant</span>
             </a>
         </nav>
         <div class="bi-rail-bottom">

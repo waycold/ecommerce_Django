@@ -1,0 +1,580 @@
+{% extends 'analytics/base_analytics.html' %}
+{% load static humanize %}
+
+{% block title %}Scenario Lab | Analytics Portal{% endblock %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="{% static 'css/views/scenario_lab.css' %}?v=3.0">
+{% endblock %}
+
+{% block content %}
+<div class="sl-view"
+     id="scenarioRoot"
+     data-baseline-url="{% url 'analytics:scenario_baseline' %}"
+     data-lab-url="{% url 'analytics:scenario_lab' %}"
+     data-export-url="{% url 'analytics:scenario_export_excel' %}">
+
+    <div class="sl-loading-bar" id="scenarioLoadingBar" aria-hidden="true"></div>
+
+    <!-- Single-Level Page Header -->
+    <header class="sl-header">
+        <div class="sl-header__copy">
+            <h1 class="sl-header__title">Scenario Lab</h1>
+            <p class="sl-header__subtitle">Interactive What-If P&amp;L simulator grounded in your store baseline</p>
+        </div>
+
+        <div class="sl-header__controls">
+            <div class="sl-control-field">
+                <label class="sl-control-label" for="scenarioScopeSelect">Scope</label>
+                <select id="scenarioScopeSelect" class="sl-select" aria-label="Scenario scope">
+                    {% if baseline.scope_options %}
+                        {% for opt in baseline.scope_options %}
+                        <option value="{{ opt.value }}"{% if opt.value == baseline.active_scope %} selected{% endif %}>{{ opt.label }}</option>
+                        {% endfor %}
+                    {% else %}
+                        <option value="all" selected>All Store</option>
+                        <option value="stars">Star Products (Top 20% Revenue)</option>
+                    {% endif %}
+                </select>
+            </div>
+
+            <div class="sl-control-field">
+                <label class="sl-control-label" for="scenarioPeriodSelect">Baseline Period</label>
+                <select id="scenarioPeriodSelect" class="sl-select" aria-label="Baseline period">
+                    {% if baseline.period_options %}
+                        {% for opt in baseline.period_options %}
+                        <option value="{{ opt.value }}"{% if opt.value == baseline.active_period %} selected{% endif %}>{{ opt.label }}</option>
+                        {% endfor %}
+                    {% else %}
+                        <option value="latest">Latest Complete Month</option>
+                        <option value="6m">Last 6 Months</option>
+                        <option value="12m" selected>Last 12 Months</option>
+                        <option value="all">All Time</option>
+                    {% endif %}
+                </select>
+            </div>
+        </div>
+    </header>
+
+    <!-- One-Click Scenario Presets Bar -->
+    <section class="sl-presets" aria-label="Scenario presets">
+        <div class="sl-presets__label-wrap">
+            <span class="sl-presets__label">Presets</span>
+            <span class="sl-custom-badge" id="presetCustomBadge" hidden>Custom</span>
+        </div>
+        <div class="sl-presets__list" role="group" aria-label="Apply a scenario preset">
+            <button type="button" class="sl-preset-pill" data-preset="black_friday" aria-pressed="false">
+                Black Friday (-20% Promo)
+            </button>
+            <button type="button" class="sl-preset-pill" data-preset="inflation_shock" aria-pressed="false">
+                Inflation Shock (+12% COGS)
+            </button>
+            <button type="button" class="sl-preset-pill" data-preset="retention_push" aria-pressed="false">
+                Retention &amp; Checkout Push
+            </button>
+            <button type="button" class="sl-preset-pill" data-preset="star_price_lift" aria-pressed="false">
+                Star Product Price Lift
+            </button>
+        </div>
+    </section>
+
+    <!-- Split ~69% / 31% Sticky Simulation Grid -->
+    <div class="sl-grid">
+
+        <!-- Left Column: Business Levers + Hero Chart -->
+        <div class="sl-main">
+
+            <!-- Block A: Compact 2-Column Stacked Business Levers (Zero Dead Whitespace) -->
+            <section class="sl-levers" aria-label="Business levers">
+
+                <!-- Left Stack: Price/Volume + Checkout Recovery -->
+                <div class="sl-levers-col">
+
+                    <!-- Lever 1: Price / Promo & Volume -->
+                    <article class="surface-card sl-lever-card">
+                        <div class="sl-lever-head">
+                            <div class="sl-lever-title-row">
+                                <label class="sl-lever-title" for="sliderPrice">Price / Promo Adjustment</label>
+                                <button type="button"
+                                        class="info-tip"
+                                        aria-label="Methodology for Price and Promo Adjustment"
+                                        data-info="Applies a uniform percentage change to selling prices across the active scope. Pair with Expected Volume Impact or enable Auto-Elasticity (-1.2) to model demand response.">?</button>
+                            </div>
+                            <label class="sl-inline-val is-neutral" id="wrapPrice" for="inputPrice">
+                                <span class="sl-inline-sign" aria-hidden="true"></span>
+                                <input type="number"
+                                       id="inputPrice"
+                                       class="sl-inline-input"
+                                       min="-90"
+                                       max="300"
+                                       step="any"
+                                       value="0"
+                                       inputmode="decimal"
+                                       aria-label="Price or Promo Adjustment exact percentage">
+                                <span class="sl-inline-suffix" aria-hidden="true">%</span>
+                            </label>
+                        </div>
+                        <input type="range"
+                               id="sliderPrice"
+                               class="range-slider sl-slider"
+                               min="-30"
+                               max="20"
+                               step="1"
+                               value="0"
+                               aria-label="Price or Promo Adjustment percentage">
+                        <div class="sl-lever-bounds sl-lever-bounds--bipolar" id="boundsPrice" aria-hidden="true">
+                            <span class="sl-bound-min" id="minPrice">-30%</span>
+                            <span class="sl-bound-zero" id="zeroPrice">0%</span>
+                            <span class="sl-bound-max" id="maxPrice">+20%</span>
+                        </div>
+
+                        <div class="sl-elasticity-row">
+                            <button type="button"
+                                    class="sl-toggle"
+                                    id="autoElasticityToggle"
+                                    role="switch"
+                                    aria-checked="false">
+                                <span class="sl-toggle__track" aria-hidden="true">
+                                    <span class="sl-toggle__thumb"></span>
+                                </span>
+                                <span class="sl-toggle__label">Auto-Elasticity (-1.2)</span>
+                            </button>
+                            <button type="button"
+                                    class="info-tip"
+                                    aria-label="Methodology for Auto-Elasticity"
+                                    data-info="Links Expected Volume Impact automatically to price changes using constant elasticity of -1.2 (Δv = -1.2 × Δp). Manually adjusting volume or applying break-even turns this off.">?</button>
+                        </div>
+
+                        <div class="sl-sub-lever">
+                            <div class="sl-lever-head sl-lever-head--compact">
+                                <label class="sl-lever-title" for="sliderVolume">Expected Volume Impact</label>
+                                <label class="sl-inline-val sl-inline-val--compact is-neutral" id="wrapVolume" for="inputVolume">
+                                    <span class="sl-inline-sign" aria-hidden="true"></span>
+                                    <input type="number"
+                                           id="inputVolume"
+                                           class="sl-inline-input"
+                                           min="-90"
+                                           max="300"
+                                           step="any"
+                                           value="0"
+                                           inputmode="decimal"
+                                           aria-label="Expected Volume Impact exact percentage">
+                                    <span class="sl-inline-suffix" aria-hidden="true">%</span>
+                                </label>
+                            </div>
+                            <input type="range"
+                                   id="sliderVolume"
+                                   class="range-slider sl-slider sl-slider--compact"
+                                   min="-30"
+                                   max="60"
+                                   step="1"
+                                   value="0"
+                                   aria-label="Expected Volume Impact percentage">
+                            <div class="sl-lever-bounds sl-lever-bounds--bipolar" id="boundsVolume" aria-hidden="true">
+                                <span class="sl-bound-min" id="minVolume">-30%</span>
+                                <span class="sl-bound-zero" id="zeroVolume">0%</span>
+                                <span class="sl-bound-max" id="maxVolume">+60%</span>
+                            </div>
+                        </div>
+                    </article>
+
+                    <!-- Lever 3: Checkout Recovery -->
+                    <article class="surface-card sl-lever-card">
+                        <div class="sl-lever-head">
+                            <div class="sl-lever-title-row">
+                                <label class="sl-lever-title" for="sliderRecovery">Checkout Recovery</label>
+                                <button type="button"
+                                        class="info-tip"
+                                        aria-label="Methodology for Checkout Recovery"
+                                        data-info="Converts a share of abandoned cart revenue at the active price factor and simulated COGS/shipping cost shares into incremental Contribution Profit.">?</button>
+                            </div>
+                            <label class="sl-inline-val is-neutral" id="wrapRecovery" for="inputRecovery">
+                                <span class="sl-inline-sign" aria-hidden="true"></span>
+                                <input type="number"
+                                       id="inputRecovery"
+                                       class="sl-inline-input"
+                                       min="0"
+                                       max="100"
+                                       step="any"
+                                       value="0"
+                                       inputmode="decimal"
+                                       aria-label="Checkout Recovery exact percentage">
+                                <span class="sl-inline-suffix" aria-hidden="true">%</span>
+                            </label>
+                        </div>
+                        <input type="range"
+                               id="sliderRecovery"
+                               class="range-slider sl-slider"
+                               min="0"
+                               max="35"
+                               step="1"
+                               value="0"
+                               aria-label="Checkout Recovery percentage">
+                        <div class="sl-lever-bounds" id="boundsRecovery" aria-hidden="true">
+                            <span class="sl-bound-min" id="minRecovery">0%</span>
+                            <span class="sl-bound-max" id="maxRecovery">35%</span>
+                        </div>
+                        <p class="sl-lever-subtext" id="recoverySubtext">Loading open carts baseline&hellip;</p>
+                    </article>
+
+                </div>
+
+                <!-- Right Stack: COGS/Shipping + Repeat Lift -->
+                <div class="sl-levers-col">
+
+                    <!-- Lever 2: Supplier COGS & Split Shipping -->
+                    <article class="surface-card sl-lever-card">
+                        <div class="sl-lever-head">
+                            <div class="sl-lever-title-row">
+                                <label class="sl-lever-title" for="sliderCogs">Supplier COGS %</label>
+                                <button type="button"
+                                        class="info-tip"
+                                        aria-label="Methodology for Supplier COGS and Shipping"
+                                        data-info="Scales baseline unit COGS and domestic or international fulfillment shipping with simulated volume. Higher costs erode Contribution Profit directly dollar-for-dollar.">?</button>
+                            </div>
+                            <label class="sl-inline-val is-neutral" id="wrapCogs" for="inputCogs">
+                                <span class="sl-inline-sign" aria-hidden="true"></span>
+                                <input type="number"
+                                       id="inputCogs"
+                                       class="sl-inline-input"
+                                       min="-90"
+                                       max="300"
+                                       step="any"
+                                       value="0"
+                                       inputmode="decimal"
+                                       aria-label="Supplier COGS exact percentage change">
+                                <span class="sl-inline-suffix" aria-hidden="true">%</span>
+                            </label>
+                        </div>
+                        <input type="range"
+                               id="sliderCogs"
+                               class="range-slider sl-slider"
+                               min="-15"
+                               max="25"
+                               step="1"
+                               value="0"
+                               aria-label="Supplier COGS percentage change">
+                        <div class="sl-lever-bounds sl-lever-bounds--bipolar" id="boundsCogs" aria-hidden="true">
+                            <span class="sl-bound-min" id="minCogs">-15%</span>
+                            <span class="sl-bound-zero" id="zeroCogs">0%</span>
+                            <span class="sl-bound-max" id="maxCogs">+25%</span>
+                        </div>
+
+                        <div class="sl-sub-lever" id="domShippingLeverGroup">
+                            <div class="sl-lever-head sl-lever-head--compact">
+                                <label class="sl-lever-title" for="sliderDomShipping">Domestic Shipping %</label>
+                                <label class="sl-inline-val sl-inline-val--compact is-neutral" id="wrapDomShipping" for="inputDomShipping">
+                                    <span class="sl-inline-sign" aria-hidden="true"></span>
+                                    <input type="number"
+                                           id="inputDomShipping"
+                                           class="sl-inline-input"
+                                           min="-90"
+                                           max="300"
+                                           step="any"
+                                           value="0"
+                                           inputmode="decimal"
+                                           aria-label="Domestic Shipping exact percentage change">
+                                    <span class="sl-inline-suffix" aria-hidden="true">%</span>
+                                </label>
+                            </div>
+                            <input type="range"
+                                   id="sliderDomShipping"
+                                   class="range-slider sl-slider sl-slider--compact"
+                                   min="-20"
+                                   max="30"
+                                   step="1"
+                                   value="0"
+                                   aria-label="Domestic Shipping percentage change">
+                            <div class="sl-lever-bounds sl-lever-bounds--bipolar" id="boundsDomShipping" aria-hidden="true">
+                                <span class="sl-bound-min" id="minDomShipping">-20%</span>
+                                <span class="sl-bound-zero" id="zeroDomShipping">0%</span>
+                                <span class="sl-bound-max" id="maxDomShipping">+30%</span>
+                            </div>
+                            <p class="sl-lever-subtext" id="domShippingSubtext">Baseline: &mdash;</p>
+                        </div>
+
+                        <div class="sl-sub-lever" id="intlShippingLeverGroup">
+                            <div class="sl-lever-head sl-lever-head--compact">
+                                <label class="sl-lever-title" for="sliderIntlShipping">International Shipping %</label>
+                                <label class="sl-inline-val sl-inline-val--compact is-neutral" id="wrapIntlShipping" for="inputIntlShipping">
+                                    <span class="sl-inline-sign" aria-hidden="true"></span>
+                                    <input type="number"
+                                           id="inputIntlShipping"
+                                           class="sl-inline-input"
+                                           min="-90"
+                                           max="300"
+                                           step="any"
+                                           value="0"
+                                           inputmode="decimal"
+                                           aria-label="International Shipping exact percentage change">
+                                    <span class="sl-inline-suffix" aria-hidden="true">%</span>
+                                </label>
+                            </div>
+                            <input type="range"
+                                   id="sliderIntlShipping"
+                                   class="range-slider sl-slider sl-slider--compact"
+                                   min="-20"
+                                   max="30"
+                                   step="1"
+                                   value="0"
+                                   aria-label="International Shipping percentage change">
+                            <div class="sl-lever-bounds sl-lever-bounds--bipolar" id="boundsIntlShipping" aria-hidden="true">
+                                <span class="sl-bound-min" id="minIntlShipping">-20%</span>
+                                <span class="sl-bound-zero" id="zeroIntlShipping">0%</span>
+                                <span class="sl-bound-max" id="maxIntlShipping">+30%</span>
+                            </div>
+                            <p class="sl-lever-subtext" id="intlShippingSubtext">Baseline: &mdash;</p>
+                        </div>
+                    </article>
+
+                    <!-- Lever 4: First-Time Buyer Repeat Lift -->
+                    <article class="surface-card sl-lever-card">
+                        <div class="sl-lever-head">
+                            <div class="sl-lever-title-row">
+                                <label class="sl-lever-title" for="sliderRepeat">First-Time Buyer Repeat Lift</label>
+                                <button type="button"
+                                        class="info-tip"
+                                        aria-label="Methodology for First-Time Buyer Repeat Lift"
+                                        data-info="Models an additional repeat order from a percentage of first-time buyers in the baseline period at the active price factor and simulated COGS/shipping cost shares.">?</button>
+                            </div>
+                            <label class="sl-inline-val is-neutral" id="wrapRepeat" for="inputRepeat">
+                                <span class="sl-inline-sign" aria-hidden="true"></span>
+                                <input type="number"
+                                       id="inputRepeat"
+                                       class="sl-inline-input"
+                                       min="0"
+                                       max="100"
+                                       step="any"
+                                       value="0"
+                                       inputmode="decimal"
+                                       aria-label="First-Time Buyer Repeat Lift exact percentage">
+                                <span class="sl-inline-suffix" aria-hidden="true">%</span>
+                            </label>
+                        </div>
+                        <input type="range"
+                               id="sliderRepeat"
+                               class="range-slider sl-slider"
+                               min="0"
+                               max="15"
+                               step="0.5"
+                               value="0"
+                               aria-label="First-Time Buyer Repeat Lift percentage">
+                        <div class="sl-lever-bounds" id="boundsRepeat" aria-hidden="true">
+                            <span class="sl-bound-min" id="minRepeat">0%</span>
+                            <span class="sl-bound-max" id="maxRepeat">+15%</span>
+                        </div>
+                        <p class="sl-lever-subtext" id="repeatSubtext">Loading first-time buyer baseline&hellip;</p>
+                    </article>
+
+                </div>
+
+            </section>
+
+            <!-- Block B: Hero Chart (Profit Bridge | Margin Stack) -->
+            <section class="surface-card sl-chart-card" aria-labelledby="chartTitle">
+                <div class="sl-chart-head">
+                    <div>
+                        <h2 class="card-title-ui" id="chartTitle">Contribution Profit Bridge</h2>
+                        <p class="card-subtitle-ui" id="chartSubtitle">Step-by-step waterfall from baseline to simulated Contribution Profit</p>
+                    </div>
+                    <div class="sl-chart-controls">
+                        <span class="sl-margin-shift-pill neutral" id="marginShiftPill" hidden>Margin: &mdash;</span>
+                        <div class="segmented-control" role="tablist" aria-label="Chart visualization mode">
+                            <button type="button"
+                                    class="segmented-control__btn is-active"
+                                    data-chart-view="bridge"
+                                    role="tab"
+                                    aria-selected="true">Profit Bridge</button>
+                            <button type="button"
+                                    class="segmented-control__btn"
+                                    data-chart-view="stack"
+                                    role="tab"
+                                    aria-selected="false">Margin Stack</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="sl-chart-meta-row">
+                    <div class="sl-chart-legend" id="chartLegend" aria-hidden="true">
+                        <span class="sl-legend-item">
+                            <span class="sl-legend-dot sl-legend-dot--base"></span>
+                            Baseline Profit
+                        </span>
+                        <span class="sl-legend-item">
+                            <span class="sl-legend-dot sl-legend-dot--pos"></span>
+                            Gain
+                        </span>
+                        <span class="sl-legend-item">
+                            <span class="sl-legend-dot sl-legend-dot--neg"></span>
+                            Drag
+                        </span>
+                    </div>
+                    <span class="sl-chart-empty-note" id="chartEmptyNote" hidden>Adjust any lever to see profit drivers</span>
+                </div>
+                <div class="sl-chart-stage" id="chartStage">
+                    <div class="sl-chart-wrap">
+                        <canvas id="waterfallChart" aria-label="Scenario Contribution Profit bridge and margin stack chart" role="img"></canvas>
+                    </div>
+                    <div class="sl-stack-breakdown" id="marginBreakdownPanel" hidden>
+                        <table class="sl-breakdown-table" aria-label="Margin Stack composition breakdown">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Component</th>
+                                    <th scope="col" class="num">Baseline</th>
+                                    <th scope="col" class="num">Scenario</th>
+                                </tr>
+                            </thead>
+                            <tbody id="marginBreakdownBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+        </div>
+
+        <!-- Right Column: Sticky Live Impact P&L Panel -->
+        <aside class="sl-rail-panel" aria-label="Live P&amp;L impact summary">
+            <div class="surface-card sl-summary-card">
+
+                <!-- 1. Headline Delta -->
+                <div class="sl-headline-block">
+                    <div class="sl-micro-label-row">
+                        <span class="sl-micro-label">Simulated Contribution Profit</span>
+                        <button type="button"
+                                class="info-tip"
+                                aria-label="Methodology for Contribution Profit"
+                                data-info="Net Revenue − COGS − Domestic & Intl Shipping. Reconciles exactly with the Profit Bridge waterfall and Margin Stack breakdown.">?</button>
+                    </div>
+                    <div class="sl-headline-value-row">
+                        <span class="sl-headline-value" id="pnlSimProfit">$0.00</span>
+                    </div>
+                    <div class="sl-headline-meta">
+                        <span class="delta-pill neutral" id="pnlDeltaPill">$0.00 (0.0%)</span>
+                        <span class="sl-headline-scope" id="pnlScopeMeta">All Store &middot; Last 12 Months</span>
+                    </div>
+                </div>
+
+                <!-- 2. 3-Row P&L Table -->
+                <div class="sl-pnl-block">
+                    <table class="sl-pnl-table" aria-label="Baseline versus simulated P&amp;L summary">
+                        <thead>
+                            <tr>
+                                <th scope="col">Metric</th>
+                                <th scope="col" class="num">Base &rarr; Sim</th>
+                                <th scope="col" class="num">Delta</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>Net Revenue</td>
+                                <td class="num sl-pair" id="pnlRevenuePair">&mdash;</td>
+                                <td class="num sl-delta neutral" id="pnlRevenueDelta">0.0%</td>
+                            </tr>
+                            <tr>
+                                <td>
+                                    <span class="sl-metric-label-row">
+                                        <span>Contribution Profit</span>
+                                        <button type="button"
+                                                class="info-tip"
+                                                aria-label="Formula for Contribution Profit"
+                                                data-info="Net Revenue − COGS − Domestic & Intl Shipping.">?</button>
+                                    </span>
+                                </td>
+                                <td class="num sl-pair" id="pnlProfitPair">&mdash;</td>
+                                <td class="num sl-delta neutral" id="pnlProfitDelta">0.0%</td>
+                            </tr>
+                            <tr>
+                                <td>
+                                    <span class="sl-metric-label-row">
+                                        <span>Contribution Margin</span>
+                                        <button type="button"
+                                                class="info-tip"
+                                                aria-label="Formula for Contribution Margin"
+                                                data-info="Contribution Profit ÷ Net Revenue (Net Revenue − COGS − Domestic & Intl Shipping, as % of Net Revenue).">?</button>
+                                    </span>
+                                </td>
+                                <td class="num sl-pair" id="pnlMarginPair">&mdash;</td>
+                                <td class="num sl-delta neutral" id="pnlMarginDelta">0.0 pp</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- 3. Decision Guardrails -->
+                <div class="sl-guardrails-block">
+                    <span class="sl-micro-label">Decision Guardrails</span>
+                    <div class="sl-guardrails-list" id="guardrailsList" aria-live="polite">
+                        <div class="sl-guardrail is-neutral">
+                            <span class="sl-guardrail__body">Adjust any lever or choose a preset above to model P&amp;L trade-offs.</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 4. Footer Actions (Demoted Secondary/Surface Styling) -->
+                <div class="sl-footer-actions">
+                    <button type="button" class="btn-ui btn-ui--secondary sl-btn-full" id="saveScenarioBtn">
+                        <i class="fa-solid fa-plus" aria-hidden="true"></i>
+                        <span id="saveScenarioLabel">Save Scenario (0/3)</span>
+                    </button>
+                    <div class="sl-actions-row">
+                        <button type="button" class="btn-ui btn-ui--surface" id="resetScenarioBtn">
+                            <i class="fa-solid fa-rotate-left" aria-hidden="true"></i>
+                            <span>Reset</span>
+                        </button>
+                        <button type="button" class="btn-ui btn-ui--secondary" id="exportScenarioXlsxBtn">
+                            <i class="fa-regular fa-file-excel" aria-hidden="true"></i>
+                            <span>Export (.xlsx)</span>
+                        </button>
+                        <button type="button"
+                                class="btn-ui btn-ui--secondary"
+                                id="exportScenarioPdfBtn"
+                                data-export-pdf-url="{% url 'analytics:scenario_export_pdf' %}">
+                            <i class="fa-regular fa-file-pdf" aria-hidden="true"></i>
+                            <span>Export PDF</span>
+                        </button>
+                    </div>
+                </div>
+
+            </div>
+        </aside>
+
+    </div>
+
+    <!-- Saved Scenarios Comparison Table (Revealed when >= 1 scenario saved) -->
+    <section class="surface-card sl-saved-card" id="savedScenariosSection" aria-labelledby="savedScenariosTitle" hidden>
+        <div class="sl-saved-head">
+            <div>
+                <h2 class="card-title-ui" id="savedScenariosTitle">Saved Scenarios Comparison</h2>
+                <p class="card-subtitle-ui">Click any row to load its scope, period, and lever assumptions back into the simulator</p>
+            </div>
+            <span class="sl-saved-count" id="savedScenariosCount">0 / 3 saved</span>
+        </div>
+        <div class="table-scroll">
+            <table class="sl-saved-table" id="savedScenariosTable" aria-label="Saved scenarios comparison table">
+                <thead>
+                    <tr>
+                        <th scope="col">Name</th>
+                        <th scope="col">Scope &amp; Period</th>
+                        <th scope="col">Key Levers</th>
+                        <th scope="col" class="num">Net Revenue</th>
+                        <th scope="col" class="num">Contribution Profit</th>
+                        <th scope="col" class="num">Contribution Margin</th>
+                        <th scope="col" class="num">Profit Delta</th>
+                        <th scope="col" class="sl-saved-action-col" aria-label="Actions"></th>
+                    </tr>
+                </thead>
+                <tbody id="savedScenariosBody"></tbody>
+            </table>
+        </div>
+    </section>
+
+    <!-- Bottom-Right Toast Container -->
+    <div class="sl-toast-container" id="slToastContainer" aria-live="polite" aria-atomic="true"></div>
+
+</div>
+
+<script type="application/json" id="sl-baseline-data">{{ baseline_json|safe }}</script>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/scenario_lab.js' %}?v=3.0"></script>
+{% endblock %}
