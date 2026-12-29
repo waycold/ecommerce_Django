@@ -5,9 +5,11 @@ Consolidated test suite verifying the Universal AI Chat Widget integration:
 1. Context processor (user_jwt_token): anonymous vs authenticated HS256 JWT payload.
 2. Settings & Template rendering:
    - Registered in settings.TEMPLATES context_processors.
-   - Universal script tag configuration derived from settings.AI_AGENT_GATEWAY_URL.
-   - Anonymous renders without data-user-token; authenticated injects a valid decodable JWT.
-   - Staff and superuser injected JWTs pass apps.core.authentication.services.validate_staff_jwt_token.
+   - Hosted widget script tag configuration derived from settings.AI_AGENT_GATEWAY_URL
+     (src /widget/chat-widget.js, data-api-url, data-agent="ecommerce", data-theme="light",
+     data-lock-agent="true", without legacy data-user-token/data-primary-color).
+   - Staff and superuser JWTs from the user_jwt_token context processor pass
+     apps.core.authentication.services.validate_staff_jwt_token (used by BI Assistant).
    - Product detail view renders widget script tag and programmatic AI consultation button.
    - Legacy widget elements and /api/chat/ route are purged (404).
 3. Static JS file integrity & legacy template scan (no DB required).
@@ -15,7 +17,6 @@ Consolidated test suite verifying the Universal AI Chat Widget integration:
 
 import os
 from pathlib import Path
-import re
 
 import jwt
 from django.conf import settings
@@ -94,29 +95,23 @@ class TestChatWidgetSettingsAndTemplates(TestCase):
             password="password123",
         )
 
-    def _extract_widget_token(self, html):
-        match = re.search(r'data-user-token="([^"]*)"', html)
-        self.assertIsNotNone(match, "Expected data-user-token attribute for authenticated user")
-        token = match.group(1)
-        self.assertGreater(len(token), 20, "Injected JWT token must be non-empty")
-        return token
-
     def test_context_processor_registered_in_settings(self):
         context_processors = settings.TEMPLATES[0]["OPTIONS"]["context_processors"]
         self.assertTrue(any("user_jwt_token" in cp for cp in context_processors))
 
-    def test_base_template_anonymous_renders_widget_without_token_or_legacy_markup(self):
+    def test_base_template_renders_hosted_widget_without_legacy_attrs_or_markup(self):
         response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
         content = response.content.decode("utf-8")
 
         gateway_url = settings.AI_AGENT_GATEWAY_URL.rstrip("/")
-        self.assertIn("js/chat-widget.js", content)
+        self.assertIn(f'src="{gateway_url}/widget/chat-widget.js"', content)
         self.assertIn(f'data-api-url="{gateway_url}"', content)
         self.assertIn('data-agent="ecommerce"', content)
-        self.assertIn('data-title="Asistente de Compras"', content)
-        self.assertIn('data-primary-color="#2563eb"', content)
-        self.assertIsNone(re.search(r'data-user-token="[^"]+"', content))
+        self.assertIn('data-theme="light"', content)
+        self.assertIn('data-lock-agent="true"', content)
+        self.assertNotIn("data-primary-color", content)
+        self.assertNotIn("data-user-token", content)
 
         # Ensure legacy chat widget markup is not embedded
         self.assertNotIn("Project AI Assistant", content)
@@ -124,28 +119,25 @@ class TestChatWidgetSettingsAndTemplates(TestCase):
         self.assertNotIn('id="aiChatBody"', content)
         self.assertNotIn('id="aiChatInput"', content)
 
-    def test_base_template_authenticated_injects_valid_jwt_token(self):
+    def test_base_template_authenticated_keeps_hosted_widget_clean(self):
         self.client.force_login(self.user)
         response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
         content = response.content.decode("utf-8")
 
-        self.assertIn("js/chat-widget.js", content)
-        token = self._extract_widget_token(content)
-        payload = jwt.decode(token, settings.JWT_SECRET_KEY, algorithms=["HS256"])
-        self.assertEqual(payload["user_id"], self.user.id)
-        self.assertEqual(payload["username"], self.user.username)
-        self.assertEqual(payload["email"], self.user.email)
-        self.assertIs(payload["is_staff"], False)
-        self.assertIs(payload["is_superuser"], False)
+        gateway_url = settings.AI_AGENT_GATEWAY_URL.rstrip("/")
+        self.assertIn(f'src="{gateway_url}/widget/chat-widget.js"', content)
+        self.assertNotIn("data-user-token", content)
 
     def test_staff_and_superuser_tokens_validate_via_auth_service(self):
+        factory = RequestFactory()
         for account, expect_superuser in ((self.staff_user, False), (self.superuser, True)):
             with self.subTest(username=account.username):
-                self.client.force_login(account)
-                response = self.client.get("/")
-                self.assertEqual(response.status_code, 200)
-                token = self._extract_widget_token(response.content.decode("utf-8"))
+                request = factory.get("/analytics/chat/")
+                request.user = account
+                token = user_jwt_token(request)["user_jwt_token"]
+                self.assertIsInstance(token, str)
+                self.assertGreater(len(token), 20)
 
                 data, status_code = validate_staff_jwt_token(token)
                 self.assertEqual(status_code, 200)
@@ -159,8 +151,10 @@ class TestChatWidgetSettingsAndTemplates(TestCase):
         self.assertEqual(response.status_code, 200)
         content = response.content.decode("utf-8")
 
-        self.assertIn("chat-widget.js", content)
+        gateway_url = settings.AI_AGENT_GATEWAY_URL.rstrip("/")
+        self.assertIn(f'src="{gateway_url}/widget/chat-widget.js"', content)
         self.assertIn('data-agent="ecommerce"', content)
+        self.assertIn('data-lock-agent="true"', content)
         self.assertIn("consultarProducto", content)
         self.assertIn("Ask AI about this product", content)
         self.assertIn("window.AiChatWidget.open", content)
@@ -188,7 +182,7 @@ class TestChatWidgetStaticFileIntegrity:
         assert os.path.exists(js_path), f"static/js/chat-widget.js must exist at {js_path}"
         assert os.path.getsize(js_path) > 0, "static/js/chat-widget.js must not be empty"
 
-        with open(js_path, "r", encoding="utf-8") as f:
+        with open(js_path, encoding="utf-8") as f:
             js_content = f.read()
 
         # Shadow DOM encapsulation

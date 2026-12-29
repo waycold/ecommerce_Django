@@ -2,6 +2,7 @@ from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 import io
 import json
+import re
 from unittest.mock import patch
 
 from django.core.cache import cache
@@ -17,9 +18,11 @@ from apps.analytics.services import (
     get_product_performance_series,
     get_scenario_baseline,
 )
+from apps.analytics.services.generator_service import get_simulator_config
 from apps.analytics.services.kpi_service import (
     CATEGORICAL_PALETTE,
     CATEGORY_OTHER_COLOR,
+    DASHBOARD_CACHE_VERSION_KEY,
     _clean_category_label,
     _shift_months,
     invalidate_dashboard_cache,
@@ -108,6 +111,113 @@ class AnalyticsTestCase(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Synthetic Data Simulator")
         self.assertContains(response, "Generate Dataset")
+
+    def test_simulator_redesign_markup_and_default_weights(self):
+        self.client.force_login(self.staff)
+        response = self.client.get('/analytics/simulator/')
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode('utf-8')
+
+        # Scoped assets loaded with version parameter
+        self.assertIn('static/css/views/simulator.css?v=1.0', html)
+        self.assertIn('static/js/simulator.js?v=1.0', html)
+
+        # All 4 preset labels
+        for preset_label in (
+            'Balanced E-Commerce',
+            'Heavy Pareto (80/20)',
+            'High Inflation Stress',
+            'Global Expansion',
+        ):
+            self.assertIn(preset_label, html)
+
+        # 4-segment Sales Weight Distribution bar container and helper buttons
+        self.assertIn('Sales Weight Distribution', html)
+        self.assertIn('Fill Long Tail', html)
+        self.assertIn('Normalize to 100%', html)
+
+        # CLI command block
+        self.assertIn('python manage.py generate_data --seed', html)
+
+        # Exactly 6 info-tip buttons/elements
+        info_tip_matches = re.findall(r'class="[^"]*\binfo-tip\b[^"]*"', html)
+        self.assertEqual(len(info_tip_matches), 6)
+
+        # Legacy patterns absent from the Simulator view markup (base_analytics.html
+        # intentionally retains legacy CSS for unmigrated views like ai_chat.html).
+        sim_start = html.find('<div class="sim-view"')
+        sim_end = html.find('</main>', sim_start)
+        self.assertGreater(sim_start, -1)
+        self.assertGreater(sim_end, sim_start)
+        sim_markup = html[sim_start:sim_end]
+        for legacy in ('analytics-card', '<style', 'form-range', 'sim-sticky-panel'):
+            self.assertNotIn(legacy, sim_markup)
+
+        # Stored product tier weights sum to 1.00
+        tiers = get_simulator_config()['product_tiers']
+        weight_sum = sum(float(tier['sales_weight']) for tier in tiers.values())
+        self.assertAlmostEqual(weight_sum, 1.0, places=4)
+
+    @override_settings(
+        CACHES={
+            'default': {
+                'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+                'LOCATION': 'sim-cache-invalidation-test',
+            }
+        }
+    )
+    def test_invalidate_dashboard_cache_clears_dashboard_and_scenario_lab(self):
+        cache.clear()
+        try:
+            now = timezone.now()
+            self._create_default_orders(ordered_date=now)
+
+            # Warm both caches
+            kpis_initial = get_dashboard_kpis(use_cache=True)
+            scenario_initial = get_scenario_baseline(scope='all', period='all', use_cache=True)
+            self.assertEqual(kpis_initial['monthly_revenue'], 1050.0)
+            self.assertEqual(kpis_initial['monthly_orders_count'], 1)
+            self.assertEqual(scenario_initial['revenue'], 1050.0)
+            self.assertEqual(scenario_initial['orders_count'], 1)
+
+            initial_version = cache.get(DASHBOARD_CACHE_VERSION_KEY) or 0
+
+            # Add a second paid order; cached reads must remain stale
+            extra_order = Order.objects.create(
+                user=self.user,
+                status=OrderStatus.PAID,
+                total=200.00,
+                ordered_date=now,
+            )
+            OrderItem.objects.create(
+                order=extra_order,
+                item=self.item2,
+                quantity=4,
+                unit_price=50.00,
+                unit_cost=20.00,
+                subtotal=200.00,
+            )
+
+            kpis_stale = get_dashboard_kpis(use_cache=True)
+            scenario_stale = get_scenario_baseline(scope='all', period='all', use_cache=True)
+            self.assertEqual(kpis_stale['monthly_revenue'], 1050.0)
+            self.assertEqual(kpis_stale['monthly_orders_count'], 1)
+            self.assertEqual(scenario_stale['revenue'], 1050.0)
+            self.assertEqual(scenario_stale['orders_count'], 1)
+
+            # Invalidate bumps shared cache version and forces fresh reads
+            bumped_version = invalidate_dashboard_cache()
+            self.assertGreater(bumped_version, initial_version)
+            self.assertEqual(cache.get(DASHBOARD_CACHE_VERSION_KEY), bumped_version)
+
+            kpis_fresh = get_dashboard_kpis(use_cache=True)
+            scenario_fresh = get_scenario_baseline(scope='all', period='all', use_cache=True)
+            self.assertEqual(kpis_fresh['monthly_revenue'], 1250.0)
+            self.assertEqual(kpis_fresh['monthly_orders_count'], 2)
+            self.assertEqual(scenario_fresh['revenue'], 1250.0)
+            self.assertEqual(scenario_fresh['orders_count'], 2)
+        finally:
+            cache.clear()
 
     def test_export_excel_endpoint(self):
         self._create_default_orders()
@@ -441,7 +551,7 @@ class AnalyticsTestCase(TestCase):
         self.assertEqual(res_custom.context['active_range'], 'custom')
         self.assertEqual(res_custom.context['monthly_revenue'], 200.0)
         self.assertEqual(res_custom.context['category_breakdown'][0]['label'], 'Home & Garden')
-        self.assertEqual(res_custom.context['category_breakdown'][0]['color'], '#5B8DEF')
+        self.assertEqual(res_custom.context['category_breakdown'][0]['color'], '#26A69A')
 
         # Invalid custom range falls back safely to 'latest'.
         res_invalid = self.client.get('/analytics/dashboard/?range=custom&start=bad&end=date')
@@ -498,8 +608,8 @@ class AnalyticsTestCase(TestCase):
         self.assertEqual(active_flags, {'Tech': False, 'Patio, Lawn & Garden': True})
 
         # Colors match DESIGN.md §3.3 palette in rank order
-        self.assertEqual(breakdown[0]['color'], '#5B8DEF')
-        self.assertEqual(breakdown[1]['color'], '#34B37E')
+        self.assertEqual(breakdown[0]['color'], '#26A69A')
+        self.assertEqual(breakdown[1]['color'], '#E09F3E')
 
         # Trend and products respect the active category filter
         trend = json.loads(res.context['trend_data_json'])
@@ -510,7 +620,7 @@ class AnalyticsTestCase(TestCase):
         tabs = json.loads(res.context['products_tabs_json'])
         self.assertEqual(tabs['totals']['top_revenue'], 1)
         self.assertEqual(tabs['top_revenue'][0]['item_id'], patio_item.id)
-        self.assertEqual(tabs['top_revenue'][0]['category_color'], '#34B37E')
+        self.assertEqual(tabs['top_revenue'][0]['category_color'], '#E09F3E')
 
     def test_categorical_palette_and_other_rollup(self):
         now_local = timezone.localtime(timezone.now())
@@ -536,7 +646,7 @@ class AnalyticsTestCase(TestCase):
         kpis = get_dashboard_kpis()
         breakdown = kpis['category_breakdown']
         self.assertEqual(len(breakdown), 6)
-        self.assertEqual([c['color'] for c in breakdown[:5]], CATEGORICAL_PALETTE)
+        self.assertEqual([c['color'] for c in breakdown[:5]], CATEGORICAL_PALETTE[:5])
         self.assertEqual(breakdown[5]['label'], 'Other')
         self.assertEqual(breakdown[5]['color'], CATEGORY_OTHER_COLOR)
         self.assertEqual(breakdown[5]['revenue'], 300.0)  # 200 + 100
@@ -750,7 +860,7 @@ class AnalyticsTestCase(TestCase):
         categories = json.loads(response.context['category_breakdown_json'])
         self.assertEqual(len(categories), 1)
         self.assertEqual(categories[0]['pct'], 100.0)
-        self.assertEqual(categories[0]['color'], '#5B8DEF')
+        self.assertEqual(categories[0]['color'], '#26A69A')
 
         sparklines = json.loads(response.context['kpi_sparklines_json'])
         for sp_key in ('revenue', 'orders', 'aov', 'pending'):
@@ -764,7 +874,7 @@ class AnalyticsTestCase(TestCase):
         self.assertEqual(top_products[1]['rank_padded'], '02')
         self.assertEqual(top_products[1]['revenue_bar_pct'], 5.0)
         self.assertIn('category_label', top_products[0])
-        self.assertEqual(top_products[0]['category_color'], '#5B8DEF')
+        self.assertEqual(top_products[0]['category_color'], '#26A69A')
         self.assertEqual(response.context['product_categories'], ['Tech'])
 
     def test_dashboard_all_time_labels_footer_count_and_versioned_assets(self):
@@ -798,11 +908,11 @@ class AnalyticsTestCase(TestCase):
         self.assertNotIn('vs. $', normalized_html)
 
         for asset in (
-            'css/tokens.css?v=2.3',
-            'css/layout.css?v=2.3',
-            'css/components.css?v=2.3',
+            'css/tokens.css?v=3.0',
+            'css/layout.css?v=3.0',
+            'css/components.css?v=3.0',
             'css/views/dashboard.css?v=2.3',
-            'js/chartTheme.js?v=2.3',
+            'js/chartTheme.js?v=3.0',
             'js/analytics_dashboard.js?v=2.3',
         ):
             self.assertIn(asset, html)
@@ -1383,6 +1493,8 @@ class TestScenarioLabBackend(TestCase):
 
     def test_scenario_baseline_scopes_stars_and_prorated_shipping(self):
         frozen_now = _aware_dt(2026, 5, 15, 12)
+        Profile.objects.update_or_create(user=self.user1, defaults={'country': 'United States'})
+        Profile.objects.update_or_create(user=self.user2, defaults={'country': 'Germany'})
         # Complete month April 2026: one multi-category domestic order (total item rev = 1000.00).
         # Electronics: Laptop (600) + Monitor (200) = 800 (80% -> shipping 400.00)
         # Home & Garden: Lamp (200) = 200 (20% -> shipping 100.00)
@@ -1471,10 +1583,11 @@ class TestScenarioLabBackend(TestCase):
 
     def test_scenario_baseline_excludes_partial_latest_month_and_counts_first_time_buyers(self):
         frozen_now = _aware_dt(2026, 6, 10, 12)
-        # Repeat buyer (user1): 1 order in May 2026 (complete) + 1 order in June 2026 (partial).
+        # Repeat buyer (user1): 1 domestic order in May 2026 (complete) + 1 intl order in June 2026 (partial).
+        # Uses current USD shipping constants (no Profile country override on user1 so threshold fallback applies).
         for y, m, d, amount, ship in (
-            (2026, 5, 26, Decimal("300.00"), Decimal("500.00")),
-            (2026, 6, 3, Decimal("900.00"), Decimal("2500.00")),
+            (2026, 5, 26, Decimal("300.00"), Decimal("9.99")),
+            (2026, 6, 3, Decimal("900.00"), Decimal("29.99")),
         ):
             o = Order.objects.create(
                 user=self.user1,
@@ -1492,8 +1605,8 @@ class TestScenarioLabBackend(TestCase):
         o_first = Order.objects.create(
             user=self.user2,
             status=OrderStatus.PAID,
-            shipping_cost=Decimal("2500.00"),
-            total=Decimal("2700.00"),
+            shipping_cost=Decimal("29.99"),
+            total=Decimal("229.99"),
             ordered_date=_aware_dt(2026, 5, 27, 12),
         )
         OrderItem.objects.create(
@@ -1509,11 +1622,11 @@ class TestScenarioLabBackend(TestCase):
         self.assertEqual(res_latest['active_period_label'], 'May 2026 (Latest Complete)')
         self.assertEqual(res_latest['revenue'], 500.0)
         self.assertEqual(res_latest['orders_count'], 2)
-        self.assertEqual(res_latest['domestic_shipping_total'], 500.0)
-        self.assertEqual(res_latest['international_shipping_total'], 2500.0)
-        self.assertEqual(res_latest['shipping_total'], 3000.0)
-        self.assertEqual(res_latest['contribution_profit'], -2680.0)
-        self.assertEqual(res_latest['contribution_margin_pct'], -536.0)
+        self.assertEqual(res_latest['domestic_shipping_total'], 9.99)
+        self.assertEqual(res_latest['international_shipping_total'], 29.99)
+        self.assertEqual(res_latest['shipping_total'], 39.98)
+        self.assertEqual(res_latest['contribution_profit'], 280.02)
+        self.assertEqual(res_latest['contribution_margin_pct'], 56.0)
         # user1 has 2 lifetime paid orders (excluded), user2 has 1 (included).
         self.assertEqual(res_latest['first_time_buyers_count'], 1)
 
@@ -1521,7 +1634,7 @@ class TestScenarioLabBackend(TestCase):
         self.assertEqual(res_all['active_period_label'], 'All Time')
         self.assertEqual(res_all['revenue'], 1400.0)
         self.assertEqual(res_all['orders_count'], 3)
-        self.assertEqual(res_all['international_shipping_total'], 5000.0)
+        self.assertEqual(res_all['international_shipping_total'], 59.98)
         self.assertEqual(res_all['first_time_buyers_count'], 1)
 
     @override_settings(CACHES={'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}})
@@ -1557,6 +1670,8 @@ class TestScenarioLabBackend(TestCase):
 
     def test_scenario_baseline_exposes_split_shipping_keys(self):
         frozen_now = _aware_dt(2026, 5, 15, 12)
+        Profile.objects.update_or_create(user=self.user1, defaults={'country': 'United States'})
+        Profile.objects.update_or_create(user=self.user2, defaults={'country': 'Germany'})
         o_dom = Order.objects.create(
             user=self.user1,
             status=OrderStatus.PAID,

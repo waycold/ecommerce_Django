@@ -277,13 +277,41 @@ class TestAnalyticsChatTemplateAndBehavior:
 
         for marker in (
             'id="biChatShell"',
+            'id="biHistorySidebar"',
+            'id="biThreadList"',
+            'id="historyCollapseBtn"',
+            'id="historyExpandBtn"',
+            'bi_assistant_threads_v1',
             'id="biEmptyHero"',
             'class="bi-composer"',
             "static/css/views/ai_chat.css",
             'class="bi-drawer-section"',
             'class="bi-drawer-action bi-drawer-prompt"',
+            "New Chat",
+            "Summarize the latest complete month's KPIs",
+            "Which categories have the lowest profit margin right now?",
         ):
             assert marker in html, f"Missing redesign marker: {marker}"
+
+        for removed in (
+            "bi-chat-topbar",
+            "What are this month's KPIs?",
+            "What's the demand forecast for next quarter?",
+            "#5B8DEF",
+            "#5b8def",
+            "91, 141, 239",
+        ):
+            assert removed not in html, f"Legacy element/color should be removed: {removed}"
+
+        css_content = (BASE_DIR / "static" / "css" / "views" / "ai_chat.css").read_text(encoding="utf-8")
+        assert ".bi-history-sidebar" in css_content
+        assert ".bi-chat-topbar" not in css_content
+        for legacy_color in ("#5B8DEF", "#5b8def", "#73A0F5", "91, 141, 239"):
+            assert legacy_color not in css_content, f"Legacy pastel blue found in ai_chat.css: {legacy_color}"
+
+        renderer_content = (BASE_DIR / "static" / "js" / "bi_assistant_renderer.js").read_text(encoding="utf-8")
+        for legacy_color in ("#5B8DEF", "#5b8def", "#73A0F5", "91, 141, 239"):
+            assert legacy_color not in renderer_content, f"Legacy pastel blue found in bi_assistant_renderer.js: {legacy_color}"
 
     def test_marked_markdown_rendering_and_screenshot_1_regression(self):
         """
@@ -371,7 +399,7 @@ console.log(JSON.stringify({{
         """
         Regression test for Screenshot 2 + eligibility rules:
         - Top 10 mixed profitability table: eligible, 5 typed metrics, defaults to currency,
-          horizontal bar layout, only ['bar'] allowed, single solid #5B8DEF color (not multicolor array).
+          horizontal bar layout, only ['bar'] allowed, single solid #26A69A color (not multicolor array).
         - 4-category revenue table: ['bar', 'doughnut'].
         - 6-month temporal table: ['bar', 'line'] (and percent metric excludes doughnut).
         - 1-row, text-only, all-zero, and 16-row tables: eligible === False.
@@ -508,7 +536,7 @@ console.log(JSON.stringify({{
         assert t10["indexAxis"] == "y"
         assert t10["datasetCount"] == 1
         assert t10["isBgColorArray"] is False
-        assert t10["bgColor"] == "#5B8DEF"
+        assert t10["bgColor"] == "#26A69A"
         assert t10["recommendedHeight"] >= 350
 
         cat = out["cat"]
