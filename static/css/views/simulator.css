@@ -1,0 +1,1211 @@
+/*
+ * static/css/views/simulator.css
+ *
+ * View-scoped styles for Synthetic Data Simulator (Phase 3).
+ * Strictly follows DESIGN.md: borderless .surface-card tonal elevation,
+ * zero card borders, zero drop shadows on cards, zero gradient top accents.
+ */
+
+/* Fluid container compression matching Scenario Lab */
+.container-analytics:has(.sim-view) {
+    max-width: 1600px;
+    padding: 20px 28px;
+}
+
+.sim-view {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+}
+
+/* Explicit Bootstrap resets inside .sim-view */
+.sim-view h1,
+.sim-view h2,
+.sim-view h3,
+.sim-view p,
+.sim-view label,
+.sim-view code {
+    margin: 0;
+    box-shadow: none;
+    font-family: var(--font-sans);
+}
+
+.sim-view button,
+.sim-view input {
+    margin: 0;
+    box-shadow: none;
+    font-family: var(--font-sans);
+}
+
+.sim-view code {
+    font-family: var(--font-mono);
+    background: transparent;
+    padding: 0;
+    font-size: inherit;
+    color: inherit;
+}
+
+/* ==========================================================================
+   Single-Level Page Header & Presets Bar
+   ========================================================================== */
+.sim-header {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.sim-header__title {
+    font-family: var(--font-sans);
+    font-size: 21px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+    color: var(--text-primary);
+}
+
+.sim-header__subtitle {
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    line-height: 1.4;
+    color: var(--text-secondary);
+}
+
+.sim-presets {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.sim-presets__label-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.sim-view input[type="number"] {
+    -moz-appearance: textfield;
+    appearance: textfield;
+}
+
+.sim-view input[type="number"]::-webkit-outer-spin-button,
+.sim-view input[type="number"]::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+.sim-presets__label {
+    font-family: var(--font-sans);
+    font-size: 10.5px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+}
+
+.sim-custom-badge {
+    display: inline-flex;
+    align-items: center;
+    height: 19px;
+    padding: 0 7px;
+    border-radius: var(--radius-full);
+    background-color: var(--bg-elevated);
+    color: var(--text-secondary);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.sim-presets__list {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+}
+
+.sim-preset-pill {
+    display: inline-flex;
+    align-items: center;
+    height: 30px;
+    padding: 0 11px;
+    border: none;
+    border-radius: var(--radius-full);
+    background-color: var(--bg-surface);
+    color: var(--text-secondary);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color var(--ease-ui), color var(--ease-ui);
+}
+
+.sim-preset-pill:hover {
+    background-color: var(--bg-elevated);
+    color: var(--text-primary);
+}
+
+.sim-preset-pill.is-active,
+.sim-preset-pill[aria-pressed="true"] {
+    background-color: var(--bg-active);
+    color: var(--text-primary);
+}
+
+/* ==========================================================================
+   2-Column Split Layout
+   ========================================================================== */
+.sim-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 2.15fr) minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+}
+
+.sim-main-col {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    min-width: 0;
+}
+
+.sim-sticky-col {
+    position: sticky;
+    top: 24px;
+    min-width: 0;
+}
+
+/* Enforce strictly borderless surface cards inside simulator */
+.sim-view .surface-card {
+    background-color: var(--bg-surface);
+    border: none;
+    border-radius: var(--radius-md);
+    padding: 18px 20px;
+    box-shadow: none;
+}
+
+/* ==========================================================================
+   Section Headers
+   ========================================================================== */
+.sim-section {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+}
+
+.sim-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.sim-section-title-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+}
+
+.sim-section-title {
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--text-primary);
+    line-height: 1.2;
+}
+
+/* Compact secondary button modifier */
+.sim-btn-compact {
+    height: 30px;
+    padding: 0 11px;
+    font-size: 12px;
+}
+
+/* ==========================================================================
+   Section 1: Catalog Product Tiers (2x2 Grid)
+   ========================================================================== */
+.sim-tier-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.sim-tier-card {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.sim-tier-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.sim-tier-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: var(--radius-full);
+    flex-shrink: 0;
+}
+
+.sim-tier-dot--t1 { background-color: var(--cat-1); }
+.sim-tier-dot--t2 { background-color: var(--cat-5); }
+.sim-tier-dot--t3 { background-color: var(--cat-2); }
+.sim-tier-dot--t4 { background-color: var(--cat-other); }
+
+.sim-tier-title {
+    font-family: var(--font-sans);
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--text-primary);
+    line-height: 1.2;
+}
+
+.sim-tier-tag {
+    margin-left: auto;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 500;
+    color: var(--text-muted);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+/* Dual control (label + inline numeric input + range slider + bounds) */
+.sim-control {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.sim-control-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.sim-label-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.sim-control-label {
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--text-primary);
+    line-height: 1.25;
+    cursor: pointer;
+}
+
+/* Seamless inline editable numeric readouts matching Scenario Lab */
+.sim-inline-io {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 1px;
+    height: 24px;
+    padding: 0 6px;
+    border-radius: var(--radius-sm);
+    background-color: transparent;
+    color: var(--text-primary);
+    cursor: text;
+    transition: background-color var(--ease-ui), box-shadow var(--ease-ui);
+    flex-shrink: 0;
+}
+
+.sim-inline-io:hover {
+    background-color: var(--bg-elevated);
+}
+
+.sim-inline-io:focus-within {
+    background-color: var(--bg-elevated);
+    box-shadow: 0 0 0 1px var(--accent-brand);
+}
+
+.sim-inline-num {
+    width: 3.6ch;
+    min-width: 2.6ch;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--text-primary);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    line-height: 1.2;
+    outline: none;
+    -moz-appearance: textfield;
+    appearance: textfield;
+}
+
+.sim-inline-num--sm {
+    width: 3.2ch;
+}
+
+.sim-inline-num::-webkit-outer-spin-button,
+.sim-inline-num::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+.sim-inline-unit {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--text-muted);
+    line-height: 1.2;
+    user-select: none;
+}
+
+/* Tier 4 read-only pill */
+.sim-auto-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 30px;
+    padding: 0 11px;
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-elevated);
+    color: var(--text-primary);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    width: fit-content;
+}
+
+.sim-auto-pill i {
+    font-size: 10px;
+    color: var(--text-secondary);
+}
+
+.sim-auto-caption {
+    font-family: var(--font-sans);
+    font-size: 11.5px;
+    color: var(--text-secondary);
+}
+
+/* Custom monochrome .range-slider track with dynamic --fill-pct fill */
+.sim-view .range-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 4px;
+    border: none;
+    border-radius: var(--radius-full);
+    background: linear-gradient(
+        to right,
+        var(--slider-track-fill) 0%,
+        var(--slider-track-fill) var(--fill-pct, 0%),
+        var(--bg-elevated) var(--fill-pct, 0%),
+        var(--bg-elevated) 100%
+    );
+    outline: none;
+    cursor: pointer;
+    margin: 2px 0;
+}
+
+.sim-view .range-slider:focus-visible {
+    box-shadow: 0 0 0 2px var(--accent-brand-muted);
+}
+
+.sim-view .range-slider::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: var(--radius-full);
+    background: transparent;
+}
+
+.sim-view .range-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: var(--radius-full);
+    background-color: var(--slider-track-fill);
+    border: none;
+    margin-top: -5px;
+    cursor: pointer;
+    transition: background-color var(--ease-ui), transform var(--ease-ui);
+}
+
+.sim-view .range-slider::-webkit-slider-thumb:hover {
+    background-color: var(--text-primary);
+    transform: scale(1.08);
+}
+
+.sim-view .range-slider::-moz-range-track {
+    height: 4px;
+    border-radius: var(--radius-full);
+    background: linear-gradient(
+        to right,
+        var(--slider-track-fill) 0%,
+        var(--slider-track-fill) var(--fill-pct, 0%),
+        var(--bg-elevated) var(--fill-pct, 0%),
+        var(--bg-elevated) 100%
+    );
+    border: none;
+}
+
+.sim-view .range-slider::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    border-radius: var(--radius-full);
+    background-color: var(--slider-track-fill);
+    border: none;
+    cursor: pointer;
+    transition: background-color var(--ease-ui), transform var(--ease-ui);
+}
+
+.sim-view .range-slider::-moz-range-thumb:hover {
+    background-color: var(--text-primary);
+    transform: scale(1.08);
+}
+
+.sim-bounds {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+    line-height: 1.2;
+}
+
+/* ==========================================================================
+   4-Segment Stacked Sales Weight Distribution Card
+   ========================================================================== */
+.sim-dist-card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.sim-dist-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.sim-dist-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.sim-dist-title {
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.sim-dist-status {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    color: var(--semantic-positive);
+}
+
+.sim-dist-status.is-warning {
+    color: var(--semantic-warning);
+}
+
+.sim-dist-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.sim-stacked-bar {
+    display: flex;
+    width: 100%;
+    height: 10px;
+    border-radius: var(--radius-full);
+    background-color: var(--bg-elevated);
+    overflow: hidden;
+}
+
+.sim-stacked-seg {
+    height: 100%;
+    width: 0%;
+    transition: width 0.14s ease;
+}
+
+.sim-stacked-seg--t1 { background-color: var(--cat-1); }
+.sim-stacked-seg--t2 { background-color: var(--cat-5); }
+.sim-stacked-seg--t3 { background-color: var(--cat-2); }
+.sim-stacked-seg--t4 { background-color: var(--cat-other); }
+
+.sim-dist-legend {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
+.sim-dist-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--font-sans);
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
+.sim-dist-legend-val {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-primary);
+}
+
+/* ==========================================================================
+   Section 2: Simulation Engine Attributes (2x2 Grid)
+   ========================================================================== */
+.sim-engine-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px 22px;
+    align-items: start;
+}
+
+.sim-engine-field {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    min-width: 0;
+}
+
+.sim-input-box {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    width: fit-content;
+    max-width: 100%;
+    height: 36px;
+    padding: 0 11px;
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-elevated);
+    transition: box-shadow var(--ease-ui);
+}
+
+.sim-input-box:focus-within {
+    box-shadow: 0 0 0 1px var(--accent-brand);
+}
+
+.sim-input-box input {
+    min-width: 0;
+    border: none;
+    background: transparent;
+    color: var(--text-primary);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    text-align: left;
+    outline: none;
+    -moz-appearance: textfield;
+    appearance: textfield;
+}
+
+.sim-input-box--users input {
+    width: 5.5ch;
+}
+
+.sim-input-box--pct input {
+    width: 4.5ch;
+}
+
+.sim-input-box--seed input {
+    width: 8ch;
+}
+
+.sim-input-box input::-webkit-outer-spin-button,
+.sim-input-box input::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+.sim-input-suffix {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--text-muted);
+    flex-shrink: 0;
+    user-select: none;
+}
+
+.sim-cap-note {
+    font-family: var(--font-sans);
+    font-size: 11.5px;
+    color: var(--semantic-warning);
+    line-height: 1.35;
+}
+
+.sim-seed-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+/* ==========================================================================
+   Section 3: Category Weights Card
+   ========================================================================== */
+.sim-cat-list {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.sim-cat-row {
+    display: grid;
+    grid-template-columns: minmax(160px, 195px) minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 12px;
+}
+
+.sim-cat-identity {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.sim-cat-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: var(--radius-full);
+    flex-shrink: 0;
+}
+
+.sim-cat-dot--0 { background-color: var(--cat-1); }
+.sim-cat-dot--1 { background-color: var(--cat-2); }
+.sim-cat-dot--2 { background-color: var(--cat-3); }
+.sim-cat-dot--3 { background-color: var(--cat-4); }
+.sim-cat-dot--4 { background-color: var(--cat-5); }
+.sim-cat-dot--5 { background-color: var(--cat-6); }
+
+.sim-cat-footnote {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border-subtle);
+    font-family: var(--font-sans);
+    font-size: 11.5px;
+    line-height: 1.4;
+    color: var(--text-muted);
+}
+
+.sim-cat-name {
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+}
+
+.sim-cat-slider-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.sim-cat-share-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    min-width: 42px;
+    height: 24px;
+    padding: 0 7px;
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-elevated);
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-secondary);
+}
+
+/* ==========================================================================
+   Right Column: Unified Live Mix Simulation Panel
+   ========================================================================== */
+.sim-live-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.sim-live-title {
+    font-family: var(--font-sans);
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--text-primary);
+    line-height: 1.25;
+}
+
+/* Donut container: fixed px height with absolutely positioned canvas */
+.sim-donut-wrap {
+    position: relative;
+    height: 200px;
+    width: 100%;
+}
+
+.sim-donut-wrap canvas {
+    position: absolute;
+    inset: 0;
+    min-height: 0;
+    min-width: 0;
+}
+
+.sim-donut-center {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    text-align: center;
+    pointer-events: none;
+    max-width: 120px;
+}
+
+.sim-donut-center__label {
+    font-family: var(--font-sans);
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+    margin-bottom: 2px;
+}
+
+.sim-donut-center__label:empty {
+    display: none;
+}
+
+.sim-donut-center__value {
+    font-family: var(--font-mono);
+    font-size: 24px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+    color: var(--text-primary);
+}
+
+.sim-donut-center__caption {
+    margin-top: 4px;
+    font-family: var(--font-sans);
+    font-size: 11px;
+    line-height: 1.25;
+    color: var(--text-secondary);
+}
+
+/* Interactive Donut Legend */
+.sim-donut-legend {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.sim-legend-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 6px;
+    margin: 0 -6px;
+    border-radius: var(--radius-sm);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: opacity var(--ease-ui), background-color var(--ease-ui);
+}
+
+.sim-legend-row:hover,
+.sim-legend-row:focus-visible {
+    background-color: var(--bg-elevated);
+    color: var(--text-primary);
+    outline: none;
+}
+
+.sim-legend-row.is-dimmed {
+    opacity: 0.4;
+}
+
+.sim-legend-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: var(--radius-full);
+    flex-shrink: 0;
+}
+
+.sim-legend-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sim-legend-pct {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-primary);
+    flex-shrink: 0;
+}
+
+/* Compact Summary Strip (3 borderless elevated rows) */
+.sim-summary-strip {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border-subtle);
+}
+
+.sim-summary-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 11px;
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-elevated);
+}
+
+.sim-summary-label {
+    font-family: var(--font-sans);
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
+.sim-summary-val {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    color: var(--text-primary);
+}
+
+.sim-summary-val--positive {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: var(--radius-sm);
+    background-color: var(--semantic-positive-bg);
+    color: var(--semantic-positive);
+}
+
+.sim-summary-val--warning {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: var(--radius-sm);
+    background-color: var(--semantic-warning-bg);
+    color: var(--semantic-warning);
+}
+
+.sim-summary-text-warning {
+    color: var(--semantic-warning);
+}
+
+/* Primary & Secondary Actions */
+.sim-actions {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 8px;
+}
+
+.sim-actions .btn-ui--primary {
+    width: 100%;
+    background-color: var(--accent-brand);
+    color: var(--text-primary);
+}
+
+.sim-actions .btn-ui--primary:hover:not(:disabled) {
+    background-color: var(--accent-brand-hover);
+    color: var(--text-primary);
+}
+
+.sim-view .btn-ui--primary:disabled,
+.sim-view .btn-ui--primary.is-disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+    background-color: var(--accent-brand);
+}
+
+/* Copyable CLI Command Block */
+.sim-cli-box {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 10px 9px 12px;
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-elevated);
+}
+
+.sim-cli-code {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    line-height: 1.4;
+    color: var(--text-primary);
+    overflow-x: auto;
+    white-space: nowrap;
+    min-width: 0;
+}
+
+.sim-copy-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 26px;
+    padding: 0 9px;
+    border: none;
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-active);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: 11.5px;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color var(--ease-ui), color var(--ease-ui);
+}
+
+.sim-copy-btn:hover {
+    background-color: var(--bg-elevated);
+    color: var(--text-primary);
+}
+
+.sim-copy-btn.is-copied {
+    background-color: var(--semantic-positive-bg);
+    color: var(--semantic-positive);
+}
+
+/* Progress & Log Feed (borderless elevated panel) */
+.sim-progress-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-elevated);
+}
+
+.sim-progress-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.sim-progress-title {
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.sim-progress-pct {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-active);
+    color: var(--text-primary);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+}
+
+.sim-progress-track {
+    width: 100%;
+    height: 6px;
+    border-radius: var(--radius-full);
+    background-color: var(--bg-active);
+    overflow: hidden;
+}
+
+.sim-progress-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: var(--radius-full);
+    background-color: var(--slider-track-fill);
+    transition: width 0.25s ease;
+}
+
+.sim-log-feed {
+    max-height: 128px;
+    overflow-y: auto;
+    padding: 8px 10px;
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-canvas);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    line-height: 1.5;
+    color: var(--text-secondary);
+}
+
+.sim-log-line--error {
+    color: var(--semantic-negative);
+}
+
+.sim-log-line--warning {
+    color: var(--semantic-warning);
+}
+
+/* ==========================================================================
+   Bottom-Right Toast Notification
+   ========================================================================== */
+.sim-toast-container {
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    z-index: 350;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    pointer-events: none;
+}
+
+.sim-toast {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px;
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-elevated);
+    border: 1px solid var(--border-structural);
+    box-shadow: inset 3px 0 0 var(--semantic-positive), 0 14px 32px rgba(0, 0, 0, 0.52);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    pointer-events: auto;
+    opacity: 0;
+    transform: translateY(10px);
+    transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.sim-toast.is-visible {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+.sim-toast__link {
+    color: var(--data-revenue);
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.sim-toast__link:hover {
+    color: var(--accent-brand-hover);
+    text-decoration: underline;
+}
+
+.sim-toast__close {
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 15px;
+    line-height: 1;
+    padding: 0 2px;
+    cursor: pointer;
+}
+
+.sim-toast__close:hover {
+    color: var(--text-primary);
+}
+
+/* ==========================================================================
+   Responsive Breakpoints
+   ========================================================================== */
+@media (max-width: 1024px) {
+    .sim-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .sim-sticky-col {
+        position: static;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .container-analytics:has(.sim-view) {
+        padding: 16px;
+    }
+
+    .sim-toast-container {
+        right: 16px;
+        left: 16px;
+        bottom: 68px;
+    }
+
+    .sim-toast {
+        justify-content: space-between;
+    }
+}
+
+@media (max-width: 640px) {
+    .sim-tier-grid,
+    .sim-engine-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .sim-cat-row {
+        grid-template-columns: 1fr auto auto;
+        gap: 8px 10px;
+    }
+
+    .sim-cat-identity {
+        grid-column: 1 / -1;
+    }
+
+    .sim-actions {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sim-preset-pill,
+    .sim-stacked-seg,
+    .sim-progress-fill,
+    .sim-legend-row,
+    .sim-copy-btn,
+    .sim-toast,
+    .sim-view .range-slider::-webkit-slider-thumb,
+    .sim-view .range-slider::-moz-range-thumb {
+        transition: none;
+    }
+}

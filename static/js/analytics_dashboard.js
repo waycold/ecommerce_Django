@@ -7,12 +7,15 @@
  * Responsibilities:
  *  1. Unified Date Range Picker dropdown
  *  2. Client-side Map cache + instant AJAX cross-filtering + popstate history
- *  3. Single-scale stacked bar Trend chart (Revenue | Orders | Gross Profit) with MTD run-rate projection
+ *  3. Differentiated Trend chart:
+ *     - Revenue: Sober Teal bars + 45° diagonal hatch MTD projection + 3M moving average
+ *     - Orders: Warm Amber line + area gradient + dashed MTD projection + 3M moving average
+ *     - Gross Profit: Emerald bars centered over ghosted Revenue backdrop + diagonal hatch projection + 3M moving average
  *  4. Interactive Revenue by Category Donut (center readout only, all slices including Other clickable)
  *  5. Business Signals Strip interactive actions
  *  6. Tabbed Products Table (Top Revenue | Low Margin | Slow Movers) with search, category sync & Show more
  *  7. Non-modal Slide-Over Drawer (<dialog>) with focus restoration, Revenue/Units switcher,
- *     stacked MTD run-rate projection, Top Buyer Locations, and Purchase Profile
+ *     diagonal hatch MTD run-rate projection, Top Buyer Locations, and Purchase Profile
  *  8. Shared viewport-clamped .info-tip methodology popover
  */
 
@@ -190,6 +193,7 @@
         const trendCanvas = document.getElementById('trendChart');
         const trendEmpty = document.getElementById('trendEmptyState');
         const trendSubtitle = document.getElementById('trendSubtitle');
+        const trendMetaSummary = document.getElementById('trendMetaSummary');
         const trendMetricBtns = Array.from(document.querySelectorAll('[data-trend-metric]'));
 
         const donutLayout = document.getElementById('categoryDonutLayout');
@@ -283,11 +287,46 @@
         }
 
         // ------------------------------------------------------------------
-        // 2. Single-Scale Trend Chart (with Stacked MTD Run-Rate Projection)
+        // 2. Differentiated Trend Chart (Revenue | Orders | Gross Profit)
         // ------------------------------------------------------------------
         let trendPayload = parseJsonScript('bi-trend-data', {});
         let trendChart = null;
         let currentTrendMetric = 'revenue';
+
+        function formatPeriodLabel(label) {
+            return String(label || '').replace(/\*+$/, '').trim();
+        }
+
+        function computeMovingAverage(values, windowSize, skipIndex) {
+            if (!Array.isArray(values) || values.length < windowSize) return null;
+            let completeCount = 0;
+            const buffer = [];
+            const output = [];
+
+            for (let i = 0; i < values.length; i += 1) {
+                if (skipIndex !== null && i === skipIndex) {
+                    output.push(null);
+                    continue;
+                }
+                const num = Number(values[i]);
+                if (Number.isNaN(num)) {
+                    output.push(null);
+                    continue;
+                }
+                completeCount += 1;
+                buffer.push(num);
+                if (buffer.length > windowSize) {
+                    buffer.shift();
+                }
+                if (buffer.length === windowSize) {
+                    const sum = buffer.reduce(function (acc, v) { return acc + v; }, 0);
+                    output.push(Number((sum / windowSize).toFixed(2)));
+                } else {
+                    output.push(null);
+                }
+            }
+            return completeCount >= windowSize ? output : null;
+        }
 
         function getTrendState() {
             const payload = trendPayload && typeof trendPayload === 'object' ? trendPayload : {};
@@ -317,17 +356,24 @@
                 projTotal: projTotal,
                 daysElapsed: daysElapsed,
                 daysInMonth: daysInMonth,
+                revenueSeries: Array.isArray(payload.revenue) ? payload.revenue : [],
                 metrics: {
                     revenue: {
                         label: 'Net Revenue',
                         series: Array.isArray(payload.revenue) ? payload.revenue : [],
+                        color: P.revenue || P.accentPrimary,
+                        hoverColor: '#31BDB0',
                         yFormatter: CT.formatCompactCurrency,
+                        compactFormatter: CT.formatCompactCurrency,
                         valueFormatter: CT.formatExactCurrency,
                     },
                     orders: {
                         label: 'Completed Orders',
                         series: Array.isArray(payload.orders) ? payload.orders : [],
+                        color: P.orders || '#E09F3E',
+                        hoverColor: '#EBB054',
                         yFormatter: CT.formatCompactNumber,
+                        compactFormatter: CT.formatCompactNumber,
                         valueFormatter: function (val) {
                             return Math.round(Number(val) || 0).toLocaleString('en-US') + ' orders';
                         },
@@ -335,41 +381,120 @@
                     gross_profit: {
                         label: 'Gross Profit',
                         series: Array.isArray(payload.gross_profit) ? payload.gross_profit : [],
+                        color: P.profit || '#34B37E',
+                        hoverColor: '#42C58E',
                         yFormatter: CT.formatCompactCurrency,
+                        compactFormatter: CT.formatCompactCurrency,
                         valueFormatter: CT.formatExactCurrency,
                     },
                 },
             };
         }
 
-        function updateTrendSubtitle(state) {
+        function updateTrendSubtitle(state, metricKey) {
             if (!trendSubtitle) return;
-            if (state.granularity === 'month' && state.monthKeys.length > 0) {
-                trendSubtitle.textContent = 'Single-scale monthly performance · click a bar to focus month';
+            const isMonthly = state.granularity === 'month' && state.monthKeys.length > 0;
+            if (metricKey === 'orders') {
+                trendSubtitle.textContent = isMonthly
+                    ? 'Completed order volume · click a point to focus month'
+                    : 'Daily completed order volume for the active date range';
+            } else if (metricKey === 'gross_profit') {
+                trendSubtitle.textContent = isMonthly
+                    ? 'Gross profit vs. revenue backdrop · click a bar to focus month'
+                    : 'Gross profit vs. revenue backdrop for the active date range';
             } else {
-                trendSubtitle.textContent = 'Single-scale performance for the active date range';
+                trendSubtitle.textContent = isMonthly
+                    ? 'Monthly net revenue · click a bar to focus month'
+                    : 'Daily net revenue for the active date range';
             }
         }
 
-        function getBarColors(count, activeIndex) {
-            const colors = [];
-            for (let i = 0; i < count; i += 1) {
-                if (activeIndex === null || i === activeIndex) {
-                    colors.push(P.accentPrimary);
-                } else {
-                    colors.push(P.accentBarMuted);
+        function updateTrendMetaSummary(state, meta) {
+            if (!trendMetaSummary) return;
+            const values = meta.series;
+            if (!state.labels.length || !values.length) {
+                trendMetaSummary.hidden = true;
+                trendMetaSummary.innerHTML = '';
+                return;
+            }
+
+            const hasComplete = state.labels.some(function (_lbl, idx) {
+                return idx !== state.partialIndex;
+            });
+            let sum = 0;
+            let count = 0;
+            let peakVal = -Infinity;
+            let peakLabel = '';
+
+            for (let i = 0; i < Math.min(state.labels.length, values.length); i += 1) {
+                if (hasComplete && i === state.partialIndex) continue;
+                const val = Number(values[i]) || 0;
+                sum += val;
+                count += 1;
+                if (val > peakVal) {
+                    peakVal = val;
+                    peakLabel = formatPeriodLabel(state.labels[i]);
                 }
             }
-            return colors;
+
+            if (count === 0) {
+                trendMetaSummary.hidden = true;
+                trendMetaSummary.innerHTML = '';
+                return;
+            }
+
+            const avg = sum / count;
+            const unitSuffix = state.granularity === 'month'
+                ? '/mo'
+                : (state.granularity === 'day' ? '/day' : '');
+
+            trendMetaSummary.innerHTML = '';
+
+            const avgLbl = document.createElement('span');
+            avgLbl.textContent = 'Avg: ';
+            const avgVal = document.createElement('span');
+            avgVal.className = 'dash-trend-meta__val';
+            avgVal.textContent = meta.compactFormatter(avg) + unitSuffix;
+
+            const sep = document.createElement('span');
+            sep.className = 'dash-trend-meta__sep';
+            sep.setAttribute('aria-hidden', 'true');
+            sep.textContent = '·';
+
+            const peakLbl = document.createElement('span');
+            peakLbl.textContent = 'Peak: ';
+            const peakValEl = document.createElement('span');
+            peakValEl.className = 'dash-trend-meta__val';
+            peakValEl.textContent = peakLabel || '—';
+
+            trendMetaSummary.appendChild(avgLbl);
+            trendMetaSummary.appendChild(avgVal);
+            trendMetaSummary.appendChild(sep);
+            trendMetaSummary.appendChild(peakLbl);
+            trendMetaSummary.appendChild(peakValEl);
+            trendMetaSummary.hidden = false;
+        }
+
+        function getBarColors(values, baseColor, activeIndex, useNegativeColor) {
+            const negColor = P.negative || '#E05260';
+            return values.map(function (v, i) {
+                const c = (useNegativeColor && Number(v) < 0) ? negColor : baseColor;
+                if (activeIndex === null || i === activeIndex) {
+                    return c;
+                }
+                return CT.toRgba(c, 0.28);
+            });
         }
 
         function renderTrendChart(metricKey) {
             if (!trendCanvas || typeof Chart === 'undefined') return;
+            const key = (metricKey === 'orders' || metricKey === 'gross_profit') ? metricKey : 'revenue';
             const state = getTrendState();
-            updateTrendSubtitle(state);
-
-            const meta = state.metrics[metricKey] || state.metrics.revenue;
+            const meta = state.metrics[key];
             const values = meta.series;
+
+            updateTrendSubtitle(state, key);
+            updateTrendMetaSummary(state, meta);
 
             if (state.labels.length === 0 || values.length === 0) {
                 if (trendChart) {
@@ -384,38 +509,51 @@
             trendCanvas.hidden = false;
             if (trendEmpty) trendEmpty.hidden = true;
 
-            const chartType = 'bar';
-            const projRemRaw = state.projRemaining[metricKey];
+            const isOrdersLine = key === 'orders';
+            const isGrossProfit = key === 'gross_profit';
+            const chartType = isOrdersLine ? 'line' : 'bar';
+
+            const projRemRaw = state.projRemaining[key];
             const projRemSeries = Array.isArray(projRemRaw) ? projRemRaw : [];
-            const projTotalRaw = state.projTotal[metricKey];
-            const projTotalVal = Array.isArray(projTotalRaw)
+            const projTotalRaw = state.projTotal[key];
+            const projTotalVal = (state.partialIndex !== null && Array.isArray(projTotalRaw))
                 ? projTotalRaw[state.partialIndex]
                 : (typeof projTotalRaw === 'number' ? projTotalRaw : null);
+
+            const actualMtd = state.partialIndex !== null ? (Number(values[state.partialIndex]) || 0) : 0;
+            const projRemAtPartial = state.partialIndex !== null ? Math.max(0, Number(projRemSeries[state.partialIndex]) || 0) : 0;
+            const projEndVal = projTotalVal !== null ? Number(projTotalVal) : (actualMtd + projRemAtPartial);
             const hasProjection = (
                 state.partialIndex !== null &&
                 state.partialIndex < state.labels.length &&
-                Number(projRemSeries[state.partialIndex]) > 0
+                projRemAtPartial > 0 &&
+                projEndVal > actualMtd
             );
 
+            // Use floating bars + grouped:false on bar charts so backdrop bars, hatch projections,
+            // and the 3M moving average line never collide with Chart.js stacking.
             const scales = CT.buildCartesianScales({
                 yFormatter: meta.yFormatter,
                 maxTicksLimit: 5,
                 xMaxTicksLimit: 12,
             });
-            if (hasProjection) {
-                scales.x.stacked = true;
-                scales.y.stacked = true;
-            }
+            scales.x.stacked = false;
+            scales.y.stacked = false;
 
             const tooltip = CT.buildTooltipOptions(function (ctxItem) {
                 const idx = ctxItem.dataIndex;
                 const ds = ctxItem.dataset || {};
+                if (ds.isMovingAvg) {
+                    const y = ctxItem.parsed ? ctxItem.parsed.y : null;
+                    if (y === null || y === undefined) return '';
+                    return ' 3M Moving Avg: ' + meta.valueFormatter(y);
+                }
+                if (ds.isBackdrop) {
+                    return ' Revenue: ' + CT.formatExactCurrency(ctxItem.parsed.y);
+                }
                 if (ds.isProjection) {
                     if (!hasProjection || idx !== state.partialIndex) return '';
-                    const total = projTotalVal !== null
-                        ? Number(projTotalVal)
-                        : (Number(values[idx]) || 0) + (Number(ctxItem.parsed.y) || 0);
-                    return ' Projected Full Month: ' + meta.valueFormatter(total);
+                    return ' Projected Full Month: ' + meta.valueFormatter(projEndVal);
                 }
                 if (hasProjection && idx === state.partialIndex) {
                     return ' Actual (MTD): ' + meta.valueFormatter(ctxItem.parsed.y);
@@ -431,68 +569,191 @@
                 return baseTitle;
             });
 
-            // Never show Projected Remaining entry on complete months
             tooltip.filter = function (item) {
-                if (item.dataset && item.dataset.isProjection) {
+                const ds = item.dataset || {};
+                if (ds.isProjection) {
                     return hasProjection && item.dataIndex === state.partialIndex;
+                }
+                if (ds.isMovingAvg) {
+                    return item.parsed && item.parsed.y !== null && item.parsed.y !== undefined;
                 }
                 return true;
             };
 
-            const ctx2d = trendCanvas.getContext('2d');
-            const barColors = getBarColors(state.labels.length, state.activeIndex);
-            const actualBorderRadius = hasProjection
-                ? function (ctx) {
-                    return ctx.dataIndex === state.partialIndex
-                        ? { topLeft: 0, topRight: 0 }
-                        : { topLeft: 3, topRight: 3 };
-                }
-                : { topLeft: 3, topRight: 3 };
+            const datasets = [];
+            const activeColor = meta.color;
 
-            const datasets = [
-                Object.assign({}, CT.barDatasetDefaults, {
+            if (isOrdersLine) {
+                const actualPointRadii = state.labels.map(function (_lbl, idx) {
+                    return (hasProjection && idx === state.partialIndex) ? 4 : 0;
+                });
+
+                datasets.push(Object.assign({}, CT.lineDatasetDefaults, {
                     label: meta.label,
                     data: values,
-                    backgroundColor: barColors,
-                    hoverBackgroundColor: P.accentPrimaryHover,
-                    borderRadius: actualBorderRadius,
-                    stack: hasProjection ? 'runrate' : undefined,
-                }),
-            ];
+                    order: 2,
+                    borderColor: activeColor,
+                    borderWidth: 2,
+                    tension: 0.25,
+                    fill: 'origin',
+                    backgroundColor: function (context) {
+                        const chart = context.chart;
+                        const area = chart.chartArea;
+                        if (!area) return CT.toRgba(activeColor, 0.08);
+                        const grad = chart.ctx.createLinearGradient(0, area.top, 0, area.bottom);
+                        grad.addColorStop(0, CT.toRgba(activeColor, 0.12));
+                        grad.addColorStop(1, CT.toRgba(activeColor, 0.0));
+                        return grad;
+                    },
+                    pointRadius: actualPointRadii,
+                    pointBackgroundColor: activeColor,
+                    pointBorderColor: activeColor,
+                    pointBorderWidth: 0,
+                    pointHoverRadius: 5,
+                    pointHoverBackgroundColor: activeColor,
+                    pointHoverBorderColor: P.textPrimary,
+                    pointHoverBorderWidth: 1.5,
+                }));
 
-            if (hasProjection) {
-                const normalizedProj = state.labels.map(function (_lbl, idx) {
-                    return idx === state.partialIndex ? Math.max(0, Number(projRemSeries[idx]) || 0) : 0;
-                });
+                if (hasProjection) {
+                    const projLineData = state.labels.map(function (_lbl, idx) {
+                        if (idx === state.partialIndex) return projEndVal;
+                        if (state.partialIndex > 0 && idx === state.partialIndex - 1) {
+                            return Number(values[idx]) || 0;
+                        }
+                        return null;
+                    });
+                    const projPointRadii = state.labels.map(function (_lbl, idx) {
+                        return idx === state.partialIndex ? 4 : 0;
+                    });
+                    datasets.push({
+                        label: 'Projected Full Month',
+                        data: projLineData,
+                        isProjection: true,
+                        order: 1,
+                        borderColor: activeColor,
+                        borderWidth: 2,
+                        borderDash: [4, 4],
+                        tension: 0,
+                        fill: false,
+                        spanGaps: false,
+                        pointRadius: projPointRadii,
+                        pointBackgroundColor: P.bgSurface,
+                        pointBorderColor: activeColor,
+                        pointBorderWidth: 2,
+                        pointHoverRadius: state.labels.map(function (_lbl, idx) {
+                            return idx === state.partialIndex ? 6 : 0;
+                        }),
+                        pointHoverBackgroundColor: P.bgSurface,
+                        pointHoverBorderColor: activeColor,
+                        pointHoverBorderWidth: 2,
+                    });
+                }
+            } else {
+                const barPct = isGrossProfit ? 0.54 : CT.barDatasetDefaults.barPercentage;
+                const catPct = CT.barDatasetDefaults.categoryPercentage;
+
+                if (isGrossProfit) {
+                    datasets.push({
+                        label: 'Revenue',
+                        data: state.revenueSeries,
+                        isBackdrop: true,
+                        grouped: false,
+                        order: 3,
+                        backgroundColor: P.revenueBackdrop || 'rgba(255, 255, 255, 0.07)',
+                        hoverBackgroundColor: 'rgba(255, 255, 255, 0.11)',
+                        borderRadius: { topLeft: 3, topRight: 3 },
+                        borderSkipped: 'bottom',
+                        borderWidth: 0,
+                        barPercentage: 0.78,
+                        categoryPercentage: catPct,
+                    });
+                }
+
+                const barColors = getBarColors(values, activeColor, state.activeIndex, isGrossProfit);
+                const actualBorderRadius = function (ctx) {
+                    const val = Number(ctx.raw);
+                    if (hasProjection && ctx.dataIndex === state.partialIndex && val >= 0) {
+                        return { topLeft: 0, topRight: 0, bottomLeft: 0, bottomRight: 0 };
+                    }
+                    if (val < 0) {
+                        return { topLeft: 0, topRight: 0, bottomLeft: 3, bottomRight: 3 };
+                    }
+                    return { topLeft: 3, topRight: 3, bottomLeft: 0, bottomRight: 0 };
+                };
+
+                datasets.push(Object.assign({}, CT.barDatasetDefaults, {
+                    label: meta.label,
+                    data: values,
+                    grouped: false,
+                    order: 2,
+                    backgroundColor: barColors,
+                    hoverBackgroundColor: values.map(function (v) {
+                        return (isGrossProfit && Number(v) < 0) ? '#E86A76' : meta.hoverColor;
+                    }),
+                    borderRadius: actualBorderRadius,
+                    borderSkipped: false,
+                    barPercentage: barPct,
+                    categoryPercentage: catPct,
+                }));
+
+                if (hasProjection) {
+                    const floatingProj = state.labels.map(function (_lbl, idx) {
+                        return idx === state.partialIndex ? [actualMtd, projEndVal] : null;
+                    });
+                    const hatchFill = typeof CT.createDiagonalHatchPattern === 'function'
+                        ? CT.createDiagonalHatchPattern(activeColor, 0.35)
+                        : CT.toRgba(activeColor, 0.28);
+                    const hatchHover = typeof CT.createDiagonalHatchPattern === 'function'
+                        ? CT.createDiagonalHatchPattern(activeColor, 0.5)
+                        : CT.toRgba(activeColor, 0.4);
+
+                    datasets.push({
+                        label: 'Projected Remaining',
+                        data: floatingProj,
+                        isProjection: true,
+                        grouped: false,
+                        order: 1,
+                        backgroundColor: hatchFill,
+                        hoverBackgroundColor: hatchHover,
+                        borderRadius: { topLeft: 3, topRight: 3 },
+                        borderSkipped: 'bottom',
+                        borderWidth: 0,
+                        barPercentage: barPct,
+                        categoryPercentage: catPct,
+                    });
+                }
+            }
+
+            // 3-month moving average trendline over complete periods
+            const maSeries = computeMovingAverage(values, 3, state.partialIndex);
+            if (maSeries) {
                 datasets.push({
-                    label: 'Projected Remaining',
-                    data: normalizedProj,
-                    isProjection: true,
-                    backgroundColor: 'rgba(91, 141, 239, 0.24)',
-                    hoverBackgroundColor: 'rgba(91, 141, 239, 0.34)',
-                    borderRadius: { topLeft: 3, topRight: 3 },
-                    borderSkipped: 'bottom',
-                    borderWidth: 0,
-                    barPercentage: CT.barDatasetDefaults.barPercentage,
-                    categoryPercentage: CT.barDatasetDefaults.categoryPercentage,
-                    stack: 'runrate',
+                    type: 'line',
+                    label: '3M Moving Avg',
+                    data: maSeries,
+                    isMovingAvg: true,
+                    order: 0,
+                    borderColor: P.movingAvg || 'rgba(244, 244, 246, 0.45)',
+                    borderWidth: 1.5,
+                    borderDash: [4, 4],
+                    tension: 0.25,
+                    fill: false,
+                    spanGaps: false,
+                    pointRadius: 0,
+                    pointHoverRadius: 3,
+                    pointHoverBackgroundColor: P.textPrimary,
+                    pointHoverBorderColor: P.bgSurface,
+                    pointHoverBorderWidth: 1,
                 });
             }
 
             if (trendChart) {
-                trendChart.data.labels = state.labels;
-                trendChart.data.datasets = datasets;
-                trendChart.options.scales = scales;
-                trendChart.options.plugins.tooltip = tooltip;
-                trendChart.update();
-                return;
+                trendChart.destroy();
+                trendChart = null;
             }
 
-            const plugins = [CT.verticalCrosshairPlugin];
-            if (CT.dashedProjectionBarPlugin) {
-                plugins.push(CT.dashedProjectionBarPlugin);
-            }
-
+            const ctx2d = trendCanvas.getContext('2d');
             trendChart = new Chart(ctx2d, {
                 type: chartType,
                 data: {
@@ -502,6 +763,7 @@
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
+                    animation: false,
                     interaction: {
                         mode: 'index',
                         intersect: false,
@@ -527,7 +789,7 @@
                     },
                     scales: scales,
                 },
-                plugins: plugins,
+                plugins: [CT.verticalCrosshairPlugin],
             });
         }
 
@@ -1321,7 +1583,7 @@
             const rangeLabel = data.range_label || data.active_range_label || data.current_month_name || '';
             if (dashSubtitleText) {
                 dashSubtitleText.textContent = data.subtitle_text
-                    || ('Showing ' + rangeLabel + ' · Paid & delivered orders');
+                    || ('Showing ' + rangeLabel + ' · Paid, shipped & delivered orders');
             }
             if (mtdBadge) {
                 mtdBadge.hidden = !data.is_partial_month;
@@ -1362,9 +1624,19 @@
                 applyDeltaPill(kpiOrdersDelta, data.monthly_orders_mom_pct, { isAllTime: isAllTime, comparisonLabel: compLabel, fallbackClass: 'neutral', fallbackText: 'New' });
                 if (kpiOrdersContext) { kpiOrdersContext.textContent = ordCtx; kpiOrdersContext.title = ordCtx; }
 
-                const aovContext = data.active_range === 'all'
-                    ? 'Across ' + Math.round(Number(data.monthly_orders_count || 0)).toLocaleString('en-US') + ' paid orders'
-                    : 'vs. ' + CT.formatExactCurrency(data.historical_avg_aov || 0) + ' avg ticket';
+                let aovContext;
+                if (isAllTime) {
+                    aovContext = 'Across ' + Math.round(Number(data.monthly_orders_count || 0)).toLocaleString('en-US') + ' paid orders';
+                } else if (data.prior_aov !== undefined && data.prior_aov !== null) {
+                    const priorAovVal = Number(data.prior_aov);
+                    aovContext = priorAovVal > 0
+                        ? 'vs. ' + CT.formatExactCurrency(priorAovVal) + ' prior period'
+                        : 'No prior period orders';
+                } else if (data.avg_order_value_mom_pct !== null && data.avg_order_value_mom_pct !== undefined) {
+                    aovContext = compLabel || 'Prior period comparison';
+                } else {
+                    aovContext = 'No prior period orders';
+                }
 
                 if (kpiAovValue) kpiAovValue.textContent = CT.formatExactCurrency(data.avg_order_value);
                 applyDeltaPill(kpiAovDelta, data.avg_order_value_mom_pct, { isAllTime: isAllTime, comparisonLabel: compLabel, fallbackClass: 'neutral', fallbackText: 'New' });
@@ -1598,10 +1870,14 @@
             const projTotalVal = Array.isArray(projTotalRaw)
                 ? projTotalRaw[partialIdx]
                 : (typeof projTotalRaw === 'number' ? projTotalRaw : null);
+            const actualMtd = partialIdx >= 0 ? (Number(values[partialIdx]) || 0) : 0;
+            const projRemAtPartial = partialIdx >= 0 ? Math.max(0, Number(projRemSeries[partialIdx]) || 0) : 0;
+            const projEndVal = projTotalVal !== null ? Number(projTotalVal) : (actualMtd + projRemAtPartial);
             const hasProjection = (
                 partialIdx >= 0 &&
                 partialIdx < months.length &&
-                Number(projRemSeries[partialIdx]) > 0
+                projRemAtPartial > 0 &&
+                projEndVal > actualMtd
             );
 
             const formatExactValue = metric === 'units'
@@ -1609,6 +1885,8 @@
                 : CT.formatExactCurrency;
             const yFormatter = metric === 'units' ? CT.formatCompactNumber : CT.formatCompactCurrency;
             const seriesLabel = metric === 'units' ? 'Units Sold' : 'Revenue';
+            const barColor = metric === 'units' ? (P.orders || '#E09F3E') : (P.revenue || P.accentPrimary);
+            const barHoverColor = metric === 'units' ? '#EBB054' : '#31BDB0';
 
             if (months.length === 0 || values.length === 0) {
                 if (drawerChart) {
@@ -1626,6 +1904,7 @@
             if (!drawerChartCanvas || typeof Chart === 'undefined') return;
             if (drawerChart) {
                 drawerChart.destroy();
+                drawerChart = null;
             }
 
             const scales = CT.buildCartesianScales({
@@ -1633,20 +1912,15 @@
                 maxTicksLimit: 5,
                 xMaxTicksLimit: 6,
             });
-            if (hasProjection) {
-                scales.x.stacked = true;
-                scales.y.stacked = true;
-            }
+            scales.x.stacked = false;
+            scales.y.stacked = false;
 
             const tooltipOptions = CT.buildTooltipOptions(function (ctxItem) {
                 const idx = ctxItem.dataIndex;
                 const ds = ctxItem.dataset || {};
                 if (ds.isProjection) {
                     if (!hasProjection || idx !== partialIdx) return '';
-                    const total = projTotalVal !== null
-                        ? Number(projTotalVal)
-                        : (Number(values[idx]) || 0) + (Number(ctxItem.parsed.y) || 0);
-                    return ' Projected Full Month: ' + formatExactValue(total);
+                    return ' Projected Full Month: ' + formatExactValue(projEndVal);
                 }
                 if (idx === partialIdx) {
                     return ' Actual (MTD): ' + formatExactValue(ctxItem.parsed.y);
@@ -1681,35 +1955,37 @@
                 Object.assign({}, CT.barDatasetDefaults, {
                     label: seriesLabel,
                     data: values,
-                    backgroundColor: P.accentPrimary,
-                    hoverBackgroundColor: P.accentPrimaryHover,
+                    grouped: false,
+                    backgroundColor: barColor,
+                    hoverBackgroundColor: barHoverColor,
                     borderRadius: actualBorderRadius,
-                    stack: hasProjection ? 'drawer-runrate' : undefined,
                 }),
             ];
 
             if (hasProjection) {
-                const normalizedProj = months.map(function (_lbl, idx) {
-                    return idx === partialIdx ? Math.max(0, Number(projRemSeries[idx]) || 0) : 0;
+                const floatingProj = months.map(function (_lbl, idx) {
+                    return idx === partialIdx ? [actualMtd, projEndVal] : null;
                 });
+                const hatchFill = typeof CT.createDiagonalHatchPattern === 'function'
+                    ? CT.createDiagonalHatchPattern(barColor, 0.35)
+                    : CT.toRgba(barColor, 0.28);
+                const hatchHover = typeof CT.createDiagonalHatchPattern === 'function'
+                    ? CT.createDiagonalHatchPattern(barColor, 0.5)
+                    : CT.toRgba(barColor, 0.4);
+
                 datasets.push({
                     label: 'Projected Remaining',
-                    data: normalizedProj,
+                    data: floatingProj,
                     isProjection: true,
-                    backgroundColor: 'rgba(91, 141, 239, 0.24)',
-                    hoverBackgroundColor: 'rgba(91, 141, 239, 0.34)',
+                    grouped: false,
+                    backgroundColor: hatchFill,
+                    hoverBackgroundColor: hatchHover,
                     borderRadius: { topLeft: 3, topRight: 3 },
                     borderSkipped: 'bottom',
                     borderWidth: 0,
                     barPercentage: CT.barDatasetDefaults.barPercentage,
                     categoryPercentage: CT.barDatasetDefaults.categoryPercentage,
-                    stack: 'drawer-runrate',
                 });
-            }
-
-            const plugins = [CT.verticalCrosshairPlugin];
-            if (CT.dashedProjectionBarPlugin) {
-                plugins.push(CT.dashedProjectionBarPlugin);
             }
 
             drawerChart = new Chart(drawerChartCanvas.getContext('2d'), {
@@ -1721,6 +1997,7 @@
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
+                    animation: false,
                     interaction: { mode: 'index', intersect: false },
                     plugins: {
                         legend: { display: false },
@@ -1728,7 +2005,7 @@
                     },
                     scales: scales,
                 },
-                plugins: plugins,
+                plugins: [CT.verticalCrosshairPlugin],
             });
         }
 
@@ -1817,7 +2094,7 @@
             }
             if (drawerCategory) drawerCategory.textContent = cleanCat;
             if (drawerCategoryDot) {
-                drawerCategoryDot.style.backgroundColor = categoryColorMap[cleanCat.toLowerCase()] || P.accentPrimary;
+                drawerCategoryDot.style.backgroundColor = categoryColorMap[cleanCat.toLowerCase()] || P.revenue;
             }
             if (drawerBrand) drawerBrand.textContent = data.brand || 'Generic';
             if (drawerPrice) drawerPrice.textContent = CT.formatExactCurrency(data.price);

@@ -27,7 +27,7 @@
     // Unified Chart Color Map (strict across Profit Bridge & Margin Stack)
     const CHART_COLORS = {
         baseline: '#64748B',
-        neutralSim: '#5B8DEF',
+        neutralSim: '#26A69A',
         gainTop: '#34B37E',
         gainBottom: '#248A60',
         simPosTop: '#34B37E',
@@ -38,8 +38,8 @@
         simNegBottom: '#9C303C',
         cogs: '#3F4554',
         cogsHover: '#4E5567',
-        shipping: '#D99B26',
-        shippingHover: '#E5AA3B',
+        shipping: '#E09F3E',
+        shippingHover: '#E8B05B',
     };
 
     const PRESETS = {
@@ -188,10 +188,31 @@
         return (rounded > 0 ? '+' : '') + fixed + ' pp';
     }
 
+    function formatCompactCurrencyFixed(val, CT, decimals) {
+        const d = typeof decimals === 'number' ? decimals : 1;
+        if (CT && typeof CT.formatCompactCurrencyFixed === 'function') {
+            return CT.formatCompactCurrencyFixed(val, d);
+        }
+        const num = Number(val) || 0;
+        const abs = Math.abs(num);
+        const sign = num < 0 ? '-' : '';
+        if (abs >= 1000000) return sign + '$' + (abs / 1000000).toFixed(d) + 'M';
+        if (abs >= 1000) return sign + '$' + (abs / 1000).toFixed(d) + 'k';
+        return sign + '$' + Math.round(abs).toString();
+    }
+
     function formatSignedCompactCurrency(val, CT) {
         const num = Number(val) || 0;
         if (Math.abs(num) < 0.005) return '$0';
         const formattedAbs = CT.formatCompactCurrency(Math.abs(num));
+        if (formattedAbs === '$0') return '$0';
+        return (num > 0 ? '+' : '-') + formattedAbs;
+    }
+
+    function formatSignedCompactCurrencyFixed(val, CT, decimals) {
+        const num = Number(val) || 0;
+        if (Math.abs(num) < 0.005) return '$0';
+        const formattedAbs = formatCompactCurrencyFixed(Math.abs(num), CT, decimals);
         if (formattedAbs === '$0') return '$0';
         return (num > 0 ? '+' : '-') + formattedAbs;
     }
@@ -218,6 +239,14 @@
         if (!item) return 0;
         if (item.contribution_margin_pct !== undefined) return Number(item.contribution_margin_pct) || 0;
         return Number(item.gross_margin_pct) || 0;
+    }
+
+    function readSavedMarginDelta(item) {
+        if (!item) return null;
+        if (typeof item.margin_delta === 'number' && Number.isFinite(item.margin_delta)) {
+            return item.margin_delta;
+        }
+        return null;
     }
 
     function loadSavedScenarios() {
@@ -509,7 +538,7 @@
         function getLeverTone(key, val) {
             const cfg = SLIDER_CONFIG[key];
             if (!cfg || Math.abs(val) < 0.001) {
-                return { cls: 'is-neutral', color: P.textSecondary };
+                return { cls: 'is-neutral', color: P.sliderTrackFill || P.textSecondary };
             }
             const isPositive = cfg.positiveWhen === 'lt0' ? val < 0 : val > 0;
             return isPositive
@@ -781,20 +810,21 @@
             const dPV = (R0 * (1 + p) * (1 + v) - (C0 + S0) * (1 + v)) - P0;
             const dCost = -(C0 * c + Sd0 * sd + Si0 * si) * (1 + v);
 
-            // Core shares (safe when Rcore <= 0)
-            const cogsShare = Rcore > 0 ? Ccore / Rcore : 0;
-            const domShipShare = Rcore > 0 ? SdCore / Rcore : 0;
-            const intlShipShare = Rcore > 0 ? SiCore / Rcore : 0;
+            // Core shares (guard against R0 === 0 or Rcore <= 0 so recovery/repeat never fabricate 100% margin)
+            const hasCostBasis = R0 > 0 && Rcore > 0;
+            const cogsShare = hasCostBasis ? Ccore / Rcore : 0;
+            const domShipShare = hasCostBasis ? SdCore / Rcore : 0;
+            const intlShipShare = hasCostBasis ? SiCore / Rcore : 0;
 
             // Incremental orders (apply active price factor 1 + p and core shares)
-            const Rrec = Rab * r * (1 + p);
+            const Rrec = hasCostBasis ? Rab * r * (1 + p) : 0;
             const Crec = Rrec * cogsShare;
             const SdRec = Rrec * domShipShare;
             const SiRec = Rrec * intlShipShare;
             const Srec = SdRec + SiRec;
             const dRec = Rrec - Crec - Srec;
 
-            const Rrep = (Nnew * l) * AOV0 * (1 + p);
+            const Rrep = hasCostBasis ? (Nnew * l) * AOV0 * (1 + p) : 0;
             const Crep = Rrep * cogsShare;
             const SdRep = Rrep * domShipShare;
             const SiRep = Rrep * intlShipShare;
@@ -860,6 +890,7 @@
                 dProfit: dProfit,
                 dProfitPct: dProfitPct,
                 dRevPct: dRevPct,
+                hasCostBasis: hasCostBasis,
                 ship: ship,
                 p: p,
                 v: v,
@@ -975,6 +1006,7 @@
                     const cogsMeta = chart.getDatasetMeta(0);
                     const shipMeta = chart.getDatasetMeta(1);
                     const profitMeta = chart.getDatasetMeta(2);
+                    const yScale = chart.scales && chart.scales.y;
                     if (!profitMeta || !profitMeta.data) {
                         ctx.restore();
                         return;
@@ -991,17 +1023,75 @@
 
                         let highestTop = Infinity;
                         let barX = bars[0].getProps(['x'], true).x;
+                        let barWidth = bars[0].getProps(['width'], true).width || 48;
                         bars.forEach(function (b) {
-                            const p = b.getProps(['x', 'y', 'base'], true);
+                            const p = b.getProps(['x', 'y', 'base', 'width'], true);
                             barX = p.x;
+                            barWidth = p.width || barWidth;
                             highestTop = Math.min(highestTop, p.y, p.base);
                         });
 
                         const revVal = idx === 0 ? Number(opts.revBase) || 0 : Number(opts.revSim) || 0;
-                        ctx.fillStyle = P.textPrimary;
-                        ctx.textBaseline = 'bottom';
-                        ctx.font = '500 12px ' + CT.fonts.mono;
-                        ctx.fillText(CT.formatCompactCurrency(revVal), barX, highestTop - 8);
+                        const profitVal = idx === 0 ? Number(opts.profitBase) || 0 : Number(opts.profitSim) || 0;
+                        const costTotal = idx === 0
+                            ? (Number(opts.cogsBase) || 0) + (Number(opts.shipBase) || 0)
+                            : (Number(opts.cogsSim) || 0) + (Number(opts.shipSim) || 0);
+
+                        if (profitVal < -0.005 && yScale) {
+                            // Top of positive stack is COGS + Shipping (not Net Revenue)
+                            ctx.fillStyle = P.textSecondary;
+                            ctx.textBaseline = 'bottom';
+                            ctx.font = '500 11px ' + CT.fonts.mono;
+                            ctx.fillText('Costs ' + CT.formatCompactCurrency(costTotal), barX, highestTop - 8);
+
+                            // Draw true Net Revenue line inside/across the cost stack
+                            const revY = yScale.getPixelForValue(Math.max(0, revVal));
+                            const halfW = barWidth / 2;
+                            ctx.save();
+                            ctx.setLineDash([4, 3]);
+                            ctx.lineWidth = 1.5;
+                            ctx.strokeStyle = 'rgba(244, 244, 246, 0.85)';
+                            ctx.beginPath();
+                            ctx.moveTo(barX - halfW - 6, revY);
+                            ctx.lineTo(barX + halfW + 6, revY);
+                            ctx.stroke();
+                            ctx.restore();
+
+                            // Pill label positioned cleanly at true Net Revenue level (never colliding with Costs label)
+                            const revText = 'Rev ' + CT.formatCompactCurrency(revVal);
+                            ctx.font = '600 10.5px ' + CT.fonts.mono;
+                            const textW = ctx.measureText(revText).width;
+                            const pillW = textW + 10;
+                            const pillH = 18;
+                            const tooCloseToTop = Math.abs(revY - highestTop) < 22;
+                            const pillCenterY = tooCloseToTop ? (revY + 13) : (revY - 12);
+                            const clampedCenterY = chart.chartArea
+                                ? clamp(pillCenterY, chart.chartArea.top + 10, chart.chartArea.bottom - 10)
+                                : pillCenterY;
+                            const pillX = barX - pillW / 2;
+                            const pillY = clampedCenterY - pillH / 2;
+
+                            ctx.fillStyle = 'rgba(23, 23, 29, 0.94)';
+                            ctx.beginPath();
+                            if (typeof ctx.roundRect === 'function') {
+                                ctx.roundRect(pillX, pillY, pillW, pillH, 4);
+                            } else {
+                                ctx.rect(pillX, pillY, pillW, pillH);
+                            }
+                            ctx.fill();
+                            ctx.strokeStyle = 'rgba(244, 244, 246, 0.35)';
+                            ctx.lineWidth = 1;
+                            ctx.stroke();
+
+                            ctx.fillStyle = P.textPrimary;
+                            ctx.textBaseline = 'middle';
+                            ctx.fillText(revText, barX, clampedCenterY);
+                        } else {
+                            ctx.fillStyle = P.textPrimary;
+                            ctx.textBaseline = 'bottom';
+                            ctx.font = '500 12px ' + CT.fonts.mono;
+                            ctx.fillText(CT.formatCompactCurrency(revVal), barX, highestTop - 8);
+                        }
 
                         // Contribution Margin % label inside profit segment if tall enough
                         const cpBar = profitMeta.data[idx];
@@ -1273,6 +1363,12 @@
                     mode: 'stack',
                     revBase: sim.R0,
                     revSim: sim.Rsim,
+                    cogsBase: sim.C0,
+                    cogsSim: sim.Csim,
+                    shipBase: sim.S0,
+                    shipSim: sim.Ssim,
+                    profitBase: sim.P0,
+                    profitSim: sim.Psim,
                     marginBase: sim.baseMarginPct1,
                     marginSim: sim.simMarginPct1,
                 };
@@ -1477,8 +1573,9 @@
                             borderRadius: 3,
                             borderSkipped: false,
                             borderWidth: 0,
+                            maxBarThickness: 76,
                             barPercentage: 0.62,
-                            categoryPercentage: 0.84,
+                            categoryPercentage: 0.78,
                         },
                     ],
                 },
@@ -1625,136 +1722,148 @@
 
             // 1. Reconciled Break-Even Volume (when price !== 0 or unit margin changes)
             if (Math.abs(vals.price) > 0.001 || unitCostChanged) {
-                const costRatioNew = sim.R0 > 0
-                    ? (sim.C0 * (1 + sim.c) + sim.Sd0 * (1 + sim.sd) + sim.Si0 * (1 + sim.si)) / sim.R0
-                    : 0;
-                const mNew = (1 + sim.p) - costRatioNew;
-
-                if (mNew <= 0) {
-                    const msg = 'Discount/cost exceeds unit margin \u2014 impossible to break even on volume.';
+                if (sim.R0 <= 0) {
+                    const msg = 'No baseline revenue in this scope \u2014 break-even volume is undefined.';
+                    guardrailsList.appendChild(createGuardrailNode('is-neutral', 'Break-Even', [msg]));
+                    plainTexts.push('Break-Even: ' + msg);
+                } else if (sim.M0 <= 0) {
+                    const msg = 'Baseline Contribution Margin is non-positive \u2014 volume changes cannot restore a profitable baseline.';
                     guardrailsList.appendChild(createGuardrailNode('is-negative', 'Break-Even', [msg]));
                     plainTexts.push('Break-Even: ' + msg);
                 } else {
-                    const vBE = ((sim.M0 / mNew) - 1) * 100;
-                    const roundedVbe = roundTo(vBE, 1);
+                    const costRatioNew = (sim.C0 * (1 + sim.c) + sim.Sd0 * (1 + sim.sd) + sim.Si0 * (1 + sim.si)) / sim.R0;
+                    const mNew = (1 + sim.p) - costRatioNew;
 
-                    if (sim.p < 0) {
-                        const xStr = Math.abs(roundTo(vals.price, 1)) + '%';
-                        if (roundedVbe >= 0) {
+                    if (!Number.isFinite(mNew) || mNew <= 0) {
+                        const msg = 'Discount/cost exceeds unit margin \u2014 impossible to break even on volume.';
+                        guardrailsList.appendChild(createGuardrailNode('is-negative', 'Break-Even', [msg]));
+                        plainTexts.push('Break-Even: ' + msg);
+                    } else {
+                        const vBE = ((sim.M0 / mNew) - 1) * 100;
+                        const roundedVbe = roundTo(vBE, 1);
+
+                        if (!Number.isFinite(vBE) || !Number.isFinite(roundedVbe) || roundedVbe <= -100) {
+                            const msg = 'Break-even volume is outside the valid range for this baseline.';
+                            guardrailsList.appendChild(createGuardrailNode('is-negative', 'Break-Even', [msg]));
+                            plainTexts.push('Break-Even: ' + msg);
+                        } else if (sim.p < 0) {
+                            const xStr = Math.abs(roundTo(vals.price, 1)) + '%';
+                            if (roundedVbe >= 0) {
+                                const yAbs = Math.abs(roundedVbe).toFixed(1) + '%';
+                                const btnLabel = 'Apply Break-Even (+' + yAbs + ')';
+                                guardrailsList.appendChild(
+                                    createGuardrailNode('is-warning', 'Break-Even', [
+                                        'At -' + xStr + ' discount, you need ',
+                                        { strong: '+' + yAbs },
+                                        ' more volume to break even.',
+                                    ], {
+                                        label: btnLabel,
+                                        onClick: function () {
+                                            setAutoElasticity(false);
+                                            setPresetActive(null);
+                                            setLeverValue('volume', roundedVbe);
+                                            recalculate();
+                                        },
+                                    })
+                                );
+                                plainTexts.push('Break-Even: At -' + xStr + ' discount, you need +' + yAbs + ' more volume to break even.');
+                            } else {
+                                const yAbs = Math.abs(roundedVbe).toFixed(1) + '%';
+                                const btnLabel = 'Apply Break-Even (-' + yAbs + ')';
+                                guardrailsList.appendChild(
+                                    createGuardrailNode('is-positive', 'Break-Even', [
+                                        'At -' + xStr + ' discount with lower costs, volume can drop up to ',
+                                        { strong: yAbs },
+                                        '.',
+                                    ], {
+                                        label: btnLabel,
+                                        onClick: function () {
+                                            setAutoElasticity(false);
+                                            setPresetActive(null);
+                                            setLeverValue('volume', roundedVbe);
+                                            recalculate();
+                                        },
+                                    })
+                                );
+                                plainTexts.push('Break-Even: At -' + xStr + ' discount with lower costs, volume can drop up to ' + yAbs + '.');
+                            }
+                        } else if (sim.p > 0) {
+                            const xStr = roundTo(vals.price, 1) + '%';
                             const yAbs = Math.abs(roundedVbe).toFixed(1) + '%';
-                            const btnLabel = 'Apply Break-Even (+' + yAbs + ')';
-                            guardrailsList.appendChild(
-                                createGuardrailNode('is-warning', 'Break-Even', [
-                                    'At -' + xStr + ' discount, you need ',
-                                    { strong: '+' + yAbs },
-                                    ' more volume to break even.',
-                                ], {
-                                    label: btnLabel,
-                                    onClick: function () {
-                                        setAutoElasticity(false);
-                                        setPresetActive(null);
-                                        setLeverValue('volume', roundedVbe);
-                                        recalculate();
-                                    },
-                                })
-                            );
-                            plainTexts.push('Break-Even: At -' + xStr + ' discount, you need +' + yAbs + ' more volume to break even.');
-                        } else {
+                            if (roundedVbe <= 0) {
+                                const btnLabel = 'Apply Break-Even (-' + yAbs + ')';
+                                guardrailsList.appendChild(
+                                    createGuardrailNode('is-positive', 'Break-Even', [
+                                        'At +' + xStr + ' price, volume can drop up to ',
+                                        { strong: yAbs },
+                                        ' before losing profit.',
+                                    ], {
+                                        label: btnLabel,
+                                        onClick: function () {
+                                            setAutoElasticity(false);
+                                            setPresetActive(null);
+                                            setLeverValue('volume', roundedVbe);
+                                            recalculate();
+                                        },
+                                    })
+                                );
+                                plainTexts.push('Break-Even: At +' + xStr + ' price, volume can drop up to ' + yAbs + ' before losing profit.');
+                            } else {
+                                const btnLabel = 'Apply Break-Even (+' + yAbs + ')';
+                                guardrailsList.appendChild(
+                                    createGuardrailNode('is-warning', 'Break-Even', [
+                                        'At +' + xStr + ' price with higher costs, you need ',
+                                        { strong: '+' + yAbs },
+                                        ' more volume to break even.',
+                                    ], {
+                                        label: btnLabel,
+                                        onClick: function () {
+                                            setAutoElasticity(false);
+                                            setPresetActive(null);
+                                            setLeverValue('volume', roundedVbe);
+                                            recalculate();
+                                        },
+                                    })
+                                );
+                                plainTexts.push('Break-Even: At +' + xStr + ' price with higher costs, you need +' + yAbs + ' more volume to break even.');
+                            }
+                        } else if (Math.abs(roundedVbe) >= 0.1) {
                             const yAbs = Math.abs(roundedVbe).toFixed(1) + '%';
-                            const btnLabel = 'Apply Break-Even (-' + yAbs + ')';
-                            guardrailsList.appendChild(
-                                createGuardrailNode('is-positive', 'Break-Even', [
-                                    'At -' + xStr + ' discount with lower costs, volume can drop up to ',
-                                    { strong: yAbs },
-                                    '.',
-                                ], {
-                                    label: btnLabel,
-                                    onClick: function () {
-                                        setAutoElasticity(false);
-                                        setPresetActive(null);
-                                        setLeverValue('volume', roundedVbe);
-                                        recalculate();
-                                    },
-                                })
-                            );
-                            plainTexts.push('Break-Even: At -' + xStr + ' discount with lower costs, volume can drop up to ' + yAbs + '.');
-                        }
-                    } else if (sim.p > 0) {
-                        const xStr = roundTo(vals.price, 1) + '%';
-                        const yAbs = Math.abs(roundedVbe).toFixed(1) + '%';
-                        if (roundedVbe <= 0) {
-                            const btnLabel = 'Apply Break-Even (-' + yAbs + ')';
-                            guardrailsList.appendChild(
-                                createGuardrailNode('is-positive', 'Break-Even', [
-                                    'At +' + xStr + ' price, volume can drop up to ',
-                                    { strong: yAbs },
-                                    ' before losing profit.',
-                                ], {
-                                    label: btnLabel,
-                                    onClick: function () {
-                                        setAutoElasticity(false);
-                                        setPresetActive(null);
-                                        setLeverValue('volume', roundedVbe);
-                                        recalculate();
-                                    },
-                                })
-                            );
-                            plainTexts.push('Break-Even: At +' + xStr + ' price, volume can drop up to ' + yAbs + ' before losing profit.');
-                        } else {
-                            const btnLabel = 'Apply Break-Even (+' + yAbs + ')';
-                            guardrailsList.appendChild(
-                                createGuardrailNode('is-warning', 'Break-Even', [
-                                    'At +' + xStr + ' price with higher costs, you need ',
-                                    { strong: '+' + yAbs },
-                                    ' more volume to break even.',
-                                ], {
-                                    label: btnLabel,
-                                    onClick: function () {
-                                        setAutoElasticity(false);
-                                        setPresetActive(null);
-                                        setLeverValue('volume', roundedVbe);
-                                        recalculate();
-                                    },
-                                })
-                            );
-                            plainTexts.push('Break-Even: At +' + xStr + ' price with higher costs, you need +' + yAbs + ' more volume to break even.');
-                        }
-                    } else if (Math.abs(roundedVbe) >= 0.1) {
-                        const yAbs = Math.abs(roundedVbe).toFixed(1) + '%';
-                        if (roundedVbe > 0) {
-                            guardrailsList.appendChild(
-                                createGuardrailNode('is-warning', 'Break-Even', [
-                                    'Higher unit costs require ',
-                                    { strong: '+' + yAbs },
-                                    ' more volume to break even.',
-                                ], {
-                                    label: 'Apply Break-Even (+' + yAbs + ')',
-                                    onClick: function () {
-                                        setAutoElasticity(false);
-                                        setPresetActive(null);
-                                        setLeverValue('volume', roundedVbe);
-                                        recalculate();
-                                    },
-                                })
-                            );
-                            plainTexts.push('Break-Even: Higher unit costs require +' + yAbs + ' more volume to break even.');
-                        } else {
-                            guardrailsList.appendChild(
-                                createGuardrailNode('is-positive', 'Break-Even', [
-                                    'Lower unit costs let volume drop up to ',
-                                    { strong: yAbs },
-                                    ' before losing profit.',
-                                ], {
-                                    label: 'Apply Break-Even (-' + yAbs + ')',
-                                    onClick: function () {
-                                        setAutoElasticity(false);
-                                        setPresetActive(null);
-                                        setLeverValue('volume', roundedVbe);
-                                        recalculate();
-                                    },
-                                })
-                            );
-                            plainTexts.push('Break-Even: Lower unit costs let volume drop up to ' + yAbs + ' before losing profit.');
+                            if (roundedVbe > 0) {
+                                guardrailsList.appendChild(
+                                    createGuardrailNode('is-warning', 'Break-Even', [
+                                        'Higher unit costs require ',
+                                        { strong: '+' + yAbs },
+                                        ' more volume to break even.',
+                                    ], {
+                                        label: 'Apply Break-Even (+' + yAbs + ')',
+                                        onClick: function () {
+                                            setAutoElasticity(false);
+                                            setPresetActive(null);
+                                            setLeverValue('volume', roundedVbe);
+                                            recalculate();
+                                        },
+                                    })
+                                );
+                                plainTexts.push('Break-Even: Higher unit costs require +' + yAbs + ' more volume to break even.');
+                            } else {
+                                guardrailsList.appendChild(
+                                    createGuardrailNode('is-positive', 'Break-Even', [
+                                        'Lower unit costs let volume drop up to ',
+                                        { strong: yAbs },
+                                        ' before losing profit.',
+                                    ], {
+                                        label: 'Apply Break-Even (-' + yAbs + ')',
+                                        onClick: function () {
+                                            setAutoElasticity(false);
+                                            setPresetActive(null);
+                                            setLeverValue('volume', roundedVbe);
+                                            recalculate();
+                                        },
+                                    })
+                                );
+                                plainTexts.push('Break-Even: Lower unit costs let volume drop up to ' + yAbs + ' before losing profit.');
+                            }
                         }
                     }
                 }
@@ -1799,8 +1908,12 @@
                 plainTexts.push('Pass-Through: To offset ' + costChangeLabel + ', raise prices by ' + passStr + '.');
             }
 
-            // 3. Repeat Lift (when repeat > 0)
-            if (vals.repeat > 0) {
+            // 3. Repeat Lift / Recovery Guardrail
+            if (!sim.hasCostBasis && (vals.recovery > 0 || vals.repeat > 0)) {
+                const msg = 'Recovery and repeat lifts require a non-zero baseline revenue to estimate unit costs.';
+                guardrailsList.appendChild(createGuardrailNode('is-neutral', 'Cost Basis', [msg]));
+                plainTexts.push('Cost Basis: ' + msg);
+            } else if (vals.repeat > 0 && sim.hasCostBasis) {
                 const xStr = formatSignedSliderVal(vals.repeat);
                 const yStr = CT.formatExactCurrency(sim.Rrep);
                 guardrailsList.appendChild(
@@ -1888,22 +2001,57 @@
                 savedScenariosCount.textContent = savedScenarios.length + ' / ' + MAX_SAVED + ' saved';
             }
 
-            let bestProfit = -Infinity;
+            let bestPositiveProfitDelta = -Infinity;
             let bestMargin = -Infinity;
-            const distinctProfits = new Set();
+            const distinctProfitDeltas = new Set();
             const distinctMargins = new Set();
 
-            savedScenarios.forEach(function (s) {
-                const cp = readSavedContributionProfit(s);
+            const activeBaseR0 = Number(activeBaseline.revenue) || 0;
+            const activeBaseC0 = Number(activeBaseline.cogs) || 0;
+            const activeShip = readShippingSplit(activeBaseline);
+            const activeBaseS0 = (activeShip.hasDom ? activeShip.domTotal : 0) + (activeShip.hasIntl ? activeShip.intlTotal : 0);
+            const activeBaseMarginPct1 = activeBaseR0 > 0 ? roundTo(((activeBaseR0 - activeBaseC0 - activeBaseS0) / activeBaseR0) * 100, 1) : 0;
+
+            function isMarginEligibleForHighlight(s) {
+                const dp = Number(s.profit_delta) || 0;
+                const dpp = Number(s.profit_delta_pct) || 0;
+                // Never highlight a losing/flat profit scenario as winning
+                if (dp <= 0.005 || dpp < 0) return false;
+                const md = readSavedMarginDelta(s);
+                if (md !== null) return md > 0.05;
                 const cm = readSavedContributionMarginPct(s);
-                distinctProfits.add(roundTo(cp, 2));
+                if (
+                    activeBaseR0 > 0 &&
+                    (s.scope || '') === (activeBaseline.active_scope || '') &&
+                    (s.period || '') === (activeBaseline.active_period || '')
+                ) {
+                    return cm > activeBaseMarginPct1 + 0.05;
+                }
+                return cm > 0;
+            }
+
+            savedScenarios.forEach(function (s) {
+                const dp = Number(s.profit_delta) || 0;
+                const dpp = Number(s.profit_delta_pct) || 0;
+                const cm = readSavedContributionMarginPct(s);
+                distinctProfitDeltas.add(roundTo(dp, 2));
                 distinctMargins.add(roundTo(cm, 1));
-                if (cp > bestProfit) bestProfit = cp;
-                if (cm > bestMargin) bestMargin = cm;
+                if (dp > 0.005 && dpp >= 0 && dp > bestPositiveProfitDelta) {
+                    bestPositiveProfitDelta = dp;
+                }
+                if (isMarginEligibleForHighlight(s) && cm > bestMargin) {
+                    bestMargin = cm;
+                }
             });
 
-            const highlightBestProfit = savedScenarios.length > 1 && distinctProfits.size > 1;
-            const highlightBestMargin = savedScenarios.length > 1 && distinctMargins.size > 1;
+            const highlightBestProfit =
+                savedScenarios.length > 1 &&
+                distinctProfitDeltas.size > 1 &&
+                bestPositiveProfitDelta > 0.005;
+            const highlightBestMargin =
+                savedScenarios.length > 1 &&
+                distinctMargins.size > 1 &&
+                bestMargin > -Infinity;
 
             savedScenariosBody.innerHTML = '';
 
@@ -1947,39 +2095,39 @@
                 // Net Revenue
                 const tdRev = document.createElement('td');
                 tdRev.className = 'num';
-                tdRev.textContent = CT.formatCompactCurrency(item.revenue);
+                tdRev.textContent = formatCompactCurrencyFixed(item.revenue, CT, 1);
                 tr.appendChild(tdRev);
 
-                // Contribution Profit
+                // Contribution Profit (highlight green ONLY when strictly positive delta wins)
                 const tdProfit = document.createElement('td');
                 tdProfit.className = 'num';
                 const cp = readSavedContributionProfit(item);
-                if (highlightBestProfit && Math.abs(cp - bestProfit) < 0.01) {
+                const dp = Number(item.profit_delta) || 0;
+                const dpp = Number(item.profit_delta_pct) || 0;
+                if (highlightBestProfit && dp > 0.005 && dpp >= 0 && Math.abs(dp - bestPositiveProfitDelta) < 0.01) {
                     tdProfit.classList.add('is-best');
                 }
                 tdProfit.textContent = CT.formatExactCurrency(cp);
                 tr.appendChild(tdProfit);
 
-                // Contribution Margin
+                // Contribution Margin (highlight green ONLY when positive-delta row improves margin over baseline)
                 const tdMargin = document.createElement('td');
                 tdMargin.className = 'num';
                 const cm = readSavedContributionMarginPct(item);
-                if (highlightBestMargin && Math.abs(cm - bestMargin) < 0.05) {
+                if (highlightBestMargin && isMarginEligibleForHighlight(item) && Math.abs(cm - bestMargin) < 0.05) {
                     tdMargin.classList.add('is-best');
                 }
                 tdMargin.textContent = cm.toFixed(1) + '%';
                 tr.appendChild(tdMargin);
 
-                // Profit Delta (always signed properly for negative values)
+                // Profit Delta (always signed properly with fixed 1-decimal compact currency)
                 const tdDelta = document.createElement('td');
                 tdDelta.className = 'num';
-                const dp = Number(item.profit_delta) || 0;
-                const dpp = Number(item.profit_delta_pct) || 0;
                 if (dp > 0.005) tdDelta.classList.add('is-positive');
                 else if (dp < -0.005) tdDelta.classList.add('is-negative');
                 tdDelta.textContent = Math.abs(dp) < 0.005
                     ? '$0.00 (0.0%)'
-                    : formatSignedCompactCurrency(dp, CT) + ' (' + formatSignedPercent(dpp, 1) + ')';
+                    : formatSignedCompactCurrencyFixed(dp, CT, 1) + ' (' + formatSignedPercent(dpp, 1) + ')';
                 tr.appendChild(tdDelta);
 
                 // Delete Button
@@ -2334,6 +2482,7 @@
                     revenue: roundTo(sim.Rsim, 2),
                     contribution_profit: roundTo(sim.Psim, 2),
                     contribution_margin_pct: sim.simMarginPct1,
+                    margin_delta: sim.deltaPp,
                     profit_delta: roundTo(sim.dProfit, 2),
                     profit_delta_pct: roundTo(sim.dProfitPct, 1),
                     saved_at: new Date().toISOString(),

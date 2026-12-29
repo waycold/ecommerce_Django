@@ -27,13 +27,13 @@
             bgElevated: '#21212A',
             bgActive: '#2B2B36',
             borderStructural: 'rgba(255, 255, 255, 0.08)',
-            borderGrid: 'rgba(255, 255, 255, 0.04)',
-            textPrimary: '#F2F2F5',
-            textSecondary: '#9A9AA6',
-            textMuted: '#656572',
-            accentPrimary: '#5B8DEF',
-            accentPrimaryHover: '#73A0F5',
-            categorical: ['#5B8DEF', '#34B37E', '#D99B26', '#D96B78', '#4EA8B8'],
+            borderGrid: 'rgba(255, 255, 255, 0.05)',
+            textPrimary: '#F4F4F6',
+            textSecondary: '#B4B4C0',
+            textMuted: '#888896',
+            accentPrimary: '#26A69A',
+            accentPrimaryHover: '#34B37E',
+            categorical: ['#26A69A', '#E09F3E', '#34B37E', '#D96B78', '#7C8CE0', '#A584C8'],
             catOther: '#6E7385',
         },
         fonts: {
@@ -82,8 +82,8 @@
                 .replace(/\s+and\s+/gi, ' & ');
         },
         toRgba: function (color, alpha) {
-            const hex = String(color || '#5B8DEF').replace('#', '');
-            if (hex.length !== 6) return 'rgba(91, 141, 239, ' + alpha + ')';
+            const hex = String(color || '#26A69A').replace('#', '');
+            if (hex.length !== 6) return 'rgba(38, 166, 154, ' + alpha + ')';
             const r = parseInt(hex.slice(0, 2), 16);
             const g = parseInt(hex.slice(2, 4), 16);
             const b = parseInt(hex.slice(4, 6), 16);
@@ -101,7 +101,7 @@
             tension: 0.25,
             pointRadius: 0,
             pointHoverRadius: 5,
-            pointHoverBorderColor: '#F2F2F5',
+            pointHoverBorderColor: '#F4F4F6',
             pointHoverBorderWidth: 1.5,
         },
         donutDefaults: {
@@ -477,7 +477,7 @@
         const baseTooltip = {
             backgroundColor: palette.bgElevated,
             titleColor: palette.textPrimary,
-            bodyColor: '#D8D8E0',
+            bodyColor: '#E2E2E8',
             borderColor: palette.borderStructural,
             borderWidth: 1,
             padding: 10,
@@ -551,7 +551,7 @@
         if (activeType === 'line') {
             const fillRgba = typeof theme.toRgba === 'function'
                 ? theme.toRgba(palette.accentPrimary, 0.12)
-                : 'rgba(91, 141, 239, 0.12)';
+                : 'rgba(38, 166, 154, 0.12)';
             const scales = typeof theme.buildCartesianScales === 'function'
                 ? theme.buildCartesianScales({ yFormatter: fmt.axis, maxTicksLimit: 5, xMaxTicksLimit: 8 })
                 : {
@@ -618,7 +618,7 @@
                             label: metric.label,
                             data: metric.values,
                             backgroundColor: palette.accentPrimary,
-                            hoverBackgroundColor: palette.accentPrimaryHover || '#73A0F5',
+                            hoverBackgroundColor: palette.accentPrimaryHover || '#34B37E',
                             borderRadius: { topRight: 3, bottomRight: 3 },
                             borderSkipped: 'left',
                             borderWidth: 0,
@@ -702,7 +702,7 @@
                         label: metric.label,
                         data: metric.values,
                         backgroundColor: palette.accentPrimary,
-                        hoverBackgroundColor: palette.accentPrimaryHover || '#73A0F5',
+                        hoverBackgroundColor: palette.accentPrimaryHover || '#34B37E',
                     }),
                 ],
             },
@@ -772,7 +772,7 @@
                 tooltip: Object.assign({
                     backgroundColor: palette.bgElevated,
                     titleColor: palette.textPrimary,
-                    bodyColor: '#D8D8E0',
+                    bodyColor: '#E2E2E8',
                     borderColor: palette.borderStructural,
                     borderWidth: 1,
                     padding: 10,

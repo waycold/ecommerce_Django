@@ -1,8 +1,8 @@
 /*
  * static/js/chartTheme.js
  *
- * Centralized Chart.js theme, formatting helpers, crosshair plugin, and dataset defaults
- * shared across all Analytics Portal views.
+ * Centralized Chart.js theme, formatting helpers, hatch pattern builder,
+ * crosshair plugin, and dataset defaults shared across all Analytics Portal views.
  * Source of truth: DESIGN.md Section 3.7.
  */
 
@@ -16,25 +16,40 @@
         bgElevated: '#21212A',
         bgActive: '#2B2B36',
         borderStructural: 'rgba(255, 255, 255, 0.08)',
-        borderGrid: 'rgba(255, 255, 255, 0.04)',
-        textPrimary: '#F2F2F5',
-        textSecondary: '#9A9AA6',
-        textMuted: '#656572',
-        accentPrimary: '#5B8DEF',
-        accentPrimaryHover: '#73A0F5',
-        accentPrimaryMuted: 'rgba(91, 141, 239, 0.14)',
-        accentBarMuted: 'rgba(91, 141, 239, 0.28)',
+        borderGrid: 'rgba(255, 255, 255, 0.05)',
+        textPrimary: '#F4F4F6',
+        textSecondary: '#B4B4C0',
+        textMuted: '#888896',
+        sliderTrackFill: '#D4D4DC',
+        accentBrand: '#2E7D73',
+        accentBrandHover: '#389488',
+        accentBrandMuted: 'rgba(46, 125, 115, 0.16)',
+        // Purposeful data colors
+        revenue: '#26A69A',
+        orders: '#E09F3E',
+        profit: '#34B37E',
+        negative: '#E05260',
+        baseline: '#64748B',
+        // Aliases for legacy callers
+        accentPrimary: '#26A69A',
+        accentPrimaryHover: '#34B37E',
+        accentPrimaryMuted: 'rgba(38, 166, 154, 0.16)',
+        accentBarMuted: 'rgba(38, 166, 154, 0.28)',
         semanticPositive: '#34B37E',
-        semanticWarning: '#D99B26',
+        semanticWarning: '#E09F3E',
         semanticNegative: '#E05260',
+        // 6-color categorical palette aligned with tokens.css
         categorical: [
-            '#5B8DEF', // Steel Blue
-            '#34B37E', // Sage Emerald
-            '#D99B26', // Warm Amber
+            '#26A69A', // Sober Teal
+            '#E09F3E', // Warm Amber
+            '#34B37E', // Emerald
             '#D96B78', // Muted Coral
-            '#4EA8B8', // Slate Teal
+            '#7C8CE0', // Muted Periwinkle
+            '#A584C8', // Desaturated Plum
         ],
         catOther: '#6E7385',
+        movingAvg: 'rgba(244, 244, 246, 0.45)',
+        revenueBackdrop: 'rgba(255, 255, 255, 0.07)',
     };
 
     const FONTS = {
@@ -52,6 +67,20 @@
         if (abs >= 1000) {
             const decimals = abs >= 100000 || abs % 1000 === 0 ? 0 : 1;
             return sign + '$' + (abs / 1000).toFixed(decimals).replace(/\.0$/, '') + 'k';
+        }
+        return sign + '$' + Math.round(abs).toString();
+    }
+
+    function formatCompactCurrencyFixed(value, decimals) {
+        const d = typeof decimals === 'number' ? decimals : 1;
+        const num = Number(value) || 0;
+        const abs = Math.abs(num);
+        const sign = num < 0 ? '-' : '';
+        if (abs >= 1000000) {
+            return sign + '$' + (abs / 1000000).toFixed(d) + 'M';
+        }
+        if (abs >= 1000) {
+            return sign + '$' + (abs / 1000).toFixed(d) + 'k';
         }
         return sign + '$' + Math.round(abs).toString();
     }
@@ -95,7 +124,7 @@
     }
 
     function toRgba(color, alpha) {
-        if (!color) return 'rgba(91, 141, 239, ' + alpha + ')';
+        if (!color) return 'rgba(38, 166, 154, ' + alpha + ')';
         const trimmed = String(color).trim();
         if (trimmed.startsWith('rgb(')) {
             return trimmed.replace('rgb(', 'rgba(').replace(')', ', ' + alpha + ')');
@@ -114,6 +143,52 @@
         const b = parseInt(hex.slice(4, 6), 16);
         if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return trimmed;
         return 'rgba(' + r + ', ' + g + ', ' + b + ', ' + alpha + ')';
+    }
+
+    const _hatchCache = Object.create(null);
+
+    /**
+     * Generates a crisp 45-degree diagonal hatch CanvasPattern for projected MTD bar segments.
+     * No outer dashed border — blends seamlessly atop the solid MTD bar.
+     */
+    function createDiagonalHatchPattern(color, alpha, bgAlpha) {
+        const stripeAlpha = typeof alpha === 'number' ? alpha : 0.35;
+        const fillAlpha = typeof bgAlpha === 'number' ? bgAlpha : 0.08;
+        const cacheKey = String(color) + '|' + stripeAlpha + '|' + fillAlpha;
+        if (_hatchCache[cacheKey]) return _hatchCache[cacheKey];
+
+        if (typeof document === 'undefined') {
+            return toRgba(color, stripeAlpha);
+        }
+
+        const size = 10;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return toRgba(color, stripeAlpha);
+
+        ctx.fillStyle = toRgba(color, fillAlpha);
+        ctx.fillRect(0, 0, size, size);
+
+        ctx.strokeStyle = toRgba(color, stripeAlpha);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        // Draw overlapping 45° lines so the tile repeats seamlessly
+        ctx.moveTo(-size, size);
+        ctx.lineTo(size, -size);
+        ctx.moveTo(0, size);
+        ctx.lineTo(size, 0);
+        ctx.moveTo(0, size * 2);
+        ctx.lineTo(size * 2, 0);
+        ctx.stroke();
+
+        const pattern = ctx.createPattern(canvas, 'repeat');
+        if (pattern) {
+            _hatchCache[cacheKey] = pattern;
+            return pattern;
+        }
+        return toRgba(color, stripeAlpha);
     }
 
     /**
@@ -144,44 +219,12 @@
     };
 
     /**
-     * Draws a crisp 1px dashed Steel Blue outline around non-zero bars in any
-     * dataset flagged with `isProjection: true` (used for stacked MTD run-rate segments).
+     * Legacy no-op export retained for backward compatibility with callers that
+     * reference `ChartTheme.dashedProjectionBarPlugin`. Projection segments now
+     * use `createDiagonalHatchPattern()` with no outer dashed border.
      */
     const dashedProjectionBarPlugin = {
         id: 'dashedProjectionBar',
-        afterDatasetsDraw: function (chart) {
-            const ctx = chart.ctx;
-            chart.data.datasets.forEach(function (dataset, datasetIndex) {
-                if (!dataset || !dataset.isProjection) return;
-                const meta = chart.getDatasetMeta(datasetIndex);
-                if (!meta || meta.hidden) return;
-                meta.data.forEach(function (bar, idx) {
-                    const rawVal = Number(dataset.data && dataset.data[idx]);
-                    if (!rawVal || rawVal <= 0 || !bar) return;
-                    const props = bar.getProps(['x', 'y', 'base', 'width'], true);
-                    const x = props.x - props.width / 2;
-                    const top = Math.min(props.y, props.base);
-                    const height = Math.abs(props.base - props.y);
-                    if (height < 1 || props.width < 1) return;
-                    const r = Math.min(3, props.width / 2, height / 2);
-
-                    ctx.save();
-                    ctx.beginPath();
-                    ctx.setLineDash([4, 3]);
-                    ctx.lineWidth = 1;
-                    ctx.strokeStyle = 'rgba(91, 141, 239, 0.65)';
-                    ctx.moveTo(x + r, top);
-                    ctx.lineTo(x + props.width - r, top);
-                    ctx.quadraticCurveTo(x + props.width, top, x + props.width, top + r);
-                    ctx.lineTo(x + props.width, top + height);
-                    ctx.lineTo(x, top + height);
-                    ctx.lineTo(x, top + r);
-                    ctx.quadraticCurveTo(x, top, x + r, top);
-                    ctx.stroke();
-                    ctx.restore();
-                });
-            });
-        },
     };
 
     function buildTooltipOptions(valueFormatter, titleFormatter) {
@@ -200,7 +243,7 @@
         return {
             backgroundColor: PALETTE.bgElevated,
             titleColor: PALETTE.textPrimary,
-            bodyColor: '#D8D8E0',
+            bodyColor: '#E2E2EA',
             borderColor: PALETTE.borderStructural,
             borderWidth: 1,
             padding: 10,
@@ -286,11 +329,13 @@
         palette: PALETTE,
         fonts: FONTS,
         formatCompactCurrency: formatCompactCurrency,
+        formatCompactCurrencyFixed: formatCompactCurrencyFixed,
         formatExactCurrency: formatExactCurrency,
         formatCompactNumber: formatCompactNumber,
         formatPercent: formatPercent,
         formatCategoryLabel: formatCategoryLabel,
         toRgba: toRgba,
+        createDiagonalHatchPattern: createDiagonalHatchPattern,
         verticalCrosshairPlugin: verticalCrosshairPlugin,
         dashedProjectionBarPlugin: dashedProjectionBarPlugin,
         buildTooltipOptions: buildTooltipOptions,

@@ -83,14 +83,14 @@
 }
 
 .btn-ui--primary {
-    background-color: var(--accent-primary);
-    color: var(--bg-canvas);
+    background-color: var(--accent-brand);
+    color: var(--text-primary);
     font-weight: 600;
 }
 
 .btn-ui--primary:hover {
-    background-color: var(--accent-primary-hover);
-    color: var(--bg-canvas);
+    background-color: var(--accent-brand-hover);
+    color: var(--text-primary);
 }
 
 /* ==========================================================================
@@ -287,7 +287,7 @@
     width: 6px;
     height: 6px;
     border-radius: var(--radius-full);
-    background-color: var(--accent-primary);
+    background-color: var(--text-secondary);
     flex-shrink: 0;
 }
 
@@ -377,8 +377,8 @@
     height: 26px;
     padding: 0 10px 0 11px;
     border-radius: var(--radius-full);
-    background-color: var(--accent-primary-muted);
-    color: var(--accent-primary-hover);
+    background-color: var(--bg-elevated);
+    color: var(--text-primary);
     font-family: var(--font-sans);
     font-size: 12px;
     font-weight: 500;
@@ -389,7 +389,7 @@
 }
 
 .filter-chip:hover {
-    background-color: rgba(91, 141, 239, 0.22);
+    background-color: var(--bg-active);
     color: var(--text-primary);
 }
 
@@ -471,15 +471,15 @@
 }
 
 .data-table tbody tr.product-row:hover td:first-child {
-    box-shadow: inset 3px 0 0 var(--accent-primary);
+    box-shadow: inset 2px 0 0 var(--text-primary);
 }
 
 .data-table tbody tr.product-row.is-selected {
-    background-color: var(--accent-primary-muted);
+    background-color: var(--bg-active);
 }
 
 .data-table tbody tr.product-row.is-selected td:first-child {
-    box-shadow: inset 3px 0 0 var(--accent-primary);
+    box-shadow: inset 2px 0 0 var(--data-revenue);
 }
 
 .data-table td.num {
@@ -521,14 +521,14 @@
     width: 100%;
     height: 3px;
     border-radius: var(--radius-full);
-    background-color: var(--accent-primary-muted);
+    background-color: rgba(38, 166, 154, 0.16);
     overflow: hidden;
 }
 
 .rev-bar-fill {
     height: 100%;
     border-radius: var(--radius-full);
-    background-color: var(--accent-primary);
+    background-color: var(--data-revenue);
 }
 
 .row-chevron {
@@ -542,7 +542,7 @@
 .data-table tbody tr.product-row:hover .row-chevron,
 .data-table tbody tr.product-row.is-selected .row-chevron {
     transform: translateX(2px);
-    color: var(--accent-primary-hover);
+    color: var(--text-primary);
 }
 
 /* ==========================================================================
@@ -619,7 +619,7 @@ dialog.slide-drawer::backdrop {
     width: 14px;
     height: 14px;
     border-radius: var(--radius-full);
-    background-color: var(--accent-primary);
+    background-color: var(--text-primary);
     border: none;
     margin-top: -5px;
     cursor: pointer;
@@ -627,7 +627,7 @@ dialog.slide-drawer::backdrop {
 }
 
 .range-slider::-webkit-slider-thumb:hover {
-    background-color: var(--accent-primary-hover);
+    background-color: #FFFFFF;
     transform: scale(1.1);
 }
 
@@ -641,7 +641,7 @@ dialog.slide-drawer::backdrop {
     width: 14px;
     height: 14px;
     border-radius: var(--radius-full);
-    background-color: var(--accent-primary);
+    background-color: var(--text-primary);
     border: none;
     cursor: pointer;
 }

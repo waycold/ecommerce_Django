@@ -4,7 +4,7 @@
 {% block title %}BI Assistant | Analytics Portal{% endblock %}
 
 {% block extra_head %}
-<link rel="stylesheet" href="{% static 'css/views/ai_chat.css' %}?v=2.0">
+<link rel="stylesheet" href="{% static 'css/views/ai_chat.css' %}?v=3.1">
 <style>
     /* Print Media Styles for Executive PDF Report */
     @media print {
@@ -14,7 +14,9 @@
             font-size: 12pt !important;
         }
         .bi-rail,
-        .bi-chat-topbar,
+        .bi-history-sidebar,
+        .bi-history-backdrop,
+        .bi-history-expand-btn,
         .bi-empty-hero,
         .prompt-starters-section,
         .bi-composer-dock,
@@ -81,21 +83,52 @@
 {% block content %}
 <div class="bi-chat-shell is-empty" id="biChatShell">
 
-    <!-- Minimal Floating Top-Right Utility Controls -->
-    <div class="bi-chat-topbar" aria-label="Chat Controls">
-        <button type="button" class="bi-icon-btn" id="clearChatBtn" title="New conversation" aria-label="New conversation">
-            <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
-        </button>
-        <button type="button" class="bi-icon-btn" id="telemetryToggleBtn" title="Open utility panel" aria-label="Open utility panel" aria-expanded="false" aria-controls="telemetrySidebar">
-            <svg width="17" height="17" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                <rect x="2.75" y="3.5" width="14.5" height="13" rx="2" stroke="currentColor" stroke-width="1.5"/>
-                <line x1="12.5" y1="3.5" x2="12.5" y2="16.5" stroke="currentColor" stroke-width="1.5"/>
-            </svg>
-        </button>
-    </div>
+    <!-- Mobile Backdrop for History Slide-Over -->
+    <div class="bi-history-backdrop" id="biHistoryBackdrop" aria-hidden="true"></div>
+
+    <!-- Collapsible Left Conversation History Panel (Adjacent to 60px Icon Rail) -->
+    <aside class="bi-history-sidebar" id="biHistorySidebar" aria-label="Conversation History">
+        <div class="bi-history-header">
+            <button type="button" class="bi-new-chat-btn" id="clearChatBtn" aria-label="Start new chat">
+                <i class="fa-solid fa-plus" aria-hidden="true"></i>
+                <span>New Chat</span>
+            </button>
+            <button type="button" class="bi-icon-btn" id="historyCollapseBtn" title="Collapse history" aria-label="Collapse conversation history" aria-expanded="true" aria-controls="biHistorySidebar">
+                <svg width="17" height="17" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                    <rect x="2.75" y="3.5" width="14.5" height="13" rx="2" stroke="currentColor" stroke-width="1.5"/>
+                    <line x1="7.5" y1="3.5" x2="7.5" y2="16.5" stroke="currentColor" stroke-width="1.5"/>
+                </svg>
+            </button>
+        </div>
+
+        <div class="bi-history-body">
+            <p class="bi-history-empty" id="biHistoryEmpty">No saved conversations yet.</p>
+            <div class="bi-thread-list" id="biThreadList" role="list" aria-label="Saved conversations"></div>
+        </div>
+
+        <div class="bi-history-footer">
+            <button type="button" class="bi-history-footer-btn" id="telemetryToggleBtn" title="Diagnostics &amp; Export" aria-label="Open diagnostics and export panel" aria-expanded="false" aria-controls="telemetrySidebar">
+                <span class="bi-history-footer-btn__left">
+                    <span class="bi-footer-dot" id="sidebarStatusDot" aria-hidden="true"></span>
+                    <span>Diagnostics &amp; Export</span>
+                </span>
+                <svg width="15" height="15" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                    <path d="M4 6H16M4 10H16M4 14H11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                </svg>
+            </button>
+        </div>
+    </aside>
 
     <!-- Main Full-Bleed Canvas -->
     <div class="bi-chat-main">
+
+        <!-- Minimal Top-Left Expand Toggle (Visible only when history panel is collapsed or on mobile) -->
+        <button type="button" class="bi-icon-btn bi-history-expand-btn" id="historyExpandBtn" title="Show conversation history" aria-label="Show conversation history" aria-expanded="false" aria-controls="biHistorySidebar">
+            <svg width="17" height="17" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <rect x="2.75" y="3.5" width="14.5" height="13" rx="2" stroke="currentColor" stroke-width="1.5"/>
+                <line x1="7.5" y1="3.5" x2="7.5" y2="16.5" stroke="currentColor" stroke-width="1.5"/>
+            </svg>
+        </button>
 
         <!-- Clean Empty State Hero -->
         <section class="bi-empty-hero" id="biEmptyHero" aria-label="Welcome">
@@ -108,7 +141,7 @@
                 </svg>
             </div>
             <h1 class="bi-empty-hero__title">What would you like to analyze?</h1>
-            <p class="bi-empty-hero__subtitle">Query live revenue, product margins, order volume, and demand forecasts.</p>
+            <p class="bi-empty-hero__subtitle">Query live revenue, product margins, order volume, and category performance.</p>
         </section>
 
         <!-- Active Conversation Thread -->
@@ -121,7 +154,7 @@
                     class="bi-composer__input"
                     id="chatUserInput"
                     rows="1"
-                    placeholder="Ask BI Assistant about sales, margins, products, or forecasts..."
+                    placeholder="Ask BI Assistant about sales, margins, products, or categories..."
                     autocomplete="off"
                     aria-label="Message BI Assistant"
                 ></textarea>
@@ -134,9 +167,9 @@
         <!-- Suggested Business Questions (Understated Pills Beneath Composer) -->
         <div class="prompt-starters-section">
             <div class="prompt-starters-grid">
-                <button type="button" class="btn-starter" data-prompt="What are this month's KPIs?">
+                <button type="button" class="btn-starter" data-prompt="Summarize the latest complete month's KPIs">
                     <i class="fa-solid fa-chart-pie" aria-hidden="true"></i>
-                    <span>What are this month's KPIs?</span>
+                    <span>Summarize the latest complete month's KPIs</span>
                 </button>
                 <button type="button" class="btn-starter" data-prompt="What are the top 5 best-selling products?">
                     <i class="fa-solid fa-ranking-star" aria-hidden="true"></i>
@@ -146,9 +179,9 @@
                     <i class="fa-solid fa-table" aria-hidden="true"></i>
                     <span>Show me the sales distribution by category in a table</span>
                 </button>
-                <button type="button" class="btn-starter" data-prompt="What's the demand forecast for next quarter?">
-                    <i class="fa-solid fa-arrow-trend-up" aria-hidden="true"></i>
-                    <span>What's the demand forecast for next quarter?</span>
+                <button type="button" class="btn-starter" data-prompt="Which categories have the lowest profit margin right now?">
+                    <i class="fa-solid fa-percent" aria-hidden="true"></i>
+                    <span>Which categories have the lowest profit margin right now?</span>
                 </button>
             </div>
         </div>
@@ -226,9 +259,9 @@
                 <span>Quick Prompts</span>
             </div>
             <div class="bi-drawer-actions" style="margin-top: 0;">
-                <button type="button" class="bi-drawer-action bi-drawer-prompt" data-prompt="What are this month's KPIs?">
+                <button type="button" class="bi-drawer-action bi-drawer-prompt" data-prompt="Summarize the latest complete month's KPIs">
                     <i class="fa-solid fa-chart-pie" aria-hidden="true"></i>
-                    <span>This month's KPIs</span>
+                    <span>Latest complete month's KPIs</span>
                 </button>
                 <button type="button" class="bi-drawer-action bi-drawer-prompt" data-prompt="What are the top 5 best-selling products?">
                     <i class="fa-solid fa-ranking-star" aria-hidden="true"></i>
@@ -238,9 +271,9 @@
                     <i class="fa-solid fa-table" aria-hidden="true"></i>
                     <span>Sales distribution by category</span>
                 </button>
-                <button type="button" class="bi-drawer-action bi-drawer-prompt" data-prompt="What's the demand forecast for next quarter?">
-                    <i class="fa-solid fa-arrow-trend-up" aria-hidden="true"></i>
-                    <span>Demand forecast for next quarter</span>
+                <button type="button" class="bi-drawer-action bi-drawer-prompt" data-prompt="Which categories have the lowest profit margin right now?">
+                    <i class="fa-solid fa-percent" aria-hidden="true"></i>
+                    <span>Lowest profit margin categories</span>
                 </button>
             </div>
         </section>
@@ -298,7 +331,7 @@
 {% block extra_js %}
 <script src="{% static 'js/vendor/marked.min.js' %}?v=15.0.12"></script>
 <script src="{% static 'js/vendor/purify.min.js' %}?v=3.2.5"></script>
-<script src="{% static 'js/bi_assistant_renderer.js' %}?v=1.0"></script>
+<script src="{% static 'js/bi_assistant_renderer.js' %}?v=2.0"></script>
 <script>
 (function() {
     'use strict';
@@ -311,6 +344,9 @@
     const USER_TOKEN = '{{ user_jwt_token|default:"" }}';
     const STORAGE_SESSION_KEY = 'analytics_chat_session_id';
     const STORAGE_HISTORY_PREFIX = 'analytics_chat_history_';
+    const STORAGE_THREADS_KEY = 'bi_assistant_threads_v1';
+    const STORAGE_SIDEBAR_COLLAPSED_KEY = 'bi_assistant_sidebar_collapsed';
+    const MAX_SAVED_THREADS = 40;
     const STREAM_RENDER_INTERVAL_MS = 80;
 
     const renderer = window.BiAssistantRenderer;
@@ -341,6 +377,14 @@
     const drawerPromptButtons = document.querySelectorAll('.bi-drawer-prompt');
     const promptStartersSection = document.querySelector('.prompt-starters-section');
 
+    // Left history sidebar elements
+    const historyBackdrop = document.getElementById('biHistoryBackdrop');
+    const historyCollapseBtn = document.getElementById('historyCollapseBtn');
+    const historyExpandBtn = document.getElementById('historyExpandBtn');
+    const historyEmptyEl = document.getElementById('biHistoryEmpty');
+    const threadListEl = document.getElementById('biThreadList');
+    const sidebarStatusDot = document.getElementById('sidebarStatusDot');
+
     // Utility / Diagnostics drawer elements
     const telemetrySidebarEl = document.getElementById('telemetrySidebar');
     const telemetryToggleBtn = document.getElementById('telemetryToggleBtn');
@@ -355,14 +399,19 @@
     const exportJsonBtn = document.getElementById('exportJsonBtn');
     const exportPdfBtn = document.getElementById('exportPdfBtn');
 
-    // 3. State Management
+    // 3. State Management & Multi-Thread localStorage Persistence
     let isStreaming = false;
     let sessionId = getOrCreateSessionId();
     let messageHistory = [];
+    let threads = [];
     let healthIntervalId = null;
     let streamRenderTimer = null;
     let lastStreamRenderAt = 0;
     const activeCharts = {}; // Map of tableId -> Chart instance
+
+    function isMobileViewport() {
+        return window.matchMedia && window.matchMedia('(max-width: 767.98px)').matches;
+    }
 
     function generateSessionId() {
         return 'sess_' + Date.now() + '_' + Math.random().toString(36).substring(2, 10);
@@ -396,6 +445,200 @@
             sessionStorage.setItem(getHistoryKey(sid), JSON.stringify(history));
         } catch (e) {
             console.warn('[AnalyticsChat] Error saving history:', e);
+        }
+    }
+
+    function loadThreadsFromStorage() {
+        try {
+            const raw = localStorage.getItem(STORAGE_THREADS_KEY);
+            if (!raw) return [];
+            const parsed = JSON.parse(raw);
+            if (!Array.isArray(parsed)) return [];
+            return parsed
+                .filter(function(t) {
+                    return t && typeof t.id === 'string' && Array.isArray(t.messages) && t.messages.length > 0;
+                })
+                .sort(function(a, b) {
+                    return (b.updatedAt || 0) - (a.updatedAt || 0);
+                });
+        } catch (e) {
+            console.warn('[AnalyticsChat] Error loading threads:', e);
+            return [];
+        }
+    }
+
+    function persistThreads() {
+        try {
+            const trimmed = threads
+                .slice()
+                .sort(function(a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); })
+                .slice(0, MAX_SAVED_THREADS);
+            threads = trimmed;
+            localStorage.setItem(STORAGE_THREADS_KEY, JSON.stringify(trimmed));
+        } catch (e) {
+            console.warn('[AnalyticsChat] Error saving threads:', e);
+        }
+    }
+
+    function deriveThreadTitle(messages) {
+        const firstUser = (messages || []).find(function(m) {
+            return m && m.role === 'user' && (m.text || '').trim();
+        });
+        if (!firstUser) return 'New Conversation';
+        const singleLine = firstUser.text.replace(/\s+/g, ' ').trim();
+        return singleLine.length > 64 ? singleLine.slice(0, 61).trimEnd() + '…' : singleLine;
+    }
+
+    function upsertActiveThread(sid, messages) {
+        if (!sid || !Array.isArray(messages) || !messages.some(function(m) { return m.role === 'user'; })) {
+            return;
+        }
+        const now = Date.now();
+        const existingIdx = threads.findIndex(function(t) { return t.id === sid; });
+        const title = deriveThreadTitle(messages);
+
+        if (existingIdx !== -1) {
+            threads[existingIdx] = Object.assign({}, threads[existingIdx], {
+                title: title,
+                updatedAt: now,
+                messages: messages.slice(),
+            });
+        } else {
+            threads.unshift({
+                id: sid,
+                title: title,
+                createdAt: messages[0]?.timestamp || now,
+                updatedAt: now,
+                messages: messages.slice(),
+            });
+        }
+        persistThreads();
+        renderThreadList();
+    }
+
+    function getChronologicalGroupLabel(ts) {
+        const now = new Date();
+        const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+        const yesterdayStart = todayStart - 86400000;
+        const weekStart = todayStart - 6 * 86400000;
+        const value = Number(ts) || 0;
+        if (value >= todayStart) return 'Today';
+        if (value >= yesterdayStart) return 'Yesterday';
+        if (value >= weekStart) return 'Previous 7 days';
+        return 'Older';
+    }
+
+    function formatThreadTimestamp(ts) {
+        const d = ts ? new Date(ts) : new Date();
+        const now = new Date();
+        const isSameDay = d.getFullYear() === now.getFullYear() &&
+                          d.getMonth() === now.getMonth() &&
+                          d.getDate() === now.getDate();
+        if (isSameDay) {
+            return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        }
+        return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+    }
+
+    function renderThreadList() {
+        if (!threadListEl || !historyEmptyEl) return;
+        threadListEl.innerHTML = '';
+
+        if (!threads.length) {
+            historyEmptyEl.hidden = false;
+            return;
+        }
+        historyEmptyEl.hidden = true;
+
+        const groupOrder = ['Today', 'Yesterday', 'Previous 7 days', 'Older'];
+        const buckets = {};
+        threads.forEach(function(thread) {
+            const label = getChronologicalGroupLabel(thread.updatedAt || thread.createdAt);
+            if (!buckets[label]) buckets[label] = [];
+            buckets[label].push(thread);
+        });
+
+        groupOrder.forEach(function(label) {
+            const items = buckets[label];
+            if (!items || !items.length) return;
+
+            const groupEl = document.createElement('div');
+            groupEl.className = 'bi-thread-group';
+
+            const groupHeading = document.createElement('div');
+            groupHeading.className = 'bi-thread-group__label';
+            groupHeading.textContent = label;
+            groupEl.appendChild(groupHeading);
+
+            items.forEach(function(thread) {
+                const row = document.createElement('div');
+                row.className = 'bi-thread-item' + (thread.id === sessionId && messageHistory.length > 0 ? ' is-active' : '');
+                row.setAttribute('role', 'listitem');
+                row.setAttribute('data-thread-id', thread.id);
+
+                const selectBtn = document.createElement('button');
+                selectBtn.type = 'button';
+                selectBtn.className = 'bi-thread-select';
+                selectBtn.setAttribute('data-thread-id', thread.id);
+                selectBtn.title = thread.title || 'Conversation';
+                if (thread.id === sessionId && messageHistory.length > 0) {
+                    selectBtn.setAttribute('aria-current', 'true');
+                }
+
+                const titleSpan = document.createElement('span');
+                titleSpan.className = 'bi-thread-title';
+                titleSpan.textContent = thread.title || 'Conversation';
+
+                const metaSpan = document.createElement('span');
+                metaSpan.className = 'bi-thread-meta';
+                metaSpan.textContent = formatThreadTimestamp(thread.updatedAt || thread.createdAt);
+
+                selectBtn.appendChild(titleSpan);
+                selectBtn.appendChild(metaSpan);
+
+                const delBtn = document.createElement('button');
+                delBtn.type = 'button';
+                delBtn.className = 'bi-thread-delete';
+                delBtn.setAttribute('data-thread-id', thread.id);
+                delBtn.title = 'Delete conversation';
+                delBtn.setAttribute('aria-label', 'Delete conversation: ' + (thread.title || 'Conversation'));
+                delBtn.innerHTML = '<i class="fa-solid fa-trash-can" aria-hidden="true"></i>';
+
+                row.appendChild(selectBtn);
+                row.appendChild(delBtn);
+                groupEl.appendChild(row);
+            });
+
+            threadListEl.appendChild(groupEl);
+        });
+    }
+
+    function destroyActiveCharts() {
+        Object.keys(activeCharts).forEach(function(k) {
+            if (activeCharts[k]) activeCharts[k].destroy();
+            delete activeCharts[k];
+        });
+    }
+
+    function setDesktopSidebarCollapsed(collapsed) {
+        biChatShell.classList.toggle('is-sidebar-collapsed', collapsed);
+        if (historyCollapseBtn) {
+            historyCollapseBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+        }
+        if (historyExpandBtn) {
+            historyExpandBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+        }
+        try {
+            localStorage.setItem(STORAGE_SIDEBAR_COLLAPSED_KEY, collapsed ? '1' : '0');
+        } catch (e) {
+            /* ignore storage errors */
+        }
+    }
+
+    function setMobileHistoryOpen(open) {
+        biChatShell.classList.toggle('is-mobile-history-open', open);
+        if (historyExpandBtn) {
+            historyExpandBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
         }
     }
 
@@ -770,15 +1013,19 @@
     function setGatewayStatus(state, label) {
         statusDot.className = 'status-dot';
         statusBadge.className = 'status-badge-online';
+        if (sidebarStatusDot) sidebarStatusDot.className = 'bi-footer-dot';
         if (state === 'online') {
             statusDot.classList.add('is-online');
             statusBadge.classList.add('is-online');
+            if (sidebarStatusDot) sidebarStatusDot.classList.add('is-online');
         } else if (state === 'offline') {
             statusDot.classList.add('is-offline');
             statusBadge.classList.add('is-offline');
+            if (sidebarStatusDot) sidebarStatusDot.classList.add('is-offline');
         } else if (state === 'streaming') {
             statusDot.classList.add('streaming');
             statusBadge.classList.add('is-streaming');
+            if (sidebarStatusDot) sidebarStatusDot.classList.add('streaming');
         }
         statusText.textContent = label;
     }
@@ -806,24 +1053,108 @@
         setGatewayStatus('streaming', 'Streaming SSE...');
     }
 
-    function initializeChat() {
+    function renderConversationMessages(messages) {
+        destroyActiveCharts();
         chatFeed.innerHTML = '';
         if (renderer && typeof renderer.clearTableAnalyses === 'function') {
             renderer.clearTableAnalyses();
         }
-        sessionId = getOrCreateSessionId();
-        const saved = loadSavedHistory(sessionId);
-        const hasUserTurn = Array.isArray(saved) && saved.some(function(m) { return m.role === 'user'; });
+        (messages || []).forEach(function(m) {
+            appendMessageElement(m.role, m.text, m.isError, m.timestamp);
+        });
+    }
 
-        if (hasUserTurn) {
-            messageHistory = saved;
-            messageHistory.forEach(function(m) {
-                appendMessageElement(m.role, m.text, m.isError, m.timestamp);
-            });
-        } else {
-            messageHistory = [];
+    function startNewConversation() {
+        if (isStreaming) return;
+        clearStreamRenderTimer();
+        destroyActiveCharts();
+        chatFeed.innerHTML = '';
+        if (renderer && typeof renderer.clearTableAnalyses === 'function') {
+            renderer.clearTableAnalyses();
+        }
+        sessionId = generateSessionId();
+        sessionStorage.setItem(STORAGE_SESSION_KEY, sessionId);
+        messageHistory = [];
+        updatePromptStartersVisibility();
+        updateTelemetry();
+        renderThreadList();
+        if (isMobileViewport()) {
+            setMobileHistoryOpen(false);
+        }
+        userInput.focus();
+    }
+
+    function switchToThread(threadId) {
+        if (isStreaming || !threadId) return;
+        const target = threads.find(function(t) { return t.id === threadId; });
+        if (!target) return;
+
+        if (target.id === sessionId && messageHistory.length > 0) {
+            if (isMobileViewport()) setMobileHistoryOpen(false);
+            userInput.focus();
+            return;
         }
 
+        clearStreamRenderTimer();
+        sessionId = target.id;
+        sessionStorage.setItem(STORAGE_SESSION_KEY, sessionId);
+        messageHistory = Array.isArray(target.messages) ? target.messages.slice() : [];
+        saveHistory(sessionId, messageHistory);
+        renderConversationMessages(messageHistory);
+        updatePromptStartersVisibility();
+        updateTelemetry();
+        renderThreadList();
+        if (isMobileViewport()) {
+            setMobileHistoryOpen(false);
+        }
+        scrollToBottom(false);
+    }
+
+    function deleteThread(threadId) {
+        if (!threadId) return;
+        if (isStreaming && threadId === sessionId) return;
+        threads = threads.filter(function(t) { return t.id !== threadId; });
+        persistThreads();
+        sessionStorage.removeItem(getHistoryKey(threadId));
+        if (threadId === sessionId) {
+            startNewConversation();
+            return;
+        }
+        renderThreadList();
+    }
+
+    function initializeChat() {
+        threads = loadThreadsFromStorage();
+        sessionId = getOrCreateSessionId();
+
+        let activeMessages = null;
+        const matchedThread = threads.find(function(t) { return t.id === sessionId; });
+        if (matchedThread && matchedThread.messages.some(function(m) { return m.role === 'user'; })) {
+            activeMessages = matchedThread.messages.slice();
+        } else {
+            const legacySaved = loadSavedHistory(sessionId);
+            if (Array.isArray(legacySaved) && legacySaved.some(function(m) { return m.role === 'user'; })) {
+                activeMessages = legacySaved;
+                upsertActiveThread(sessionId, activeMessages);
+            }
+        }
+
+        if (activeMessages) {
+            messageHistory = activeMessages;
+            renderConversationMessages(messageHistory);
+        } else {
+            messageHistory = [];
+            renderConversationMessages([]);
+        }
+
+        try {
+            const savedCollapsed = localStorage.getItem(STORAGE_SIDEBAR_COLLAPSED_KEY) === '1';
+            setDesktopSidebarCollapsed(savedCollapsed);
+        } catch (e) {
+            setDesktopSidebarCollapsed(false);
+        }
+
+        renderThreadList();
         updatePromptStartersVisibility();
         updateTelemetry();
         checkGatewayHealth();
@@ -845,6 +1176,7 @@
             timestamp: userTs
         });
         saveHistory(sessionId, messageHistory);
+        upsertActiveThread(sessionId, messageHistory);
         updatePromptStartersVisibility();
         appendMessageElement('user', trimmed, false, userTs);
 
@@ -1051,6 +1383,7 @@
             isError: botRow && botRow.classList.contains('error')
         });
         saveHistory(sessionId, messageHistory);
+        upsertActiveThread(sessionId, messageHistory);
 
         updateTelemetry(elapsed);
         checkGatewayHealth();
@@ -1149,6 +1482,7 @@
     userInput.addEventListener('input', function() {
         this.style.height = 'auto';
         this.style.height = Math.min(this.scrollHeight, 160) + 'px';
+        this.classList.toggle('is-scrollable', this.scrollHeight > 160);
         sendBtn.disabled = this.value.trim().length === 0 || isStreaming;
     });
 
@@ -1170,23 +1504,51 @@
     });
 
     clearBtn.addEventListener('click', function() {
-        if (messageHistory.length === 0) {
-            userInput.focus();
-            return;
-        }
-        if (confirm('Start a new conversation? This will clear the current session from the screen.')) {
-            clearStreamRenderTimer();
-            Object.keys(activeCharts).forEach(function(k) {
-                if (activeCharts[k]) activeCharts[k].destroy();
-                delete activeCharts[k];
-            });
-            sessionStorage.removeItem(getHistoryKey(sessionId));
-            sessionId = generateSessionId();
-            sessionStorage.setItem(STORAGE_SESSION_KEY, sessionId);
-            initializeChat();
-            userInput.focus();
-        }
+        startNewConversation();
     });
+
+    if (historyCollapseBtn) {
+        historyCollapseBtn.addEventListener('click', function() {
+            if (isMobileViewport()) {
+                setMobileHistoryOpen(false);
+            } else {
+                setDesktopSidebarCollapsed(true);
+                if (historyExpandBtn) historyExpandBtn.focus();
+            }
+        });
+    }
+
+    if (historyExpandBtn) {
+        historyExpandBtn.addEventListener('click', function() {
+            if (isMobileViewport()) {
+                setMobileHistoryOpen(!biChatShell.classList.contains('is-mobile-history-open'));
+            } else {
+                setDesktopSidebarCollapsed(false);
+                if (historyCollapseBtn) historyCollapseBtn.focus();
+            }
+        });
+    }
+
+    if (historyBackdrop) {
+        historyBackdrop.addEventListener('click', function() {
+            setMobileHistoryOpen(false);
+        });
+    }
+
+    if (threadListEl) {
+        threadListEl.addEventListener('click', function(e) {
+            const delBtn = e.target.closest ? e.target.closest('.bi-thread-delete') : null;
+            if (delBtn) {
+                e.stopPropagation();
+                deleteThread(delBtn.getAttribute('data-thread-id'));
+                return;
+            }
+            const selectBtn = e.target.closest ? e.target.closest('.bi-thread-select') : null;
+            if (selectBtn) {
+                switchToThread(selectBtn.getAttribute('data-thread-id'));
+            }
+        });
+    }
 
     starterButtons.forEach(function(btn) {
         btn.addEventListener('click', function() {
@@ -1273,9 +1635,13 @@
     });
 
     document.addEventListener('keydown', function(e) {
-        if (e.key === 'Escape' && telemetrySidebarEl.classList.contains('open')) {
+        if (e.key !== 'Escape') return;
+        if (telemetrySidebarEl.classList.contains('open')) {
             setTelemetryOpen(false);
             if (telemetryToggleBtn) telemetryToggleBtn.focus();
+        } else if (biChatShell.classList.contains('is-mobile-history-open')) {
+            setMobileHistoryOpen(false);
+            if (historyExpandBtn) historyExpandBtn.focus();
         }
     });
 

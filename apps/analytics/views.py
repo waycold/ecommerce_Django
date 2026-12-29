@@ -5,13 +5,17 @@ Web Presentation Layer & API Endpoints for the Analytics module.
 Contains distinct views for Dashboard, Scenario Lab, Data Simulator, and AI Chat Assistant.
 """
 
+from collections import Counter
 import json
+import os
+from django.db.models import Count
 from django.views import View
 from django.shortcuts import render
 from django.http import JsonResponse, HttpResponseBadRequest
 from django.utils.decorators import method_decorator
 from django.contrib.admin.views.decorators import staff_member_required
 
+from apps.catalog.models import Category
 from apps.analytics.services import (
     get_dashboard_kpis,
     get_product_performance_series,
@@ -24,6 +28,10 @@ from apps.analytics.services import (
     save_simulator_config,
     start_async_dataset_generation,
     get_generation_progress,
+)
+from apps.analytics.services.kpi_service import (
+    CATEGORICAL_PALETTE,
+    _clean_category_label,
 )
 
 
@@ -71,6 +79,7 @@ class DashboardView(View):
                 'avg_units_per_order': context['avg_units_per_order'],
                 'avg_order_value': context['avg_order_value'],
                 'avg_order_value_mom_pct': context['avg_order_value_mom_pct'],
+                'prior_aov': context['prior_aov'],
                 'historical_avg_aov': context['historical_avg_aov'],
                 'abandoned_carts_count': context['abandoned_carts_count'],
                 'abandonment_rate_pct': context['abandonment_rate_pct'],
@@ -173,6 +182,65 @@ ForecastView = ScenarioLabView
 AnalyticsForecastView = ScenarioLabView
 
 
+def _get_populated_category_counts():
+    """
+    Return [(category_name, product_count), ...] for populated categories,
+    preferring the live catalog DB and falling back to amazon_ingest_cache.json
+    when the DB catalog is empty (e.g. fresh SQLite dev/test DB).
+    """
+    db_rows = list(
+        Category.objects.annotate(product_count=Count('items'))
+        .filter(product_count__gt=0)
+        .values_list('name', 'product_count')
+    )
+    if db_rows:
+        return db_rows
+
+    cache_path = os.path.join(
+        os.path.dirname(__file__), 'data', 'amazon_ingest_cache.json'
+    )
+    if os.path.exists(cache_path):
+        try:
+            with open(cache_path, encoding='utf-8') as fh:
+                payload = json.load(fh)
+            counts = Counter(
+                p.get('category') for p in payload.get('products', []) if p.get('category')
+            )
+            return [(name, cnt) for name, cnt in counts.items() if cnt > 0]
+        except (OSError, ValueError, TypeError):
+            return []
+    return []
+
+
+def get_simulator_spotlight_categories(limit: int = 6):
+    """
+    Select the Top N populated categories for the Synthetic Data Simulator UI,
+    ordered by configured weight then product count, using tokens.css colors.
+    Excludes unpopulated categories such as missing Beauty_and_Personal_Care.
+    """
+    sim_config = get_simulator_config()
+    cat_weights = sim_config.get('category_weights', {})
+    populated = _get_populated_category_counts()
+
+    ranked = sorted(
+        populated,
+        key=lambda row: (-float(cat_weights.get(row[0], 0.5)), -int(row[1]), row[0]),
+    )
+    top = ranked[:limit]
+    spotlight = []
+    for idx, (cat_key, product_count) in enumerate(top):
+        weight = float(cat_weights.get(cat_key, 0.5))
+        weight = max(0.1, min(2.0, round(weight, 1)))
+        spotlight.append({
+            'key': cat_key,
+            'label': _clean_category_label(cat_key),
+            'product_count': int(product_count),
+            'weight': weight,
+            'color': CATEGORICAL_PALETTE[idx % len(CATEGORICAL_PALETTE)],
+        })
+    return spotlight
+
+
 @method_decorator(staff_member_required(login_url='login'), name='dispatch')
 class SimulatorView(View):
     """
@@ -183,9 +251,16 @@ class SimulatorView(View):
 
     def get(self, request):
         sim_config = get_simulator_config()
+        populated_counts = _get_populated_category_counts()
+        spotlight_categories = get_simulator_spotlight_categories(limit=6)
+        other_categories_count = max(0, len(populated_counts) - len(spotlight_categories))
         context = {
             'simulator_config': sim_config,
             'simulator_config_json': json.dumps(sim_config),
+            'spotlight_categories': spotlight_categories,
+            'spotlight_categories_json': json.dumps(spotlight_categories),
+            'other_categories_count': other_categories_count,
+            'total_populated_categories': len(populated_counts),
         }
         return render(request, self.template_name, context)
 

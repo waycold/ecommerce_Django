@@ -37,8 +37,8 @@ body {
     width: 34px;
     height: 34px;
     border-radius: var(--radius-sm);
-    background-color: var(--accent-primary-muted);
-    color: var(--accent-primary);
+    background-color: var(--bg-elevated);
+    color: var(--text-primary);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -48,8 +48,8 @@ body {
 }
 
 .bi-rail-brand:hover {
-    background-color: rgba(91, 141, 239, 0.22);
-    color: var(--accent-primary-hover);
+    background-color: var(--bg-active);
+    color: var(--text-primary);
 }
 
 .bi-rail-divider {
@@ -97,8 +97,8 @@ body {
 
 .bi-rail-link.active,
 .bi-rail-link.nav-link-custom.active {
-    background-color: var(--accent-primary-muted);
-    color: var(--accent-primary);
+    background-color: var(--bg-elevated);
+    color: var(--text-primary);
     border-bottom: none;
 }
 
@@ -109,9 +109,9 @@ body {
     left: -10px;
     top: 7px;
     bottom: 7px;
-    width: 3px;
-    border-radius: 0 3px 3px 0;
-    background-color: var(--accent-primary);
+    width: 2px;
+    border-radius: 0 2px 2px 0;
+    background-color: var(--text-primary);
 }
 
 /* Pure CSS tooltips to the right of the Icon Rail */
@@ -216,14 +216,14 @@ body {
     gap: var(--space-grid-gap);
 }
 
-/* Accessible focus outline aligned with Steel Blue accent */
+/* Accessible focus outline aligned with institutional brand accent */
 a:focus-visible,
 button:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible,
 [tabindex]:focus-visible {
-    outline: 2px solid var(--accent-primary);
+    outline: 2px solid var(--accent-brand);
     outline-offset: 2px;
     border-radius: 4px;
 }

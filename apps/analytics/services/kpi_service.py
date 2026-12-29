@@ -14,14 +14,14 @@ import re
 from django.conf import settings
 from django.core.cache import cache
 from django.db.models import Sum, Count, F, Max, Q, DecimalField, ExpressionWrapper
-from django.db.models.functions import TruncDate, TruncMonth
+from django.db.models.functions import Coalesce, TruncDate, TruncMonth
 from django.utils import timezone
 from apps.orders.models import Order, OrderItem, OrderStatus
 from apps.catalog.models import Item
 
 
 VALID_DATE_RANGES = {'latest', 'month', '30d', '6m', '1y', 'all', 'custom'}
-CATEGORICAL_PALETTE = ['#5B8DEF', '#34B37E', '#D99B26', '#D96B78', '#4EA8B8']
+CATEGORICAL_PALETTE = ['#26A69A', '#E09F3E', '#34B37E', '#D96B78', '#7C8CE0', '#A584C8']
 CATEGORY_OTHER_COLOR = '#6E7385'
 MAX_PRODUCT_TAB_ROWS = 40
 DASHBOARD_CACHE_TTL = 120
@@ -607,21 +607,20 @@ def get_dashboard_kpis(
             period_items_qs = OrderItem.objects.filter(order__status__in=paid_statuses)
             prior_items_qs = OrderItem.objects.none()
 
-        if active_range == 'latest':
-            # All-time pending orders preserve existing KPI contract and unit tests.
-            pending_qs = Order.objects.filter(status=OrderStatus.PENDING)
-            prior_pending_qs = None
-        else:
-            pending_qs = Order.objects.filter(
-                status=OrderStatus.PENDING,
-                ordered_date__gte=sel_start_dt,
-                ordered_date__lte=sel_end_dt,
-            )
-            prior_pending_qs = Order.objects.filter(
-                status=OrderStatus.PENDING,
-                ordered_date__gte=prior_start_dt,
-                ordered_date__lte=prior_end_dt,
-            )
+        # Scope pending carts strictly to the exact same period using Coalesce(ordered_date, start_date)
+        # so live carts (ordered_date=NULL) and synthetic backfilled carts reconcile accurately.
+        pending_qs = Order.objects.filter(status=OrderStatus.PENDING).annotate(
+            pending_ts=Coalesce('ordered_date', 'start_date')
+        ).filter(
+            pending_ts__gte=sel_start_dt,
+            pending_ts__lte=sel_end_dt,
+        )
+        prior_pending_qs = Order.objects.filter(status=OrderStatus.PENDING).annotate(
+            pending_ts=Coalesce('ordered_date', 'start_date')
+        ).filter(
+            pending_ts__gte=prior_start_dt,
+            pending_ts__lte=prior_end_dt,
+        )
 
         comparison_label = f"vs. {date(prior_year, prior_month, 1).strftime('%b %Y')}"
         current_month_name = date(sel_year, sel_month, 1).strftime('%B %Y')
@@ -697,15 +696,17 @@ def get_dashboard_kpis(
             order__ordered_date__gte=prior_start_dt,
             order__ordered_date__lte=prior_end_dt,
         )
-        pending_qs = Order.objects.filter(
-            status=OrderStatus.PENDING,
-            ordered_date__gte=start_dt,
-            ordered_date__lte=end_dt,
+        pending_qs = Order.objects.filter(status=OrderStatus.PENDING).annotate(
+            pending_ts=Coalesce('ordered_date', 'start_date')
+        ).filter(
+            pending_ts__gte=start_dt,
+            pending_ts__lte=end_dt,
         )
-        prior_pending_qs = Order.objects.filter(
-            status=OrderStatus.PENDING,
-            ordered_date__gte=prior_start_dt,
-            ordered_date__lte=prior_end_dt,
+        prior_pending_qs = Order.objects.filter(status=OrderStatus.PENDING).annotate(
+            pending_ts=Coalesce('ordered_date', 'start_date')
+        ).filter(
+            pending_ts__gte=prior_start_dt,
+            pending_ts__lte=prior_end_dt,
         )
         current_month_name = active_range_label
         prior_month_name = comparison_label
@@ -795,16 +796,19 @@ def get_dashboard_kpis(
             'is_active': (label == active_category),
         })
 
-    # Apply category cross-filter to KPIs, Signals, Products, and Trend.
+    # Apply category cross-filter to KPIs, Signals, Products, Pending Carts, and Trend.
     cat_q = None
     if active_category is not None:
         cat_q = _build_category_q(raw_category_filter_values, prefix='item__category')
         current_items_qs = period_items_qs.filter(cat_q)
         current_orders_qs = period_orders_qs.filter(id__in=current_items_qs.values('order_id'))
+        pending_qs = pending_qs.filter(id__in=OrderItem.objects.filter(cat_q).values('order_id'))
         if prior_items_qs is not None:
             prior_items_qs = prior_items_qs.filter(cat_q)
         if prior_orders_qs is not None:
             prior_orders_qs = prior_orders_qs.filter(id__in=prior_items_qs.values('order_id'))
+        if prior_pending_qs is not None:
+            prior_pending_qs = prior_pending_qs.filter(id__in=OrderItem.objects.filter(cat_q).values('order_id'))
     else:
         current_items_qs = period_items_qs
         current_orders_qs = period_orders_qs
@@ -865,6 +869,7 @@ def get_dashboard_kpis(
 
     # Prior period deltas using the same OrderItem.subtotal source of truth.
     prior_orders_count = 0
+    prior_aov = 0.0
     if prior_orders_qs is not None:
         prior_orders_agg = prior_orders_qs.aggregate(
             orders_count=Count('id'),
@@ -886,7 +891,7 @@ def get_dashboard_kpis(
             prior_revenue = float(prior_orders_agg['orders_total'] or 0.0)
         else:
             prior_revenue = 0.0
-        prior_aov = prior_revenue / prior_orders_count if prior_orders_count > 0 else 0.0
+        prior_aov = round(prior_revenue / prior_orders_count, 2) if prior_orders_count > 0 else 0.0
         monthly_revenue_mom_pct = _mom_delta_pct(monthly_revenue, prior_revenue)
         monthly_orders_mom_pct = _mom_delta_pct(monthly_orders_count, prior_orders_count)
         avg_order_value_mom_pct = _mom_delta_pct(avg_order_value, prior_aov)
@@ -1106,6 +1111,7 @@ def get_dashboard_kpis(
         'monthly_revenue_mom_pct': monthly_revenue_mom_pct,
         'monthly_orders_mom_pct': monthly_orders_mom_pct,
         'avg_order_value_mom_pct': avg_order_value_mom_pct,
+        'prior_aov': prior_aov,
         'abandoned_carts_mom_pct': abandoned_carts_mom_pct,
         # Reconciled margin, units, AOV benchmark, and abandonment metrics
         'gross_cost': gross_cost,

@@ -3,8 +3,8 @@
  *
  * Official design tokens for the Analytics Portal ("Sober, Analytical & Anti-AI Slop").
  * Source of truth: DESIGN.md Section 3.3.
- * Backward-compatible legacy aliases are retained at the bottom for unmigrated views
- * (Scenario Lab / Forecast & Trends, Data Simulator, AI Copilot).
+ * Monochrome UI chrome, restrained Slate-Teal CTA brand accent (--accent-brand),
+ * and purposeful data colors.
  */
 
 :root {
@@ -16,36 +16,50 @@
     --bg-active: #2B2B36;
 
     /* === Structural Hairlines (Strict Scope Only) === */
-    --border-structural: rgba(255, 255, 255, 0.08); /* Icon Rail, Slide-Over Drawer, tooltips, major dividers */
+    --border-structural: rgba(255, 255, 255, 0.08); /* Icon Rail, Slide-Over Drawer, Chat History sidebar, tooltips */
     --border-subtle: rgba(255, 255, 255, 0.05);     /* Table row separators, horizontal chart gridlines */
 
-    /* === Typography === */
+    /* === Typography (WCAG AA on #17171D & #21212A) === */
     --font-sans: 'DM Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     --font-mono: 'DM Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
-    --text-primary: #F2F2F5;
-    --text-secondary: #9A9AA6;
-    --text-muted: #656572;
+    --text-primary: #F4F4F6;
+    --text-secondary: #B4B4C0;
+    --text-muted: #888896;
 
-    /* === Primary Brand / Interaction Accent (Institutional Steel Blue) === */
-    --accent-primary: #5B8DEF;
-    --accent-primary-hover: #73A0F5;
-    --accent-primary-muted: rgba(91, 141, 239, 0.14);
+    /* === Monochrome Chrome + Institutional Brand Accent (CTAs & Focus Rings ONLY) === */
+    --slider-track-fill: #D4D4DC;
+    --accent-brand: #2E7D73;
+    --accent-brand-hover: #389488;
+    --accent-brand-muted: rgba(46, 125, 115, 0.16);
+
+    /* Legacy-compatible primary accent aliases pointing to institutional Slate-Teal */
+    --accent-primary: var(--accent-brand);
+    --accent-primary-hover: var(--accent-brand-hover);
+    --accent-primary-muted: var(--accent-brand-muted);
+
+    /* === Purposeful Data Colors === */
+    --data-revenue: #26A69A;       /* Sober Teal */
+    --data-orders: #E09F3E;        /* Warm Amber */
+    --data-profit: #34B37E;        /* Emerald */
+    --data-negative: #E05260;      /* Coral Red */
+    --data-baseline: #64748B;      /* Slate Gray */
 
     /* === Semantic Status (Desaturated for Dark Mode) === */
     --semantic-positive: #34B37E;
     --semantic-positive-bg: rgba(52, 179, 126, 0.12);
-    --semantic-warning: #D99B26;
-    --semantic-warning-bg: rgba(217, 155, 38, 0.12);
+    --semantic-warning: #E09F3E;
+    --semantic-warning-bg: rgba(224, 159, 62, 0.12);
     --semantic-negative: #E05260;
     --semantic-negative-bg: rgba(224, 82, 96, 0.12);
 
-    /* === Categorical Data Palette (Distinct Hues, Matched Luminance) === */
-    --cat-1: #5B8DEF;     /* Steel Blue */
-    --cat-2: #34B37E;     /* Sage Emerald */
-    --cat-3: #D99B26;     /* Warm Amber */
+    /* === Categorical Data Palette (Top 6 + Other, Distinct Hues, Matched Luminance) === */
+    --cat-1: #26A69A;     /* Sober Teal */
+    --cat-2: #E09F3E;     /* Warm Amber */
+    --cat-3: #34B37E;     /* Emerald */
     --cat-4: #D96B78;     /* Muted Coral */
-    --cat-5: #4EA8B8;     /* Slate Teal */
+    --cat-5: #7C8CE0;     /* Muted Periwinkle */
+    --cat-6: #A584C8;     /* Desaturated Plum */
     --cat-other: #6E7385; /* Always reserved for "Other" */
 
     /* === Spacing & Radii === */
@@ -64,15 +78,15 @@
     /* === Motion === */
     --ease-ui: 0.16s ease;
 
-    /* === Backward-Compatible Legacy Aliases (for unmigrated views) === */
+    /* === Backward-Compatible Legacy Aliases === */
     --bg-primary: var(--bg-canvas);
     --bg-secondary: #101014;
     --bg-card: var(--bg-surface);
     --border-color: var(--border-structural);
     --text-tertiary: var(--text-muted);
-    --accent: var(--accent-primary);
-    --accent-dim: #4674CE;
-    --accent-secondary: var(--cat-2);
+    --accent: var(--accent-brand);
+    --accent-dim: var(--accent-brand-hover);
+    --accent-secondary: var(--data-profit);
     --success: var(--semantic-positive);
     --success-dim: #269164;
     --warning: var(--semantic-warning);

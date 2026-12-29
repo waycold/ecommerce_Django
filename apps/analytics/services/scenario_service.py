@@ -238,18 +238,32 @@ def get_scenario_baseline(scope='all', period='12m', use_cache=True) -> dict:
     aov = round(revenue / orders_count, 2) if orders_count > 0 else 0.0
 
     # Shipping totals from real Order.shipping_cost (prorated by revenue share for subsets).
-    intl_threshold = Decimal(str(getattr(settings, 'INTERNATIONAL_SHIPPING_COST', Decimal('2500.00'))))
+    # Classify domestic vs. international via user__profile__country first so changing
+    # INTERNATIONAL_SHIPPING_COST never misclassifies historical orders; fall back to
+    # the shipping_cost threshold only when no profile country exists.
+    intl_threshold = Decimal(str(getattr(settings, 'INTERNATIONAL_SHIPPING_COST', Decimal('29.99'))))
     scoped_order_ids_qs = scoped_items_qs.values_list('order_id', flat=True).distinct()
 
+    def _is_intl_order(country_val, ship_val) -> bool:
+        if country_val and str(country_val).strip():
+            return str(country_val).strip().lower() not in ('united states', 'usa', 'us')
+        return (ship_val or Decimal('0.00')) >= intl_threshold
+
     if active_scope == 'all':
-        ship_agg = Order.objects.filter(id__in=scoped_order_ids_qs).aggregate(
-            total=Sum('shipping_cost'),
-            domestic=Sum('shipping_cost', filter=Q(shipping_cost__lt=intl_threshold)),
-            international=Sum('shipping_cost', filter=Q(shipping_cost__gte=intl_threshold)),
+        order_ship_rows = Order.objects.filter(id__in=scoped_order_ids_qs).values_list(
+            'shipping_cost', 'user__profile__country'
         )
-        shipping_total = round(float(ship_agg['total'] or 0.0), 2)
-        domestic_shipping_total = round(float(ship_agg['domestic'] or 0.0), 2)
-        international_shipping_total = round(float(ship_agg['international'] or 0.0), 2)
+        dom_sum = 0.0
+        intl_sum = 0.0
+        for ship_val, country_val in order_ship_rows:
+            s_float = float(ship_val or Decimal('0.00'))
+            if _is_intl_order(country_val, ship_val):
+                intl_sum += s_float
+            else:
+                dom_sum += s_float
+        domestic_shipping_total = round(dom_sum, 2)
+        international_shipping_total = round(intl_sum, 2)
+        shipping_total = round(domestic_shipping_total + international_shipping_total, 2)
     else:
         if active_scope == 'stars':
             scope_filter_q = Q(items__item_id__in=star_item_ids)
@@ -264,7 +278,7 @@ def get_scenario_baseline(scope='all', period='12m', use_cache=True) -> dict:
                 scope_rev=Sum('items__subtotal', filter=scope_filter_q),
                 order_total_rev=Sum('items__subtotal'),
             )
-            .values('shipping_cost', 'scope_rev', 'order_total_rev')
+            .values('shipping_cost', 'user__profile__country', 'scope_rev', 'order_total_rev')
         )
         dom_sum = 0.0
         intl_sum = 0.0
@@ -275,7 +289,7 @@ def get_scenario_baseline(scope='all', period='12m', use_cache=True) -> dict:
             if order_rev <= 0.0 or scope_rev <= 0.0:
                 continue
             prorated = float(ship_val) * (scope_rev / order_rev)
-            if ship_val >= intl_threshold:
+            if _is_intl_order(row.get('user__profile__country'), ship_val):
                 intl_sum += prorated
             else:
                 dom_sum += prorated

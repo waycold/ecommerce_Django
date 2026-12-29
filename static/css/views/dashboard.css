@@ -312,6 +312,36 @@
     margin-bottom: 16px;
 }
 
+.dash-panel__controls {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    margin-left: auto;
+}
+
+.dash-trend-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.dash-trend-meta__val {
+    color: var(--text-secondary);
+    font-weight: 500;
+}
+
+.dash-trend-meta__sep {
+    color: var(--text-muted);
+    opacity: 0.75;
+}
+
 .dash-trend-wrap {
     position: relative;
     height: 240px;
@@ -404,7 +434,7 @@
     font-family: var(--font-mono);
     font-size: 11px;
     font-variant-numeric: tabular-nums;
-    color: var(--text-muted);
+    color: var(--text-secondary);
     max-width: 112px;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -680,7 +710,7 @@
 
 .drawer-brand {
     font-size: 12px;
-    color: var(--text-muted);
+    color: var(--text-secondary);
     margin: 0;
 }
 
@@ -845,7 +875,7 @@
 .location-row__fill {
     height: 100%;
     border-radius: var(--radius-full);
-    background-color: var(--accent-primary);
+    background-color: var(--data-revenue);
 }
 
 /* Purchase Profile (New vs. Returning buyers stacked bar) */
@@ -934,6 +964,11 @@
 }
 
 @media (max-width: 640px) {
+    .dash-panel__controls {
+        margin-left: 0;
+        justify-content: flex-start;
+    }
+
     .dash-input {
         width: 100%;
     }

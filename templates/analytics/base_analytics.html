@@ -14,7 +14,7 @@
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
     <!-- Chart.js CDN & Shared Chart Theme -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script src="{% static 'js/chartTheme.js' %}?v=2.3"></script>
+    <script src="{% static 'js/chartTheme.js' %}?v=3.0"></script>
     <!-- Legacy styles retained for Forecast & Trends, Data Simulator, and BI Assistant -->
     <style>
         .text-xs { font-size: 12px; }
@@ -295,9 +295,9 @@
         }
     </style>
     <!-- Design Tokens, Layout Shell & Reusable Primitives (loaded after Bootstrap & legacy styles) -->
-    <link rel="stylesheet" href="{% static 'css/tokens.css' %}?v=2.3">
-    <link rel="stylesheet" href="{% static 'css/layout.css' %}?v=2.3">
-    <link rel="stylesheet" href="{% static 'css/components.css' %}?v=2.3">
+    <link rel="stylesheet" href="{% static 'css/tokens.css' %}?v=3.0">
+    <link rel="stylesheet" href="{% static 'css/layout.css' %}?v=3.0">
+    <link rel="stylesheet" href="{% static 'css/components.css' %}?v=3.0">
     {% block extra_head %}{% endblock %}
 </head>
 <body>
@@ -366,18 +366,24 @@
             bgElevated: '#21212A',
             bgActive: '#2B2B36',
             border: 'rgba(255, 255, 255, 0.08)',
-            textPrimary: '#F2F2F5',
-            textSecondary: '#9A9AA6',
-            textTertiary: '#656572',
-            accent: '#5B8DEF',
-            accentDim: '#4674CE',
+            textPrimary: '#F4F4F6',
+            textSecondary: '#B4B4C0',
+            textTertiary: '#888896',
+            accent: '#2E7D73',
+            accentDim: '#389488',
             accentSecondary: '#34B37E',
+            sliderTrackFill: '#D4D4DC',
+            dataRevenue: '#26A69A',
+            dataOrders: '#E09F3E',
+            dataProfit: '#34B37E',
+            dataNegative: '#E05260',
+            dataBaseline: '#64748B',
             success: '#34B37E',
-            warning: '#D99B26',
+            warning: '#E09F3E',
             danger: '#E05260',
-            catElectronics: '#5B8DEF',
-            catHomeGarden: '#34B37E',
-            catVideoGames: '#D99B26',
+            catElectronics: '#26A69A',
+            catHomeGarden: '#E09F3E',
+            catVideoGames: '#34B37E',
             catOther: '#6E7385',
             fontSans: "'DM Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
             fontMono: "'DM Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace"

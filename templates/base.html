@@ -164,16 +164,13 @@
     <script type="text/javascript" src="{% static 'js/bootstrap.min.js' %}"></script>
     <script type="text/javascript" src="{% static 'js/mdb.min.js' %}"></script>
 
-    <!-- AI Agent Gateway - Universal Drop-in Chat Widget -->
+    <!-- AI Agent Gateway - Hosted Universal Chat Widget -->
     <script
-      src="{% static 'js/chat-widget.js' %}"
+      src="https://ai-agent-gateway-sued.onrender.com/widget/chat-widget.js"
       data-api-url="https://ai-agent-gateway-sued.onrender.com"
       data-agent="ecommerce"
-      data-title="Asistente de Compras"
-      data-primary-color="#2563eb"
-      {% if request.user.is_authenticated and user_jwt_token %}
-      data-user-token="{{ user_jwt_token }}"
-      {% endif %}
+      data-theme="light"
+      data-lock-agent="true"
       defer>
     </script>
   </body>

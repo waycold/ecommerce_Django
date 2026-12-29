@@ -24,7 +24,7 @@
         <div class="dash-header__copy">
             <h1 class="dash-header__title">Management Dashboard</h1>
             <p class="dash-header__subtitle">
-                <span id="dashSubtitleText">Showing {{ active_range_label|default:current_month_name }} &middot; Paid &amp; delivered orders</span>
+                <span id="dashSubtitleText">Showing {{ active_range_label|default:current_month_name }} &middot; Paid, shipped &amp; delivered orders</span>
                 <span class="mtd-badge" id="mtdBadge"{% if not is_partial_month %} hidden{% endif %}>MTD (In Progress)</span>
             </p>
             <div class="dash-header__chips" id="dashHeaderChips"{% if not active_category %} hidden{% endif %}>
@@ -204,9 +204,17 @@
                 <span class="kpi-card__context" id="kpiAovContext" title="Across {{ monthly_orders_count|intcomma }} paid orders">
                     Across {{ monthly_orders_count|intcomma }} paid orders
                 </span>
+                {% elif prior_aov %}
+                <span class="kpi-card__context" id="kpiAovContext" title="vs. ${{ prior_aov|floatformat:2|intcomma }} prior period">
+                    vs. ${{ prior_aov|floatformat:2|intcomma }} prior period
+                </span>
+                {% elif avg_order_value_mom_pct is not None %}
+                <span class="kpi-card__context" id="kpiAovContext" title="{{ comparison_label|default:'Prior period comparison' }}">
+                    {{ comparison_label|default:'Prior period comparison' }}
+                </span>
                 {% else %}
-                <span class="kpi-card__context" id="kpiAovContext" title="vs. ${{ historical_avg_aov|default:0|floatformat:2|intcomma }} avg ticket">
-                    vs. ${{ historical_avg_aov|default:0|floatformat:2|intcomma }} avg ticket
+                <span class="kpi-card__context" id="kpiAovContext" title="No prior period orders">
+                    No prior period orders
                 </span>
                 {% endif %}
             </div>
@@ -242,13 +250,16 @@
         <article class="surface-card dash-panel">
             <div class="dash-panel__head">
                 <div>
-                    <h2 class="card-title-ui">Revenue &amp; Order Trend<button type="button" class="info-tip" data-info="Bars marked *MTD are incomplete. The dashed top segment estimates the full month using daily run-rate blended with prior-year same month when available." aria-label="Methodology for Revenue and Order Trend">?</button></h2>
-                    <p class="card-subtitle-ui" id="trendSubtitle">Single-scale monthly performance &middot; click a bar to focus month</p>
+                    <h2 class="card-title-ui">Revenue &amp; Order Trend<button type="button" class="info-tip" data-info="Bars or points marked *MTD are incomplete. The hatched segment (or dashed line on Orders) estimates the full month using daily run-rate blended with prior-year same month when available. The subtle dashed line shows the 3-month moving average." aria-label="Methodology for Revenue and Order Trend">?</button></h2>
+                    <p class="card-subtitle-ui" id="trendSubtitle">Monthly net revenue &middot; click a bar to focus month</p>
                 </div>
-                <div class="segmented-control" role="group" aria-label="Trend metric selector">
-                    <button type="button" class="segmented-control__btn is-active" data-trend-metric="revenue" aria-pressed="true">Revenue</button>
-                    <button type="button" class="segmented-control__btn" data-trend-metric="orders" aria-pressed="false">Orders</button>
-                    <button type="button" class="segmented-control__btn" data-trend-metric="gross_profit" aria-pressed="false">Gross Profit</button>
+                <div class="dash-panel__controls">
+                    <div class="dash-trend-meta" id="trendMetaSummary" aria-live="polite" hidden></div>
+                    <div class="segmented-control" role="group" aria-label="Trend metric selector">
+                        <button type="button" class="segmented-control__btn is-active" data-trend-metric="revenue" aria-pressed="true">Revenue</button>
+                        <button type="button" class="segmented-control__btn" data-trend-metric="orders" aria-pressed="false">Orders</button>
+                        <button type="button" class="segmented-control__btn" data-trend-metric="gross_profit" aria-pressed="false">Gross Profit</button>
+                    </div>
                 </div>
             </div>
 
