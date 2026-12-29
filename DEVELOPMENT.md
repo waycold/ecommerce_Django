@@ -36,7 +36,7 @@ Live engineering status, active issues, and cross-repository orientation for `ec
   Synced the SSE event-framing fix from `Chatbot-Engine-Gateway` (`23c6020`) into the storefront
   widget.
 
-## In Progress (Working Tree — BI Assistant Redesign, Simulator Overhaul & Portal Polish / Data Integrity Pass)
+## In Progress (Working Tree — BI Assistant Redesign, Simulator Overhaul, Portal Polish & Storefront Overhaul)
 
 - **Iteration 1 — Canvas, Navigation & Branding** (`templates/analytics/ai_chat.html`,
   `static/css/views/ai_chat.css`):
@@ -144,6 +144,77 @@ Live engineering status, active issues, and cross-repository orientation for `ec
       diagnostics trigger), replaced trap/obsolete starter prompts (`"Summarize the latest complete
       month's KPIs"` & `"Which categories have the lowest profit margin right now?"`), and preserved
       the calm minimalist empty state.
+- **Analytics Portal — Final Alignment, Accounting Sync & Polish Pass** (working tree; supersedes
+  earlier `Slate-Teal`, `Top 6`, and right-drawer notes above):
+  - **Option 2 Global Free Shipping** (`apps/orders/models.py`, `apps/orders/services.py`,
+    `apps/analytics/services/generator_service.py`, `templates/checkout.html`,
+    `templates/order_summary.html`): Customer checkout charges `$0.00` shipping (`Order.total`),
+    while `Order.shipping_cost` remains untouched (zero migrations) as the store-absorbed internal
+    Carrier / Fulfillment Cost (`$9.99` domestic / `$29.99` international) for Power BI, ETL, and
+    Scenario Lab alignment.
+  - **Chrome vs. Data Color Separation** (`DESIGN.md`, `static/css/tokens.css`,
+    `static/css/components.css`, `static/css/layout.css`, `static/js/chartTheme.js`,
+    `apps/analytics/services/kpi_service.py`): Bone White primary CTAs (`--btn-primary-bg: #F4F4F6`,
+    `--btn-primary-text: #09090C`) and neutral silver `--focus-ring`; teal/green removed from UI
+    chrome; expanded categorical palette to 8 hues (`--cat-1`–`--cat-8`) + `--cat-other: #6E7385`.
+  - **Header Hygiene:** Removed static filler subtitles on `Scenario Lab` and
+    `Synthetic Data Simulator` (dynamic period/status subtitle retained on `Management Dashboard`).
+  - **Management Dashboard & Title Hygiene** (`apps/analytics/data_ingestion.py`,
+    `apps/analytics/services/generator_service.py`, `apps/analytics/services/kpi_service.py`,
+    `templates/analytics/dashboard.html`, `static/js/analytics_dashboard.js`): Added
+    `PLACEHOLDER_TITLES` filtering (`Untitled Product`, `No Title`, `Untitled`, `None`, `N/A`,
+    blank); exposed `unit_cost` and `unit_margin_pct` on Dashboard products (including 0-sale Slow
+    Movers, `Unit Cost` column); expanded Dashboard categories to Top 8 + `Other`; updated
+    `3M Moving Avg` to render edge-to-edge progressively (including projected MTD endpoint).
+  - **Scenario Lab** (`apps/analytics/services/scenario_service.py`,
+    `templates/analytics/scenario_lab.html`, `static/css/views/scenario_lab.css`,
+    `static/js/scenario_lab.js`): Added inline-editable slider bounds (`hardMin: -95`,
+    `hardMax: 500`); renamed labels across UI and Excel/PDF exports to
+    `Domestic Carrier Cost` / `International Carrier Cost`; calibrated
+    `Black Friday (-15% / High Vol)` preset (`price: -15`, `volume: 110`, `recovery: 15`,
+    `repeat: 6`); added `High-Margin SKUs (>45%)` scope (`scope=high_margin`); migrated saved
+    scenarios to `localStorage` key `scenario_lab_saved_v2_usd` with a `Clear all` button.
+  - **Synthetic Data Simulator** (`apps/analytics/views.py`,
+    `templates/analytics/simulator.html`, `static/css/views/simulator.css`,
+    `static/js/simulator.js` `?v=2.0`): Returned all populated categories
+    (`get_simulator_spotlight_categories(limit=None)`) with search and `All | Modified` filter;
+    switched Live Mix donut to global Top 7 + `Other`; wrapped CLI command block; styled
+    `Generate Dataset` CTA in Bone White (`btn-ui--primary`).
+  - **BI Assistant** (`templates/analytics/ai_chat.html`, `static/css/views/ai_chat.css` `?v=3.2`,
+    `tests/test_analytics_chat.py`): Consolidated utilities into the single collapsible left
+    sidebar with borderless collapsed-by-default accordions (`Gateway Status`,
+    `Export Conversation`, `Session Diagnostics`); removed the right utility drawer
+    (`telemetrySidebar`) and sidebar `Quick Prompts`.
+- **Storefront 3-Phase Design & UX Overhaul** (working tree; `397 passed, 9 subtests passed`):
+  - **Tokens & MDB neutralization** (`static/css/custom_ui.css?v=3`, `templates/base.html`):
+    Unified `DESIGN.md` Section 2 tokens (updated with in-place checkout & storefront hygiene
+    standards); neutralized MDB purple `.text-secondary`/`.badge-secondary`/`.btn-outline-secondary`,
+    muddy `.bg-light`, and neon `.badge-success`; added custom SVG `<select>` chevron (`42px`),
+    dark-slate `.checkout-step-badge`, dynamic navbar active underline, per-page
+    `{% block title %}`, footer contrast, and mobile bottom clearance for the floating chat widget.
+  - **Legacy CSS cleanup:** Removed global `admin_create-1.css`, `log_in-1.css`, and
+    `style.min.css` links from `templates/base.html` and deleted orphan `static/css/profile.css`.
+  - **Template hygiene (`apps/catalog/templatetags/catalog_tags.py`):** Added `pretty_category`
+    and `safe_img_url` filters to eliminate raw underscore category slugs and hardcoded
+    `/uploads/` paths across storefront templates.
+  - **Catalog, Product & Copy:** White category bar with always-visible mobile search
+    (`templates/home.html`); FA 5.11.2 icons, aligned `Ask AI about this product`
+    (`askAiAboutProduct`), and mobile image gutter fix (`templates/product.html`); English-only
+    copy across `/login/`, `/signup/`, `templates/create_product.html`, and AI prompts.
+  - **Cart (`templates/order_summary.html`, `apps/orders/views.py`, `apps/orders/services.py`):**
+    2-tier mobile grid (0 horizontal overflow at `390×844`), `@require_POST` + CSRF on
+    `-`/`+`/`Remove`/`delete` mutations, `OFF10` placeholder, and coupon `Remove` action
+    (`remove_discount_service`).
+  - **In-place Checkout (`templates/checkout.html`, `apps/orders/forms.py`, `apps/orders/models.py`,
+    `apps/orders/migrations/0004_order_shipping_address_snapshot.py`):** Added
+    `CheckoutAddressForm` with `save_to_profile`, immutable `Order` shipping address snapshot
+    fields, dynamic domestic/international shipping calculation, and standard Bootstrap 4 radio
+    alignment.
+  - **Profile (`templates/profile.html`, `templates/edit_profile.html`):** Non-overlapping mobile
+    header and inline Django validation error rendering; existing `/agregar_imagen` route preserved.
+  - **Browser verification:** Verified on an isolated SQLite fixture at `1440×900` and `390×844`;
+    minor headless-webview quirk noted where native `<select>` renders a caret below the box
+    despite `appearance: none` and 0 `.caret` DOM nodes.
 
 ## Prioritized Stage-B Backlog
 

@@ -8,14 +8,15 @@ order calculations, discount codes, and checkout processing.
 import random
 import time
 from decimal import Decimal
-from typing import Optional, Tuple
+
 from django.contrib.auth.models import User
 from django.db import transaction
 from django.db.utils import OperationalError
 from django.utils import timezone
-from apps.orders.models import Order, OrderItem, OrderStatus, PaymentMethod
+
 from apps.catalog.models import Item
-from apps.orders.customer_insights_service import get_customer_insights_service
+from apps.orders.customer_insights_service import get_customer_insights_service  # noqa: F401
+from apps.orders.models import Order, OrderItem, OrderStatus, PaymentMethod
 
 
 class InsufficientStockError(Exception):
@@ -36,7 +37,7 @@ _LOCK_CONTENTION_RETRY_JITTER_SECONDS = 0.05
 
 
 
-def get_or_create_active_order(user: User) -> Tuple[Order, bool]:
+def get_or_create_active_order(user: User) -> tuple[Order, bool]:
     """
     Retrieves or creates a PENDING cart order for the user.
     """
@@ -46,7 +47,7 @@ def get_or_create_active_order(user: User) -> Tuple[Order, bool]:
     )
 
 
-def add_item_to_cart_service(user: User, slug: str) -> Tuple[bool, str]:
+def add_item_to_cart_service(user: User, slug: str) -> tuple[bool, str]:
     """
     Adds 1 unit of the item specified by slug to the user's active cart.
 
@@ -91,7 +92,7 @@ def add_item_to_cart_service(user: User, slug: str) -> Tuple[bool, str]:
     return True, f'"{item.title}" was added to your cart.'
 
 
-def remove_single_item_from_cart_service(user: User, slug: str) -> Tuple[bool, str]:
+def remove_single_item_from_cart_service(user: User, slug: str) -> tuple[bool, str]:
     """
     Decrements 1 unit of an item in the cart, removing it completely if quantity reaches 0.
     """
@@ -116,7 +117,7 @@ def remove_single_item_from_cart_service(user: User, slug: str) -> Tuple[bool, s
     return True, "Item quantity updated."
 
 
-def remove_item_from_cart_service(user: User, slug: str) -> Tuple[bool, str]:
+def remove_item_from_cart_service(user: User, slug: str) -> tuple[bool, str]:
     """
     Completely removes an item line from the active cart.
     """
@@ -134,7 +135,7 @@ def remove_item_from_cart_service(user: User, slug: str) -> Tuple[bool, str]:
     return True, "Product removed from cart."
 
 
-def apply_discount_service(user: User, code: str) -> Tuple[bool, str]:
+def apply_discount_service(user: User, code: str) -> tuple[bool, str]:
     """
     Applies discount coupon to active cart.
     """
@@ -159,10 +160,29 @@ def apply_discount_service(user: User, code: str) -> Tuple[bool, str]:
         order.save()
         return True, f'Promo code "{clean_code}" applied! $500.00 discount subtracted.'
     else:
-        return False, 'Invalid discount code. Try DESC10 or OFF10.'
+        return False, 'Invalid discount code. Try OFF10 or PROMO10.'
 
 
-def process_checkout_service(user: User, payment_method: str = PaymentMethod.CREDIT_CARD) -> Tuple[bool, str]:
+def remove_discount_service(user: User) -> tuple[bool, str]:
+    """
+    Removes any active discount coupon from the user's PENDING cart.
+    """
+    order = Order.objects.filter(user=user, status=OrderStatus.PENDING).first()
+    if not order:
+        return False, "You do not have an active cart."
+
+    order.discount_code = None
+    order.discount = Decimal('0.00')
+    order.calculate_total()
+    order.save()
+    return True, "Promo code removed."
+
+
+def process_checkout_service(
+    user: User,
+    payment_method: str = PaymentMethod.CREDIT_CARD,
+    shipping_data: dict | None = None,
+) -> tuple[bool, str]:
     """
     Processes final checkout for active cart: adjusts inventory, records prices and marks as PAID.
 
@@ -186,7 +206,7 @@ def process_checkout_service(user: User, payment_method: str = PaymentMethod.CRE
                 return False, "Your cart is empty."
 
             with transaction.atomic():
-                _run_checkout_transaction(order, payment_method)
+                _run_checkout_transaction(order, payment_method, shipping_data=shipping_data)
             return True, "Your purchase was completed successfully!"
         except InsufficientStockError as exc:
             return False, str(exc)
@@ -200,13 +220,17 @@ def process_checkout_service(user: User, payment_method: str = PaymentMethod.CRE
                     "Insufficient stock: this item is currently being purchased in "
                     "another order. Please try again."
                 )
-            delay = _LOCK_CONTENTION_RETRY_DELAY_SECONDS + random.uniform(
+            delay = _LOCK_CONTENTION_RETRY_DELAY_SECONDS + random.uniform(  # noqa: S311
                 0, _LOCK_CONTENTION_RETRY_JITTER_SECONDS
             )
             time.sleep(delay)
 
 
-def _run_checkout_transaction(order: Order, payment_method: str) -> None:
+def _run_checkout_transaction(
+    order: Order,
+    payment_method: str,
+    shipping_data: dict | None = None,
+) -> None:
     """
     Must run inside transaction.atomic(). Locks every Item in the order (ascending
     pk order, to keep lock acquisition order consistent across concurrent
@@ -227,6 +251,14 @@ def _run_checkout_transaction(order: Order, payment_method: str) -> None:
                 f'Insufficient stock for "{item.title}": '
                 f'only {item.stock} unit(s) available, {order_item.quantity} requested.'
             )
+
+    if shipping_data:
+        order.shipping_address_line = shipping_data.get('address_line', '')
+        order.shipping_city = shipping_data.get('city', '')
+        order.shipping_province = shipping_data.get('province', '')
+        order.shipping_zip_code = shipping_data.get('zip_code', '')
+        order.shipping_country = shipping_data.get('country', '')
+        order.shipping_phone = shipping_data.get('phone', '')
 
     order.payment_method = payment_method
     order.shipping_cost = order.recalculate_shipping_cost()

@@ -8,10 +8,12 @@ Comprehensive tests for ProductDetailView frontend & backend implementation:
 """
 
 from decimal import Decimal
+
 import pytest
 from django.contrib.auth.models import User
 from django.urls import reverse
-from apps.catalog.models import Item, Category, Brand, Supplier, ProductAttribute, Comments
+
+from apps.catalog.models import Brand, Category, Comments, Item, ProductAttribute, Supplier
 from apps.orders.models import Profile
 
 
@@ -171,14 +173,14 @@ class TestProductDetailViewImplementation:
 
     def test_product_detail_ai_button_and_widget_compatibility(self, client, product_with_attributes_and_comments):
         """
-        Verify that consultarProducto and window.AiChatWidget integration is preserved.
+        Verify that askAiAboutProduct and window.AiChatWidget integration is preserved.
         """
         url = reverse("catalog:product", kwargs={"slug": product_with_attributes_and_comments.slug})
         response = client.get(url)
         assert response.status_code == 200
         html = response.content.decode("utf-8")
 
-        assert "consultarProducto" in html
+        assert "askAiAboutProduct" in html
         assert "Ask AI about this product" in html
         assert "data-legacy-text" not in html
         assert "Preguntar a la IA sobre este producto" not in html
@@ -213,7 +215,7 @@ class TestProductDetailAIPromptCleanliness:
         self, client, product_with_attributes_and_comments
     ):
         """
-        Verify that consultarProducto passes the exact expected prompt string
+        Verify that askAiAboutProduct passes the clean English prompt string
         without injecting the product price inside the title quotes.
         """
         url = reverse("catalog:product", kwargs={"slug": product_with_attributes_and_comments.slug})
@@ -221,13 +223,9 @@ class TestProductDetailAIPromptCleanliness:
         assert response.status_code == 200
 
         html = response.content.decode("utf-8")
-        assert "consultarProducto" in html
-
-        expected_call = (
-            "window.AiChatWidget.sendMessage("
-            "'Hola, me interesa el producto \"' + nombre + '\". "
-            "¿Podrías darme más detalles, recomendaciones y disponibilidad?');"
-        )
-        assert expected_call in html
+        assert "askAiAboutProduct" in html
+        assert "Hi, I am interested in" in html
+        assert "Could you share more details, recommendations, and availability?" in html
+        assert "Hola, me interesa" not in html
         assert "Precio: $" not in html
 

@@ -1,43 +1,44 @@
 {% extends 'base.html' %}
-{% block content %}
 
-<div class="auth-wrapper">
+{% block title %}Log In — Store{% endblock %}
+
+{% block content %}
+<main class="auth-wrapper">
   <div class="auth-card">
     <div class="auth-header">
-      <div class="logo-badge">
+      <div class="logo-badge" aria-hidden="true">
         <i class="fas fa-shopping-bag"></i>
       </div>
-      <h2>Bienvenido de nuevo</h2>
-      <p>Ingresa a tu cuenta para continuar</p>
+      <h2>Welcome back</h2>
+      <p>Sign in to your account to continue shopping</p>
     </div>
 
     {% if error %}
-    <div class="alert alert-danger text-center font-weight-bold" role="alert" style="border-radius: 10px;">
-      <i class="fas fa-exclamation-circle mr-2"></i>{{ error }}
+    <div class="alert alert-danger text-center font-weight-bold" role="alert" style="border-radius: var(--radius-sober); font-size: 14px;">
+      <i class="fas fa-exclamation-circle mr-2" aria-hidden="true"></i>{{ error }}
     </div>
     {% endif %}
 
-    <form action="/login/" method="POST" class="custom-form">
+    <form action="{% url 'orders:login' %}" method="POST" class="custom-form">
       {% csrf_token %}
       <div class="form-group">
-        <label for="username"><i class="fas fa-user mr-2"></i>Usuario</label>
-        <input type="text" name="username" id="username" class="form-control" placeholder="Tu usuario" required autofocus>
+        <label for="username"><i class="fas fa-user mr-1" aria-hidden="true"></i> Username</label>
+        <input type="text" name="username" id="username" class="form-control" placeholder="Your username" autocomplete="username" required autofocus>
       </div>
 
       <div class="form-group">
-        <label for="password"><i class="fas fa-lock mr-2"></i>Contraseña</label>
-        <input type="password" name="password" id="password" class="form-control" placeholder="••••••••" required>
+        <label for="password"><i class="fas fa-lock mr-1" aria-hidden="true"></i> Password</label>
+        <input type="password" name="password" id="password" class="form-control" placeholder="Enter your password" autocomplete="current-password" required>
       </div>
 
-      <button type="submit" class="btn-custom-primary mt-3">
-        <i class="fas fa-sign-in-alt mr-2"></i>Iniciar Sesión
+      <button type="submit" class="btn-custom-primary btn-block-auth mt-2">
+        <i class="fas fa-sign-in-alt mr-1" aria-hidden="true"></i> Log In
       </button>
     </form>
 
     <div class="auth-footer">
-      ¿No tienes una cuenta aún? <a href="/signup/">Regístrate aquí</a>
+      Don't have an account yet? <a href="{% url 'orders:signup' %}">Sign up here</a>
     </div>
   </div>
-</div>
-
+</main>
 {% endblock %}

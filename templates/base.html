@@ -8,57 +8,26 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
     <meta http-equiv="x-ua-compatible" content="ie=edge" />
-    <title>Store</title>
+    <title>{% block title %}Store{% endblock %}</title>
     <link rel="shortcut icon" href="{% static 'img/favicon.png' %}" />
-    <!-- Font Awesome -->
+    <!-- Font Awesome 5.11.2 -->
     <link rel="stylesheet" href="https://use.fontawesome.com/releases/v5.11.2/css/all.css" />
     <!-- Bootstrap core CSS -->
     <link href="{% static 'css/bootstrap.min.css' %}" rel="stylesheet" />
     <!-- Material Design Bootstrap -->
     <link href="{% static 'css/mdb.min.css' %}" rel="stylesheet" />
-    <!-- Custom styles -->
-    <link href="{% static 'css/style.min.css' %}" rel="stylesheet" />
-    <link href="{% static 'css/custom_ui.css' %}" rel="stylesheet" />
-    <link rel="stylesheet" type="text/css" href="{% static 'css/admin_create-1.css' %}" media="all">
-    <link href="{% static 'css/log_in-1.css' %}" rel="stylesheet" media="all"/>
-    <style type="text/css">
-      html, body {
-        min-height: 100vh;
-        display: flex;
-        flex-direction: column;
-        background-color: var(--bg-light, #F4F6F9);
-        margin: 0;
-        padding: 0;
-      }
-      .main-wrapper {
-        flex: 1 0 auto;
-        padding-top: 75px; /* Navbar clearance */
-      }
-      footer.page-footer {
-        flex-shrink: 0;
-        margin-top: auto !important;
-        background-color: #1C2331;
-        color: #ffffff;
-      }
-      footer.page-footer a {
-        color: rgba(255, 255, 255, 0.6) !important;
-        transition: color 0.2s ease-in-out;
-        font-weight: 500;
-      }
-      footer.page-footer a:hover {
-        color: #ffffff !important;
-        text-decoration: none;
-      }
-    </style>
+    <!-- Unified Storefront Design System -->
+    <link href="{% static 'css/custom_ui.css' %}?v=3" rel="stylesheet" />
   </head>
 
   <body>
     <!-- Navbar -->
-    <nav class="navbar fixed-top navbar-expand-lg navbar-light white scrolling-navbar shadow-sm">
+    <nav class="navbar store-navbar fixed-top navbar-expand-lg navbar-light white scrolling-navbar">
       <div class="container">
         <!-- Brand -->
-        <a class="navbar-brand waves-effect font-weight-bold" href="/">
-          <strong class="blue-text"><i class="fas fa-shopping-bag mr-1"></i> Store</strong>
+        <a class="navbar-brand font-weight-bold d-flex align-items-center" href="{% url 'catalog:home' %}">
+          <i class="fas fa-shopping-bag mr-2" style="color: var(--primary-blue);"></i>
+          <span>Store</span>
         </a>
 
         <!-- Collapse Button -->
@@ -76,54 +45,56 @@
 
         <!-- Links -->
         <div class="collapse navbar-collapse" id="navbarSupportedContent">
+          {% with url_name=request.resolver_match.url_name %}
           <!-- Left -->
-          <ul class="navbar-nav mr-auto">
-            <li class="nav-item active">
-              <a class="nav-link waves-effect font-weight-bold" href="/">Home</a>
+          <ul class="navbar-nav mr-auto align-items-lg-center">
+            <li class="nav-item {% if url_name == 'home' %}active{% endif %}">
+              <a class="nav-link" href="{% url 'catalog:home' %}">Home</a>
             </li>
             {% if user.is_superuser or user.is_staff %}
             <li class="nav-item">
-              <a class="nav-link waves-effect font-weight-bold text-primary" href="/analytics/dashboard/">
+              <a class="nav-link font-weight-bold" style="color: var(--primary-blue) !important;" href="/analytics/dashboard/">
                 <i class="fas fa-chart-bar mr-1"></i> Analytics Dashboard
               </a>
             </li>
             {% endif %}
             {% if user.is_superuser %}
-            <li class="nav-item">
-              <a class="nav-link waves-effect" href="/create_product">Create Product</a>
+            <li class="nav-item {% if url_name == 'create_product' %}active{% endif %}">
+              <a class="nav-link" href="{% url 'catalog:create_product' %}">Create Product</a>
             </li>
             {% endif %}
           </ul>
 
           <!-- Right -->
-          <ul class="navbar-nav nav-flex-icons align-items-center">
+          <ul class="navbar-nav nav-flex-icons align-items-lg-center">
             {% if user.is_authenticated %}
-            <li class="nav-item">
-              <a class="nav-link waves-effect" href="/order-summary">
+            <li class="nav-item {% if url_name == 'order_summary' or url_name == 'checkout' %}active{% endif %}">
+              <a class="nav-link d-inline-flex align-items-center" href="{% url 'orders:order_summary' %}">
                 {% if request.user|cart_item_count > 0 %}
-                <span class="badge red z-depth-1 mr-1">{{ request.user|cart_item_count }}</span>
+                <span class="badge navbar-cart-badge mr-1">{{ request.user|cart_item_count }}</span>
                 {% endif %}
-                <i class="fas fa-shopping-cart"></i>
-                <span class="clearfix d-none d-sm-inline-block"> Cart </span>
+                <i class="fas fa-shopping-cart mr-1"></i>
+                <span>Cart</span>
               </a>
             </li>
             <li class="nav-item">
-              <a class="nav-link waves-effect" href="/logout">Log out</a>
+              <a class="nav-link" href="{% url 'orders:logout' %}">Log out</a>
             </li>
-            <li class="nav-item ml-2">
-              <a href="/profile" class="d-inline-block">
+            <li class="nav-item ml-lg-2 mt-2 mt-lg-0">
+              <a href="{% url 'orders:profile' %}" class="d-inline-block" aria-label="Profile">
                 <img src="{{ profile_image_url }}" alt="Profile" style="border-radius: 50%; height: 32px; width: 32px; object-fit: cover;" class="border" onerror="this.onerror=null;this.src='{% static 'img/default-avatar.svg' %}';">
               </a>
             </li>
             {% else %}
-            <li class="nav-item">
-              <a class="nav-link waves-effect" href="/signup/">Sign up</a>
+            <li class="nav-item {% if url_name == 'login' %}active{% endif %}">
+              <a class="nav-link" href="{% url 'orders:login' %}">Log in</a>
             </li>
-            <li class="nav-item">
-              <a class="nav-link waves-effect" href="/login/">Log in</a>
+            <li class="nav-item ml-lg-2 mt-2 mt-lg-0">
+              <a class="sober-btn-primary sober-btn-sm" href="{% url 'orders:signup' %}">Sign up</a>
             </li>
             {% endif %}
           </ul>
+          {% endwith %}
         </div>
       </div>
     </nav>
@@ -133,7 +104,7 @@
       <div class="container mt-3">
         {% if messages %}
           {% for message in messages %}
-            <div class="alert alert-{{ message.tags }} alert-dismissible fade show rounded-lg shadow-sm" role="alert">
+            <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %} alert-dismissible fade show shadow-sm" role="alert" style="border-radius: var(--radius-sober);">
               {{ message }}
               <button type="button" class="close" data-dismiss="alert" aria-label="Close">
                 <span aria-hidden="true">&times;</span>
@@ -143,18 +114,19 @@
         {% endif %}
       </div>
 
-      {% block content %} {% endblock %}
+      {% block content %}{% endblock %}
     </div>
 
     <!-- Global Footer -->
     <footer class="page-footer text-center font-small mt-auto py-4">
-      <div class="mb-2">
-        <a href="https://waycold.github.io/Portfolio/" target="_blank" class="mx-3" title="CV / Web"><i class="fas fa-globe mr-1"></i> CV / Web</a>
-        <a href="https://github.com/waycold" target="_blank" class="mx-3" title="GitHub"><i class="fab fa-github mr-1"></i> GitHub</a>
-        <a href="https://www.linkedin.com/in/facundo-rizzato-63a055259/" target="_blank" class="mx-3" title="LinkedIn"><i class="fab fa-linkedin-in mr-1"></i> LinkedIn</a>
+      <div class="mb-2 d-flex flex-wrap justify-content-center" style="gap: 18px;">
+        <a href="{% url 'catalog:about' %}" title="About Us"><i class="fas fa-info-circle mr-1"></i> About</a>
+        <a href="https://waycold.github.io/Portfolio/" target="_blank" rel="noopener noreferrer" title="CV / Web"><i class="fas fa-globe mr-1"></i> CV / Web</a>
+        <a href="https://github.com/waycold" target="_blank" rel="noopener noreferrer" title="GitHub"><i class="fab fa-github mr-1"></i> GitHub</a>
+        <a href="https://www.linkedin.com/in/facundo-rizzato-63a055259/" target="_blank" rel="noopener noreferrer" title="LinkedIn"><i class="fab fa-linkedin-in mr-1"></i> LinkedIn</a>
       </div>
-      <div class="footer-copyright" style="color: rgba(255, 255, 255, 0.4);">
-        © Store 2026 - All rights reserved
+      <div class="footer-copyright">
+        &copy; Store 2026 &mdash; All rights reserved
       </div>
     </footer>
 

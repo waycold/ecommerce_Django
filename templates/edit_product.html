@@ -1,11 +1,13 @@
 {% extends "base.html" %}
-{% block content %}
 
-<div class="auth-wrapper">
-  <div class="auth-card" style="max-width: 650px; border-radius: 6px !important;">
-    <div class="auth-header">
-      <h2>Edit Product</h2>
-      <p class="text-muted small">Modify product details</p>
+{% block title %}Edit Product — Store{% endblock %}
+
+{% block content %}
+<main class="container my-4" style="max-width: 720px;">
+  <div class="sober-card">
+    <div class="sober-header">
+      <h3>Edit Product</h3>
+      <p>Modify product details and inventory settings</p>
     </div>
 
     <form action="" method="post" enctype="multipart/form-data" class="custom-form">
@@ -50,32 +52,29 @@
       </div>
 
       <div class="row">
-        <div class="col-md-6 form-group">
-          <label for="{{ form.price.id_for_label }}">Selling Price ($) *</label>
+        <div class="col-md-3 col-6 form-group">
+          <label for="{{ form.price.id_for_label }}">Price ($) *</label>
           {{ form.price }}
           {% if form.price.errors %}
           <div class="invalid-feedback d-block">{{ form.price.errors|join:", " }}</div>
           {% endif %}
         </div>
-        <div class="col-md-6 form-group">
-          <label for="{{ form.cost.id_for_label }}">Purchase Cost ($)</label>
+        <div class="col-md-3 col-6 form-group">
+          <label for="{{ form.cost.id_for_label }}">Cost ($)</label>
           {{ form.cost }}
           {% if form.cost.errors %}
           <div class="invalid-feedback d-block">{{ form.cost.errors|join:", " }}</div>
           {% endif %}
         </div>
-      </div>
-
-      <div class="row">
-        <div class="col-md-6 form-group">
-          <label for="{{ form.stock.id_for_label }}">Current Stock</label>
+        <div class="col-md-3 col-6 form-group">
+          <label for="{{ form.stock.id_for_label }}">Stock</label>
           {{ form.stock }}
           {% if form.stock.errors %}
           <div class="invalid-feedback d-block">{{ form.stock.errors|join:", " }}</div>
           {% endif %}
         </div>
-        <div class="col-md-6 form-group">
-          <label for="{{ form.minimum_stock.id_for_label }}">Minimum Stock</label>
+        <div class="col-md-3 col-6 form-group">
+          <label for="{{ form.minimum_stock.id_for_label }}">Min. Stock</label>
           {{ form.minimum_stock }}
           {% if form.minimum_stock.errors %}
           <div class="invalid-feedback d-block">{{ form.minimum_stock.errors|join:", " }}</div>
@@ -101,22 +100,21 @@
 
       <div class="form-group form-check pl-4">
         {{ form.is_active }}
-        <label class="form-check-label ml-2" for="{{ form.is_active.id_for_label }}">Active Product (Visible in store)</label>
+        <label class="form-check-label ml-2" for="{{ form.is_active.id_for_label }}">Active Product (visible in store)</label>
         {% if form.is_active.errors %}
         <div class="invalid-feedback d-block">{{ form.is_active.errors|join:", " }}</div>
         {% endif %}
       </div>
 
       <div class="d-flex justify-content-between align-items-center mt-4 pt-3 border-top">
-        <a href="/" class="sober-btn-outline text-decoration-none">
+        <a href="{% if object %}{{ object.get_absolute_url }}{% else %}{% url 'catalog:home' %}{% endif %}" class="sober-btn-outline">
           Cancel
         </a>
-        <button type="submit" class="sober-btn-primary" style="width: auto;">
+        <button type="submit" class="sober-btn-primary">
           Update Product
         </button>
       </div>
     </form>
   </div>
-</div>
-
+</main>
 {% endblock %}

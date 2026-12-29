@@ -1,7 +1,10 @@
 {% extends "base.html" %}
 {% load static %}
-{% block content %}
+{% load catalog_tags %}
 
+{% block title %}{{ object.title }} — Store{% endblock %}
+
+{% block content %}
 <style>
   .product-description-container {
     position: relative;
@@ -30,12 +33,12 @@
     display: block;
   }
   .star-rating-star {
-    color: #CBD5E1;
+    color: var(--rating-inactive, #CBD5E1);
     transition: color 0.15s ease, transform 0.1s ease;
   }
   .star-rating-star.active,
   .star-rating-star.hovered {
-    color: #D97706;
+    color: var(--rating-amber, #D97706);
   }
   .star-rating-star:hover {
     transform: scale(1.15);
@@ -46,97 +49,112 @@
     line-height: 1.6;
   }
   .comment-timestamp {
-    color: #64748B;
+    color: var(--text-muted, #64748B);
     font-size: 12px;
   }
 </style>
 
 <main class="pb-5">
-  <div class="container dark-grey-text mt-4">
+  <div class="container mt-3">
+    <!-- Breadcrumb -->
+    <nav aria-label="Breadcrumb" class="mb-3 small text-muted">
+      <a href="{% url 'catalog:home' %}" class="text-muted text-decoration-none">Catalog</a>
+      {% if object.category %}
+      <span class="mx-1">/</span>
+      <a href="{% url 'catalog:home' %}?category_id={{ object.category.id }}" class="text-muted text-decoration-none">{{ object.category.name|pretty_category }}</a>
+      {% endif %}
+      <span class="mx-1">/</span>
+      <span style="color: var(--text-main);" aria-current="page">{{ object.title|truncatechars:50 }}</span>
+    </nav>
+
     <!-- Top Hero Section: Product Image & Purchase Summary -->
     <div class="row">
-      <!-- Product Image -->
-      <div class="col-md-6 mb-4 text-center d-flex align-items-center justify-content-center bg-white rounded p-4 shadow-sm" style="border-radius: 6px !important; border: 1px solid var(--border-color);">
-        {% if object.img %}
-        <img src="{{ object.img.url }}" class="img-fluid" alt="{{ object.title }}" style="max-height: 350px; object-fit: contain;">
-        {% else %}
-        <i class="fas fa-box text-muted" style="font-size: 80px;"></i>
-        {% endif %}
+      <!-- Product Image (inner card preserves mobile gutters) -->
+      <div class="col-md-6 mb-4">
+        <div class="bg-white rounded p-4 shadow-sm h-100 d-flex align-items-center justify-content-center" style="border-radius: var(--radius-sober) !important; border: 1px solid var(--border-color); min-height: 260px;">
+          {% with img_url=object.img|safe_img_url %}
+          {% if img_url %}
+          <img src="{{ img_url }}" class="img-fluid" alt="{{ object.title }}" style="max-height: 350px; object-fit: contain;">
+          {% else %}
+          <i class="fas fa-box text-muted" style="font-size: 72px; opacity: 0.5;" aria-hidden="true"></i>
+          {% endif %}
+          {% endwith %}
+        </div>
       </div>
 
       <!-- Purchase Summary -->
       <div class="col-md-6 mb-4">
-        <div class="p-4 bg-white rounded shadow-sm h-100 d-flex flex-column justify-content-between" style="border-radius: 6px !important; border: 1px solid var(--border-color);">
+        <div class="p-4 bg-white rounded shadow-sm h-100 d-flex flex-column justify-content-between" style="border-radius: var(--radius-sober) !important; border: 1px solid var(--border-color);">
           <div>
-            <div class="mb-3">
+            <div class="mb-3 d-flex flex-wrap" style="gap: 6px;">
               {% if object.category %}
-              <span class="badge badge-light border text-muted px-2 py-1 mr-1">{{ object.category.name }}</span>
+              <span class="badge badge-light border px-2 py-1" style="font-size: 12px;">{{ object.category.name|pretty_category }}</span>
               {% endif %}
               {% if object.brand %}
-              <span class="badge badge-primary px-2 py-1 mr-1">{{ object.brand.name }}</span>
+              <span class="badge badge-primary px-2 py-1" style="font-size: 12px;">{{ object.brand.name }}</span>
               {% endif %}
             </div>
 
-            <h2 class="font-weight-bold text-dark mb-3" style="font-size: 24px;">{{ object.title }}</h2>
+            <h1 class="font-weight-bold mb-3" style="font-size: 24px; color: var(--primary-dark);">{{ object.title }}</h1>
 
-            <div class="h3 font-weight-bold text-primary mb-3">
+            <div class="h3 product-price mb-3">
               ${{ object.price|floatformat:2 }}
             </div>
 
-            <div class="mb-4 small">
+            <div class="mb-4 small d-flex align-items-center" style="gap: 8px;">
               <span class="font-weight-bold text-muted">Available Stock:</span>
               {% if object.stock > 0 %}
-              <span class="badge badge-success px-2 py-1" style="border-radius: 4px;">{{ object.stock }} units</span>
+              <span class="badge-stock-ok px-2 py-1">{{ object.stock }} units</span>
               {% else %}
-              <span class="badge badge-danger px-2 py-1" style="border-radius: 4px;">Out of Stock</span>
+              <span class="badge-stock-out px-2 py-1">Out of Stock</span>
               {% endif %}
             </div>
 
-            <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+            <div class="d-flex flex-wrap align-items-center mb-3" style="gap: 10px;">
               {% if object.stock > 0 %}
-              <a href="{{ object.get_add_to_cart_url }}" class="sober-btn-primary py-2 px-4 mr-2 text-decoration-none" style="width: auto;">
-                Add to Cart
-              </a>
+              <form method="post" action="{{ object.get_add_to_cart_url }}" class="m-0">
+                {% csrf_token %}
+                <button type="submit" class="sober-btn-primary">
+                  <i class="fas fa-shopping-cart" aria-hidden="true"></i> Add to Cart
+                </button>
+              </form>
               {% else %}
-              <button class="btn btn-secondary py-2 px-4 mr-2" style="width: auto; border-radius: 6px;" disabled>
+              <button class="sober-btn-outline" type="button" disabled style="opacity: 0.6; cursor: not-allowed;">
                 Out of Stock
               </button>
               {% endif %}
-              {% if in_cart %}
-              <a href="{{ object.get_remove_from_cart_url }}" class="sober-btn-outline py-2 px-3 text-decoration-none">
-                Remove from Cart
-              </a>
-              {% endif %}
-            </div>
 
-            <div>
-              <button type="button" class="btn btn-outline-primary btn-sm my-2" onclick="consultarProducto('{{ object.title|escapejs }}')">
-                <i class="fas fa-sparkles mr-1"></i> Ask AI about this product
+              {% if in_cart %}
+              <form method="post" action="{{ object.get_remove_from_cart_url }}" class="m-0">
+                {% csrf_token %}
+                <button type="submit" class="sober-btn-outline">
+                  Remove from Cart
+                </button>
+              </form>
+              {% endif %}
+
+              <button type="button" class="sober-btn-outline" onclick="askAiAboutProduct('{{ object.title|escapejs }}')">
+                <i class="fas fa-comment-dots" style="color: var(--primary-blue);" aria-hidden="true"></i> Ask AI about this product
               </button>
-              <script>
-                function consultarProducto(nombre) {
-                  if (window.AiChatWidget) {
-                    window.AiChatWidget.open();
-                    window.AiChatWidget.setAgent('ecommerce');
-                    window.AiChatWidget.sendMessage('Hola, me interesa el producto "' + nombre + '". ¿Podrías darme más detalles, recomendaciones y disponibilidad?');
-                  }
-                }
-              </script>
             </div>
           </div>
 
           {% if user.is_superuser %}
           <div class="mt-4 pt-3 border-top">
-            <h6 class="font-weight-bold text-muted mb-2 small text-uppercase" style="font-size: 11px;"><i class="fas fa-cog mr-1"></i> Admin Options</h6>
-            <a href="{{ object.get_edit_product_url }}" class="sober-btn-outline btn-sm mr-2 text-decoration-none" style="padding: 6px 12px; font-size: 12px;">
-              Edit Product
-            </a>
-            <form action="" method="post" class="d-inline">
-              {% csrf_token %}
-              <button type="submit" name="delete" class="btn btn-danger btn-sm py-2 px-3" style="border-radius: 6px; font-size: 12px; font-weight: 600;" onclick="return confirm('Are you sure you want to delete this product?');">
-                Delete
-              </button>
-            </form>
+            <h6 class="font-weight-bold text-muted mb-2 text-uppercase" style="font-size: 11px; letter-spacing: 0.05em;">
+              <i class="fas fa-cog mr-1" aria-hidden="true"></i> Admin Options
+            </h6>
+            <div class="d-flex flex-wrap align-items-center" style="gap: 8px;">
+              <a href="{{ object.get_edit_product_url }}" class="sober-btn-outline sober-btn-sm">
+                Edit Product
+              </a>
+              <form action="" method="post" class="m-0">
+                {% csrf_token %}
+                <button type="submit" name="delete" class="sober-btn-danger sober-btn-sm" onclick="return confirm('Are you sure you want to delete this product?');">
+                  Delete
+                </button>
+              </form>
+            </div>
           </div>
           {% endif %}
         </div>
@@ -144,21 +162,21 @@
     </div>
 
     <!-- Dedicated Product Info Section: Description & Specifications -->
-    <div class="row mt-4">
+    <div class="row mt-2">
       <!-- Product Description -->
       <div class="col-lg-7 mb-4">
-        <div class="p-4 bg-white rounded shadow-sm h-100" style="border-radius: 6px !important; border: 1px solid var(--border-color);">
-          <h4 class="font-weight-bold mb-3 text-dark d-flex align-items-center" style="font-size: 18px;">
-            <i class="fas fa-align-left mr-2 text-primary"></i> Description
-          </h4>
-          <div class="product-description-container position-relative" id="productDescriptionContainer">
-            <div id="productDescriptionContent" class="product-description-content text-secondary" style="font-size: 14px; line-height: 1.7; white-space: pre-line;">{{ object.description|default:"No detailed description available." }}</div>
+        <div class="p-4 bg-white rounded shadow-sm h-100" style="border-radius: var(--radius-sober) !important; border: 1px solid var(--border-color);">
+          <h2 class="font-weight-bold mb-3 d-flex align-items-center" style="font-size: 18px; color: var(--primary-dark);">
+            <i class="fas fa-align-left mr-2" style="color: var(--primary-blue);" aria-hidden="true"></i> Description
+          </h2>
+          <div class="product-description-container" id="productDescriptionContainer">
+            <div id="productDescriptionContent" class="product-description-content product-description-body">{{ object.description|default:"No detailed description available." }}</div>
             <div id="productDescriptionFade" class="product-description-fade"></div>
           </div>
           <div class="mt-3" id="toggleDescriptionWrapper" style="display: none;">
-            <button id="toggleDescriptionBtn" class="btn btn-link p-0 text-primary font-weight-bold small text-decoration-none d-flex align-items-center" type="button" onclick="toggleProductDescription()">
+            <button id="toggleDescriptionBtn" class="btn btn-link p-0 font-weight-bold small text-decoration-none d-inline-flex align-items-center" style="color: var(--primary-blue); margin: 0;" type="button" onclick="toggleProductDescription()">
               <span id="toggleDescriptionText">Read more</span>
-              <i id="toggleDescriptionIcon" class="fas fa-chevron-down ml-1" style="font-size: 11px;"></i>
+              <i id="toggleDescriptionIcon" class="fas fa-chevron-down ml-1" style="font-size: 11px;" aria-hidden="true"></i>
             </button>
           </div>
         </div>
@@ -166,10 +184,10 @@
 
       <!-- Structured Specifications -->
       <div class="col-lg-5 mb-4">
-        <div class="p-4 bg-white rounded shadow-sm h-100" style="border-radius: 6px !important; border: 1px solid var(--border-color);">
-          <h4 class="font-weight-bold mb-3 text-dark d-flex align-items-center" style="font-size: 18px;">
-            <i class="fas fa-list-check mr-2 text-primary"></i> Specifications
-          </h4>
+        <div class="p-4 bg-white rounded shadow-sm h-100" style="border-radius: var(--radius-sober) !important; border: 1px solid var(--border-color);">
+          <h2 class="font-weight-bold mb-3 d-flex align-items-center" style="font-size: 18px; color: var(--primary-dark);">
+            <i class="fas fa-list-ul mr-2" style="color: var(--primary-blue);" aria-hidden="true"></i> Specifications
+          </h2>
 
           <div class="table-responsive">
             <table class="table table-sm table-striped mb-0" style="font-size: 13px;">
@@ -177,19 +195,19 @@
                 {% if object.brand %}
                 <tr>
                   <th class="text-muted font-weight-bold border-top-0" style="width: 40%;">Brand</th>
-                  <td class="text-dark border-top-0 font-weight-bold">{{ object.brand.name }}</td>
+                  <td class="border-top-0 font-weight-bold" style="color: var(--primary-dark);">{{ object.brand.name }}</td>
                 </tr>
                 {% endif %}
                 {% if object.category %}
                 <tr>
                   <th class="text-muted font-weight-bold" style="width: 40%;">Category</th>
-                  <td class="text-dark font-weight-bold">{{ object.category.name }}</td>
+                  <td class="font-weight-bold" style="color: var(--primary-dark);">{{ object.category.name|pretty_category }}</td>
                 </tr>
                 {% endif %}
                 {% for attr in object.attributes.all %}
                 <tr>
                   <th class="text-muted font-weight-bold" style="width: 40%;">{{ attr.name }}</th>
-                  <td class="text-dark">{{ attr.value }}</td>
+                  <td style="color: var(--text-main);">{{ attr.value }}</td>
                 </tr>
                 {% empty %}
                 {% if not object.brand and not object.category %}
@@ -206,28 +224,28 @@
     </div>
 
     <!-- Customer Reviews Section -->
-    <div class="row mt-2">
+    <div class="row mt-1">
       <div class="col-12">
-        <div class="p-4 bg-white rounded shadow-sm" style="border-radius: 6px !important; border: 1px solid var(--border-color);">
-          <h4 class="font-weight-bold mb-4 text-dark d-flex align-items-center" style="font-size: 18px;">
-            <i class="fas fa-star mr-2" style="color: #D97706;"></i> Customer Reviews ({{ comments.count }})
-          </h4>
+        <div class="p-4 bg-white rounded shadow-sm" style="border-radius: var(--radius-sober) !important; border: 1px solid var(--border-color);">
+          <h2 class="font-weight-bold mb-4 d-flex align-items-center" style="font-size: 18px; color: var(--primary-dark);">
+            <i class="fas fa-star mr-2" style="color: var(--rating-amber);" aria-hidden="true"></i> Customer Reviews ({{ comments.count }})
+          </h2>
 
           {% if user.is_authenticated %}
             {% if user_already_commented %}
-            <div class="alert alert-info py-3 px-4 rounded mb-5" style="border-radius: 6px !important; font-size: 14px;">
-              <i class="fas fa-info-circle mr-2"></i> You have already reviewed this product. Only one review per customer is allowed.
+            <div class="alert alert-info py-3 px-4 mb-4" style="border-radius: var(--radius-sober); font-size: 14px;">
+              <i class="fas fa-info-circle mr-2" aria-hidden="true"></i> You have already reviewed this product. Only one review per customer is allowed.
             </div>
             {% else %}
-            <form action="" method="post" class="mb-5 custom-form" id="productReviewForm">
+            <form action="" method="post" class="mb-4 custom-form" id="productReviewForm">
               {% csrf_token %}
               <div class="d-flex align-items-start">
-                <img src="{{ profile_image_url }}" alt="{{ user.username }}" class="rounded-circle mr-3 border" width="48" height="48" style="object-fit: cover;" onerror="this.onerror=null;this.src='{% static 'img/default-avatar.svg' %}';">
+                <img src="{{ profile_image_url }}" alt="{{ user.username }}" class="rounded-circle mr-3 border" width="48" height="48" style="object-fit: cover; flex-shrink: 0;" onerror="this.onerror=null;this.src='{% static 'img/default-avatar.svg' %}';">
                 <div class="w-100">
                   <!-- Star Rating Selector -->
                   <div class="mb-3">
                     <div class="d-flex flex-wrap align-items-center mb-1" style="gap: 8px;">
-                      <span class="mr-2 font-weight-bold text-muted small text-uppercase" style="font-size: 12px;">Your Rating:</span>
+                      <span class="font-weight-bold text-muted small text-uppercase" style="font-size: 12px;">Your Rating:</span>
                       <div id="starRatingSelector" class="d-flex align-items-center" role="radiogroup" aria-label="Product rating from 1 to 5 stars" tabindex="0" style="gap: 8px; font-size: 22px; cursor: pointer;">
                         <i class="far fa-star star-item star-rating-star" data-value="1" role="radio" aria-checked="false" aria-label="1 star - Poor" tabindex="-1"></i>
                         <i class="far fa-star star-item star-rating-star" data-value="2" role="radio" aria-checked="false" aria-label="2 stars - Fair" tabindex="-1"></i>
@@ -235,7 +253,7 @@
                         <i class="far fa-star star-item star-rating-star" data-value="4" role="radio" aria-checked="false" aria-label="4 stars - Very Good" tabindex="-1"></i>
                         <i class="far fa-star star-item star-rating-star" data-value="5" role="radio" aria-checked="false" aria-label="5 stars - Excellent" tabindex="-1"></i>
                       </div>
-                      <span id="starRatingLabel" class="ml-3 small font-weight-bold" style="color: #64748B; min-width: 120px; font-size: 13px;">Select a rating</span>
+                      <span id="starRatingLabel" class="ml-2 small font-weight-bold" style="color: var(--text-muted); min-width: 120px; font-size: 13px;">Select a rating</span>
                     </div>
                     {{ form.rating }}
                     {% if form.rating.errors %}
@@ -254,7 +272,7 @@
                     {% endif %}
                   </div>
 
-                  <button type="submit" name="submit" class="sober-btn-primary mt-2" style="width: auto; padding: 8px 24px;">
+                  <button type="submit" name="submit" class="sober-btn-primary mt-2">
                     Submit Review
                   </button>
                 </div>
@@ -262,39 +280,41 @@
             </form>
             {% endif %}
           {% else %}
-          <div class="alert alert-light border text-center my-3 rounded" style="border-radius: 6px !important; font-size: 14px;">
-            Please <a href="/login/" class="font-weight-bold">log in</a> to leave a review on this product.
+          <div class="bg-light border text-center my-3 p-3" style="border-radius: var(--radius-sober); font-size: 14px;">
+            Please <a href="{% url 'orders:login' %}" class="font-weight-bold" style="color: var(--primary-blue);">log in</a> to leave a review on this product.
           </div>
           {% endif %}
 
           <div class="comments-list">
             {% for c in comments %}
-            <div class="media mb-3 p-3 rounded bg-light border" style="border-radius: 6px !important; border-color: #E2E8F0 !important;">
-              {% if c.user.profile.image %}
-              <img src="/uploads/{{ c.user.profile.image }}" class="rounded-circle mr-3 border" width="44" height="44" style="object-fit: cover;" alt="{{ c.user.username }}" onerror="this.onerror=null;this.src='{% static 'img/default-avatar.svg' %}';">
+            <div class="media mb-3 p-3 bg-light border" style="border-radius: var(--radius-sober); border-color: var(--border-color) !important;">
+              {% with avatar_url=c.user.profile.image|safe_img_url %}
+              {% if avatar_url %}
+              <img src="{{ avatar_url }}" class="rounded-circle mr-3 border" width="44" height="44" style="object-fit: cover; flex-shrink: 0;" alt="{{ c.user.username }}" onerror="this.onerror=null;this.src='{% static 'img/default-avatar.svg' %}';">
               {% else %}
-              <img src="{% static 'img/default-avatar.svg' %}" class="rounded-circle mr-3 border" width="44" height="44" style="object-fit: cover;" alt="{{ c.user.username }}">
+              <img src="{% static 'img/default-avatar.svg' %}" class="rounded-circle mr-3 border" width="44" height="44" style="object-fit: cover; flex-shrink: 0;" alt="{{ c.user.username }}">
               {% endif %}
+              {% endwith %}
               <div class="media-body">
-                <div class="d-flex justify-content-between align-items-center mb-1">
-                  <h6 class="mt-0 font-weight-bold text-dark mb-0" style="font-size: 15px;">{{ c.user.username }}</h6>
-                  
+                <div class="d-flex flex-wrap justify-content-between align-items-center mb-1" style="gap: 4px;">
+                  <h6 class="mt-0 font-weight-bold mb-0" style="font-size: 15px; color: var(--primary-dark);">{{ c.user.username }}</h6>
+
                   <!-- Stars Display -->
-                  <div class="small" style="color: #D97706;">
-                    {% if c.rating >= 1 %}<i class="fas fa-star"></i>{% else %}<i class="far fa-star" style="color: #CBD5E1;"></i>{% endif %}
-                    {% if c.rating >= 2 %}<i class="fas fa-star"></i>{% else %}<i class="far fa-star" style="color: #CBD5E1;"></i>{% endif %}
-                    {% if c.rating >= 3 %}<i class="fas fa-star"></i>{% else %}<i class="far fa-star" style="color: #CBD5E1;"></i>{% endif %}
-                    {% if c.rating >= 4 %}<i class="fas fa-star"></i>{% else %}<i class="far fa-star" style="color: #CBD5E1;"></i>{% endif %}
-                    {% if c.rating >= 5 %}<i class="fas fa-star"></i>{% else %}<i class="far fa-star" style="color: #CBD5E1;"></i>{% endif %}
+                  <div class="small" style="color: var(--rating-amber);" aria-label="Rated {{ c.rating }} out of 5">
+                    {% if c.rating >= 1 %}<i class="fas fa-star"></i>{% else %}<i class="far fa-star" style="color: var(--rating-inactive);"></i>{% endif %}
+                    {% if c.rating >= 2 %}<i class="fas fa-star"></i>{% else %}<i class="far fa-star" style="color: var(--rating-inactive);"></i>{% endif %}
+                    {% if c.rating >= 3 %}<i class="fas fa-star"></i>{% else %}<i class="far fa-star" style="color: var(--rating-inactive);"></i>{% endif %}
+                    {% if c.rating >= 4 %}<i class="fas fa-star"></i>{% else %}<i class="far fa-star" style="color: var(--rating-inactive);"></i>{% endif %}
+                    {% if c.rating >= 5 %}<i class="fas fa-star"></i>{% else %}<i class="far fa-star" style="color: var(--rating-inactive);"></i>{% endif %}
                   </div>
                 </div>
-                <small class="comment-timestamp d-block mb-2"><i class="far fa-clock mr-1"></i> {{ c.date_added|date:"N j, Y, H:i" }}</small>
+                <small class="comment-timestamp d-block mb-2"><i class="far fa-clock mr-1" aria-hidden="true"></i> {{ c.date_added|date:"N j, Y, H:i" }}</small>
                 <p class="mb-0 comment-body-text">{{ c.body }}</p>
               </div>
             </div>
             {% empty %}
             <div class="text-center py-4 text-muted">
-              <i class="far fa-comment-dots mb-2" style="font-size: 32px;"></i>
+              <i class="far fa-comment-dots mb-2" style="font-size: 32px;" aria-hidden="true"></i>
               <p class="mb-0 small">No reviews yet. Be the first to review this product!</p>
             </div>
             {% endfor %}
@@ -305,8 +325,17 @@
   </div>
 </main>
 
-<!-- Client Interactivity Logic -->
 <script type="text/javascript">
+  function askAiAboutProduct(productTitle) {
+    if (window.AiChatWidget) {
+      window.AiChatWidget.open();
+      window.AiChatWidget.setAgent('ecommerce');
+      window.AiChatWidget.sendMessage(
+        'Hi, I am interested in "' + productTitle + '". Could you share more details, recommendations, and availability?'
+      );
+    }
+  }
+
   function toggleProductDescription() {
     var content = document.getElementById('productDescriptionContent');
     var btnText = document.getElementById('toggleDescriptionText');
@@ -333,17 +362,13 @@
   }
 
   document.addEventListener('DOMContentLoaded', function() {
-    // Description expand/collapse check
     var descContent = document.getElementById('productDescriptionContent');
     var toggleWrapper = document.getElementById('toggleDescriptionWrapper');
-    if (descContent) {
-      if (descContent.scrollHeight > 150) {
-        descContent.classList.add('collapsed');
-        if (toggleWrapper) toggleWrapper.style.display = 'block';
-      }
+    if (descContent && descContent.scrollHeight > 150) {
+      descContent.classList.add('collapsed');
+      if (toggleWrapper) toggleWrapper.style.display = 'block';
     }
 
-    // Star rating selector logic
     var stars = document.querySelectorAll('#starRatingSelector .star-item');
     var ratingHiddenInput = document.getElementById('id_rating_hidden');
     var ratingLabel = document.getElementById('starRatingLabel');
@@ -383,7 +408,6 @@
       }
     }
 
-    // Initialize from form value (if preserved on validation error)
     if (selectedRating > 0) {
       renderStars(selectedRating);
     }
@@ -422,7 +446,6 @@
         renderStars(selectedRating);
       });
 
-      // Keyboard navigation
       starGroup.addEventListener('keydown', function(e) {
         if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
           e.preventDefault();
@@ -438,7 +461,6 @@
       });
     }
 
-    // Form submit validation safeguard
     var reviewForm = document.getElementById('productReviewForm');
     if (reviewForm) {
       reviewForm.addEventListener('submit', function(e) {
@@ -458,5 +480,4 @@
     }
   });
 </script>
-
 {% endblock %}

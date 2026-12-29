@@ -155,7 +155,7 @@ class TestChatWidgetSettingsAndTemplates(TestCase):
         self.assertIn(f'src="{gateway_url}/widget/chat-widget.js"', content)
         self.assertIn('data-agent="ecommerce"', content)
         self.assertIn('data-lock-agent="true"', content)
-        self.assertIn("consultarProducto", content)
+        self.assertIn("askAiAboutProduct", content)
         self.assertIn("Ask AI about this product", content)
         self.assertIn("window.AiChatWidget.open", content)
         self.assertIn("window.AiChatWidget.setAgent", content)

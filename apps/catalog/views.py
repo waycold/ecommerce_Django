@@ -1,13 +1,14 @@
 from django.contrib import messages
-from django.contrib.auth.decorators import user_passes_test, login_required
+from django.contrib.auth.decorators import login_required, user_passes_test
 from django.contrib.auth.mixins import UserPassesTestMixin
+from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
 from django.db.models import Q
-from django.shortcuts import render, redirect, get_object_or_404
-from django.views.generic import DetailView, View
-from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
 from django.http import JsonResponse
-from apps.catalog.models import Item, Comments, Category, Brand, Supplier
-from apps.catalog.forms import comments_form, product_form, edit_product_form
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.generic import DetailView, View
+
+from apps.catalog.forms import comments_form, edit_product_form, product_form
+from apps.catalog.models import Category, Comments, Item
 from apps.orders.models import Order, OrderStatus
 
 
@@ -162,17 +163,18 @@ def edit_product(request, slug):
     if request.method == 'GET':
         return render(request, 'edit_product.html', {
             'form': edit_product_form(instance=product),
+            'object': product,
         })
 
     form = edit_product_form(request.POST, request.FILES, instance=product)
     if not form.is_valid():
         messages.info(request, 'Error updating product data.')
-        return render(request, 'edit_product.html', {'form': form})
+        return render(request, 'edit_product.html', {'form': form, 'object': product})
 
     title = form.cleaned_data['title']
     if Item.objects.filter(title=title).exclude(pk=product.pk).exists():
         messages.info(request, 'That title already exists')
-        return render(request, 'edit_product.html', {'form': form})
+        return render(request, 'edit_product.html', {'form': form, 'object': product})
 
     form.save()
     return redirect('/')

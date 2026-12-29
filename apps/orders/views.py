@@ -1,22 +1,22 @@
 from django.contrib import messages
-from django.contrib.auth import logout, login, authenticate
+from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
-from django.contrib.auth.forms import UserCreationForm, AuthenticationForm
+from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.shortcuts import render, redirect, get_object_or_404
+from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 from django.views.generic import View
 
-from apps.orders.models import Order, OrderItem, Profile, OrderStatus, PaymentMethod
-from apps.orders.forms import profile_edit_form, image_form
+from apps.orders.forms import CheckoutAddressForm, image_form, profile_edit_form
+from apps.orders.models import Order, OrderStatus, PaymentMethod, Profile
 from apps.orders.services import (
     add_item_to_cart_service,
-    remove_single_item_from_cart_service,
-    remove_item_from_cart_service,
     apply_discount_service,
     process_checkout_service,
+    remove_discount_service,
+    remove_item_from_cart_service,
+    remove_single_item_from_cart_service,
 )
-from apps.catalog.models import Item
 
 
 def sign_up(request):
@@ -107,6 +107,14 @@ class OrderSummaryView(LoginRequiredMixin, View):
                 messages.error(request, msg)
             return redirect('orders:order_summary')
 
+        if 'remove_discount' in request.POST:
+            success, msg = remove_discount_service(request.user)
+            if success:
+                messages.info(request, msg)
+            else:
+                messages.error(request, msg)
+            return redirect('orders:order_summary')
+
         return redirect('orders:order_summary')
 
 
@@ -116,13 +124,16 @@ class CheckoutView(LoginRequiredMixin, View):
     def _get_active_order(self, user):
         return Order.objects.filter(user=user, status=OrderStatus.PENDING).first()
 
-    def _has_valid_address(self, profile):
-        if not profile:
-            return False
-        return bool(
-            (profile.address_line and profile.address_line.strip()) or
-            (profile.city and profile.city.strip())
-        )
+    def _build_initial_address(self, profile):
+        return {
+            'address_line': (profile.address_line or '') if profile else '',
+            'city': (profile.city or '') if profile else '',
+            'province': (profile.province or '') if profile else '',
+            'zip_code': (profile.zip_code or '') if profile else '',
+            'country': (profile.country or 'United States') if profile else 'United States',
+            'phone': (profile.phone or '') if profile else '',
+            'save_to_profile': True,
+        }
 
     def get(self, request, *args, **kwargs):
         order = self._get_active_order(request.user)
@@ -131,18 +142,18 @@ class CheckoutView(LoginRequiredMixin, View):
             messages.info(request, 'Your cart is empty. Add products before proceeding to checkout.')
             return redirect('orders:order_summary')
 
-        order.shipping_cost = order.recalculate_shipping_cost()
+        user_profile, _ = Profile.objects.get_or_create(user=request.user)
+        order.shipping_cost = order.recalculate_shipping_cost(country_override=user_profile.country or 'United States')
         order.calculate_total()
         order.save()
 
-        user_profile, created = Profile.objects.get_or_create(user=request.user)
-        has_address = self._has_valid_address(user_profile)
+        address_form = CheckoutAddressForm(initial=self._build_initial_address(user_profile))
 
         return render(request, 'checkout.html', {
             'object': order,
             'payment_methods': PaymentMethod.choices,
             'user_profile': user_profile,
-            'has_address': has_address,
+            'address_form': address_form,
         })
 
     def post(self, request, *args, **kwargs):
@@ -151,18 +162,47 @@ class CheckoutView(LoginRequiredMixin, View):
             messages.info(request, 'Your cart is empty. Add products before proceeding to checkout.')
             return redirect('orders:order_summary')
 
-        user_profile, created = Profile.objects.get_or_create(user=request.user)
-        if not self._has_valid_address(user_profile):
-            messages.error(request, 'Please configure your delivery address before placing an order.')
-            return redirect('orders:checkout')
-
+        user_profile, _ = Profile.objects.get_or_create(user=request.user)
+        address_form = CheckoutAddressForm(request.POST)
         payment_method = request.POST.get('payment_method', PaymentMethod.CREDIT_CARD)
-        success, msg = process_checkout_service(request.user, payment_method)
+
+        if not address_form.is_valid():
+            messages.error(request, 'Please complete all required delivery address fields.')
+            country_value = request.POST.get('country', '').strip() or user_profile.country or 'United States'
+            order.shipping_cost = order.recalculate_shipping_cost(country_override=country_value)
+            order.calculate_total()
+            return render(request, 'checkout.html', {
+                'object': order,
+                'payment_methods': PaymentMethod.choices,
+                'user_profile': user_profile,
+                'address_form': address_form,
+                'selected_payment_method': payment_method,
+            })
+
+        cleaned = address_form.cleaned_data
+        shipping_data = {
+            'address_line': cleaned['address_line'].strip(),
+            'city': cleaned['city'].strip(),
+            'province': cleaned['province'].strip(),
+            'zip_code': cleaned['zip_code'].strip(),
+            'country': cleaned['country'].strip(),
+            'phone': cleaned['phone'].strip(),
+        }
+
+        success, msg = process_checkout_service(request.user, payment_method, shipping_data=shipping_data)
         if success:
+            if cleaned.get('save_to_profile'):
+                user_profile.address_line = shipping_data['address_line']
+                user_profile.city = shipping_data['city']
+                user_profile.province = shipping_data['province']
+                user_profile.zip_code = shipping_data['zip_code']
+                user_profile.country = shipping_data['country']
+                user_profile.phone = shipping_data['phone']
+                user_profile.save()
             messages.info(request, msg)
             return redirect('/')
         else:
-            messages.info(request, msg)
+            messages.error(request, msg)
             return redirect('orders:order_summary')
 
 
@@ -232,6 +272,7 @@ def agregar_imagen(request):
 
 
 @login_required
+@require_POST
 def add_to_cart(request, slug):
     success, msg = add_item_to_cart_service(request.user, slug)
     if not success and 'stock' in msg.lower():
@@ -249,6 +290,7 @@ def add_to_cart(request, slug):
 
 
 @login_required
+@require_POST
 def remove_single_cart(request, slug):
     success, msg = remove_single_item_from_cart_service(request.user, slug)
     if not success:
@@ -260,6 +302,7 @@ remove_single_item_from_cart = remove_single_cart
 
 
 @login_required
+@require_POST
 def remove_from_cart(request, slug):
     success, msg = remove_item_from_cart_service(request.user, slug)
     if success:

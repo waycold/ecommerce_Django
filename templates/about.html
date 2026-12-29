@@ -1,12 +1,38 @@
 {% extends "base.html" %}
-{% load static %}
+
+{% block title %}About Us — Store{% endblock %}
 
 {% block content %}
-<main class="mt-5 pt-4">
-  <div class="container dark-grey-text mt-5">
-    <div class="col-12 text-center my-4">
-      <h2 class="font-weight-bold">About Us</h2>
-      <p class="text-muted">Welcome to our store. We provide top-quality tech and consumer products powered by AI customer support.</p>
+<main class="container my-5" style="max-width: 720px;">
+  <div class="sober-card">
+    <div class="sober-header">
+      <h3>About Store</h3>
+      <p>Clean online shopping with reliable fulfillment and AI-assisted product discovery.</p>
+    </div>
+
+    <div class="mb-4">
+      <div class="form-section-title">What We Offer</div>
+      <p class="mb-0" style="color: var(--text-secondary-safe); font-size: 14px; line-height: 1.7;">
+        We curate everyday technology, gaming, fashion, and home essentials with transparent pricing,
+        clear stock availability, and straightforward domestic or international flat-rate shipping.
+      </p>
+    </div>
+
+    <div class="mb-4">
+      <div class="form-section-title">AI Shopping Assistant</div>
+      <p class="mb-0" style="color: var(--text-secondary-safe); font-size: 14px; line-height: 1.7;">
+        Use the floating assistant or click <strong>Ask AI about this product</strong> on any product page to compare options,
+        check store policies, or ask about specifications and availability in real time.
+      </p>
+    </div>
+
+    <div class="pt-3 border-top d-flex flex-wrap align-items-center justify-content-between" style="gap: 12px;">
+      <a href="{% url 'catalog:home' %}" class="sober-btn-primary">Browse Catalog</a>
+      <div class="d-flex flex-wrap" style="gap: 14px; font-size: 14px;">
+        <a href="https://waycold.github.io/Portfolio/" target="_blank" rel="noopener noreferrer" style="color: var(--primary-blue); font-weight: 600;">Portfolio</a>
+        <a href="https://github.com/waycold" target="_blank" rel="noopener noreferrer" style="color: var(--primary-blue); font-weight: 600;">GitHub</a>
+        <a href="https://www.linkedin.com/in/facundo-rizzato-63a055259/" target="_blank" rel="noopener noreferrer" style="color: var(--primary-blue); font-weight: 600;">LinkedIn</a>
+      </div>
     </div>
   </div>
 </main>

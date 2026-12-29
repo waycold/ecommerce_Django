@@ -1,15 +1,17 @@
 {% extends "base.html" %}
 {% load cart_template_tag %}
+{% load catalog_tags %}
+
+{% block title %}Shopping Cart — Store{% endblock %}
 
 {% block content %}
-
-<div class="container my-4">
-  <div class="d-flex align-items-center justify-content-between mb-4">
-    <h2 class="h4 font-weight-bold mb-0 text-dark">
-      <i class="fas fa-shopping-cart mr-2 text-primary"></i> Shopping Cart
-    </h2>
+<main class="container my-4 pb-4">
+  <div class="d-flex align-items-center justify-content-between mb-4 flex-wrap" style="gap: 8px;">
+    <h1 class="h4 font-weight-bold mb-0" style="color: var(--primary-dark);">
+      <i class="fas fa-shopping-cart mr-2" style="color: var(--primary-blue);" aria-hidden="true"></i> Shopping Cart
+    </h1>
     {% if object and object.items.exists %}
-    <span class="badge badge-secondary px-3 py-2" style="font-size: 13px; border-radius: 6px;">
+    <span class="badge badge-secondary px-3 py-2" style="font-size: 13px; border-radius: var(--radius-sober);">
       {{ object.get_total_item_count }} item(s)
     </span>
     {% endif %}
@@ -17,57 +19,69 @@
 
   {% if object and object.items.exists %}
   <div class="row">
-    <!-- Left Column: Item List -->
+    <!-- Left Column: Item List (2-tier responsive grid on mobile) -->
     <div class="col-lg-8 mb-4">
-      <div class="sober-card p-0 mb-4">
-        <div class="p-3 border-bottom bg-light d-none d-md-block" style="border-radius: 2px 2px 0 0;">
-          <div class="row font-weight-bold text-muted small text-uppercase" style="letter-spacing: 0.5px;">
-            <div class="col-md-6">Product</div>
-            <div class="col-md-3 text-center">Quantity</div>
-            <div class="col-md-3 text-right">Price</div>
-          </div>
+      <div class="sober-card p-0">
+        <div class="cart-table-header d-none d-md-grid font-weight-bold text-muted small text-uppercase" style="grid-template-columns: minmax(0, 1fr) 150px 120px; gap: 16px; letter-spacing: 0.05em;">
+          <div>Product</div>
+          <div class="text-center">Quantity</div>
+          <div class="text-right">Price</div>
         </div>
 
-        <div class="px-4">
+        <div>
           {% for order_item in object.items.all %}
-          <div class="cart-item-row py-3 d-flex align-items-center justify-content-between border-bottom">
-            <div class="d-flex align-items-center col-md-6 pl-0">
-              {% if order_item.item.img %}
-              <img src="/uploads/{{ order_item.item.img }}" alt="{{ order_item.item.title }}" class="mr-3 border p-1 rounded" style="width: 64px; height: 64px; object-fit: contain; background: #fff; border-radius: 6px !important;">
+          <div class="cart-item-row">
+            <div class="cart-item-main">
+              {% with img_url=order_item.item.img|safe_img_url %}
+              {% if img_url %}
+              <img src="{{ img_url }}" alt="{{ order_item.item.title }}" class="cart-item-img">
               {% else %}
-              <div class="mr-3 d-flex align-items-center justify-content-center bg-light border rounded" style="width: 64px; height: 64px; border-radius: 6px !important;">
-                <i class="fas fa-box text-muted"></i>
+              <div class="cart-item-img d-flex align-items-center justify-content-center">
+                <i class="fas fa-box text-muted" aria-hidden="true"></i>
               </div>
               {% endif %}
-              <div>
-                <h6 class="font-weight-bold mb-1 text-dark">
-                  <a href="{{ order_item.item.get_absolute_url }}" class="text-dark text-decoration-none">{{ order_item.item.title }}</a>
+              {% endwith %}
+
+              <div class="cart-item-info">
+                <h6 class="font-weight-bold mb-1" style="font-size: 14px; line-height: 1.35;">
+                  <a href="{{ order_item.item.get_absolute_url }}" class="text-decoration-none" style="color: var(--primary-dark);">{{ order_item.item.title }}</a>
                 </h6>
                 {% if order_item.item.category %}
-                <span class="badge badge-light border text-muted" style="font-size: 11px;">{{ order_item.item.category.name }}</span>
+                <span class="badge badge-light border mb-1" style="font-size: 11px;">{{ order_item.item.category.name|pretty_category }}</span>
                 {% endif %}
-                <div class="mt-1">
-                  <a href="{% url 'product:remove-from-cart' order_item.item.slug %}" class="text-danger small font-weight-bold text-decoration-none">
-                    <i class="fas fa-trash-alt mr-1"></i> Remove
-                  </a>
+                <div>
+                  <form method="post" action="{% url 'orders:remove-from-cart' order_item.item.slug %}" class="d-inline m-0">
+                    {% csrf_token %}
+                    <button type="submit" class="cart-remove-btn">
+                      <i class="fas fa-trash-alt" aria-hidden="true"></i> Remove
+                    </button>
+                  </form>
                 </div>
               </div>
             </div>
 
-            <div class="col-md-3 text-center my-2 my-md-0">
-              <div class="cart-qty-control justify-content-center d-flex align-items-center">
-                <a href="{% url 'product:remove_single_from_cart' order_item.item.slug %}" class="btn btn-sm p-1" style="width: 28px; height: 28px; border-radius: 4px; line-height: 1;">
-                  <i class="fas fa-minus medium"></i>
-                </a>
-                <span class="font-weight-bold px-3">{{ order_item.quantity }}</span>
+            <div class="cart-qty-col">
+              <div class="cart-qty-control">
+                <form method="post" action="{% url 'orders:remove_single_from_cart' order_item.item.slug %}" class="d-inline m-0">
+                  {% csrf_token %}
+                  <button type="submit" class="cart-qty-btn" aria-label="Decrease quantity of {{ order_item.item.title }}">
+                    <i class="fas fa-minus" aria-hidden="true"></i>
+                  </button>
+                </form>
+
+                <span class="font-weight-bold" style="min-width: 20px; text-align: center; font-variant-numeric: tabular-nums;">{{ order_item.quantity }}</span>
+
                 {% if order_item.quantity < order_item.item.stock %}
-                <a href="{% url 'product:add_to_cart' order_item.item.slug %}" class="btn btn-sm p-1" style="width: 28px; height: 28px; border-radius: 4px;">
-                  <i class="fas fa-plus medium"></i>
-                </a>
+                <form method="post" action="{% url 'orders:add_to_cart' order_item.item.slug %}" class="d-inline m-0">
+                  {% csrf_token %}
+                  <button type="submit" class="cart-qty-btn" aria-label="Increase quantity of {{ order_item.item.title }}">
+                    <i class="fas fa-plus" aria-hidden="true"></i>
+                  </button>
+                </form>
                 {% else %}
-                <span class="btn btn-sm btn-outline-secondary p-1 text-muted disabled" style="width: 28px; height: 28px; border-radius: 4px; line-height: 1; opacity: 0.4;">
-                  <i class="fas fa-plus medium"></i>
-                </span>
+                <button type="button" class="cart-qty-btn" disabled aria-label="Maximum stock reached">
+                  <i class="fas fa-plus" aria-hidden="true"></i>
+                </button>
                 {% endif %}
               </div>
               {% if order_item.quantity >= order_item.item.stock %}
@@ -75,12 +89,12 @@
               {% endif %}
             </div>
 
-            <div class="col-md-3 text-right pr-0">
-              <div class="font-weight-bold text-dark" style="font-size: 16px;">
-                ${{ order_item.get_total_item_price }}
+            <div class="cart-price-col">
+              <div class="font-weight-bold" style="font-size: 16px; color: var(--primary-dark);">
+                ${{ order_item.get_total_item_price|floatformat:2 }}
               </div>
               {% if order_item.quantity > 1 %}
-              <small class="text-muted" style="font-size: 11px;">(${{ order_item.item.price }} each)</small>
+              <small class="text-muted" style="font-size: 11px;">${{ order_item.item.price|floatformat:2 }} each</small>
               {% endif %}
             </div>
           </div>
@@ -89,99 +103,107 @@
       </div>
     </div>
 
-    <!-- Right Sidebar: Order Summary Box (WITH PROMO CODE INTEGRATED) -->
+    <!-- Right Sidebar: Order Summary Box -->
     <div class="col-lg-4">
       <div class="sober-card p-4">
-        <h5 class="font-weight-bold mb-4 text-dark border-bottom pb-3">Order Summary</h5>
+        <h5 class="font-weight-bold mb-4 border-bottom pb-3" style="color: var(--primary-dark);">Order Summary</h5>
 
-        <!-- Promo Code Input Form (Integrated directly in Summary Sidebar) -->
-        <div class="mb-4 p-3 bg-light border rounded" style="border-radius: 6px !important;">
-          <label class="small font-weight-bold text-muted mb-2 d-block">
-            <i class="fas fa-ticket-alt text-primary mr-1"></i> Promo Code
+        <!-- Promo Code Form -->
+        <div class="mb-4 p-3 bg-light border" style="border-radius: var(--radius-sober);">
+          <label for="discount_code_input" class="small font-weight-bold text-muted mb-2 d-block">
+            <i class="fas fa-ticket-alt mr-1" style="color: var(--primary-blue);" aria-hidden="true"></i> Promo Code
           </label>
-          <form method="POST" action="" class="form-inline">
+          <form method="POST" action="">
             {% csrf_token %}
             <div class="input-group w-100">
-              <input type="text" name="discount_code" class="form-control sober-input text-uppercase" placeholder="e.g. DESC10 or OFF500" style="font-size: 13px;">
+              <input
+                type="text"
+                id="discount_code_input"
+                name="discount_code"
+                class="form-control sober-input"
+                placeholder="e.g. OFF10"
+                style="font-size: 13px; min-height: 38px;"
+              >
               <div class="input-group-append">
-                <button type="submit" name="apply_discount" class="sober-btn-primary py-1 px-3" style="font-size: 13px;">
+                <button type="submit" name="apply_discount" class="sober-btn-primary sober-btn-sm" style="border-top-left-radius: 0 !important; border-bottom-left-radius: 0 !important;">
                   Apply
                 </button>
               </div>
             </div>
           </form>
-          {% if object.discount > 0 %}
-          <div class="alert alert-success mt-2 mb-0 d-flex align-items-center justify-content-between p-2 rounded" style="font-size: 12px;">
-            <span class="font-weight-bold"><i class="fas fa-check-circle mr-1"></i> Discount Applied</span>
-            <span class="font-weight-bold">-${{ object.discount }}</span>
+
+          {% if object.discount > 0 or object.discount_code %}
+          <div class="coupon-applied-box mt-2 d-flex align-items-center justify-content-between" style="gap: 8px;">
+            <span class="font-weight-bold">
+              <i class="fas fa-check-circle mr-1" aria-hidden="true"></i>
+              {{ object.discount_code|default:"Discount" }} (-${{ object.discount|floatformat:2 }})
+            </span>
+            <form method="POST" action="" class="d-inline m-0">
+              {% csrf_token %}
+              <button type="submit" name="remove_discount" class="coupon-remove-btn">Remove</button>
+            </form>
           </div>
           {% endif %}
         </div>
 
         <div class="d-flex justify-content-between mb-3 small">
           <span class="text-muted">Items Subtotal</span>
-          <span class="font-weight-bold">${{ object.get_items_subtotal }}</span>
+          <span class="font-weight-bold" style="color: var(--primary-dark); font-variant-numeric: tabular-nums;">${{ object.get_items_subtotal|floatformat:2 }}</span>
         </div>
 
         <div class="d-flex justify-content-between mb-3 small">
           <span class="text-muted">
-            Shipping Fee 
-            {% if object.user.profile and object.user.profile.is_international %}
-              <span class="badge badge-warning ml-1" style="font-size: 10px;">International</span>
-            {% else %}
-              <span class="badge badge-light border ml-1" style="font-size: 10px;">Domestic</span>
-            {% endif %}
+            Shipping
+            <span class="badge badge-light border text-success ml-1" style="font-size: 10px;">Free Shipping</span>
           </span>
-          <span class="font-weight-bold">${{ object.shipping_cost }}</span>
+          <span class="font-weight-bold text-success" style="font-variant-numeric: tabular-nums;">$0.00</span>
         </div>
 
         {% if object.discount > 0 %}
         <div class="d-flex justify-content-between mb-3 text-success small">
-          <span>Applied Discount</span>
-          <span class="font-weight-bold">-${{ object.discount }}</span>
+          <span>Applied Discount{% if object.discount_code %} ({{ object.discount_code }}){% endif %}</span>
+          <span class="font-weight-bold" style="font-variant-numeric: tabular-nums;">-${{ object.discount|floatformat:2 }}</span>
         </div>
         {% endif %}
 
         <hr class="my-3">
 
-        <div class="d-flex justify-content-between mb-4">
-          <span class="font-weight-bold text-dark" style="font-size: 18px;">Total</span>
-          <span class="font-weight-bold text-primary" style="font-size: 20px;">${{ object.total }}</span>
+        <div class="d-flex justify-content-between align-items-baseline mb-4">
+          <span class="font-weight-bold" style="font-size: 17px; color: var(--primary-dark);">Total</span>
+          <span class="font-weight-bold product-price" style="font-size: 20px;">${{ object.total|floatformat:2 }}</span>
         </div>
 
-        <a href="{% url 'product:checkout' %}" class="sober-btn-primary btn-block text-center mb-3 text-decoration-none py-3" style="font-size: 15px;">
-          Proceed to Checkout <i class="fas fa-arrow-right ml-2"></i>
+        <a href="{% url 'orders:checkout' %}" class="sober-btn-primary w-100 py-3 mb-2">
+          Proceed to Checkout <i class="fas fa-arrow-right ml-1" aria-hidden="true"></i>
         </a>
 
-        <form method="POST" action="">
+        <form method="POST" action="" class="m-0">
           {% csrf_token %}
-          <button type="submit" name="delete" class="sober-btn-outline btn-block btn-sm py-2" onclick="return confirm('Are you sure you want to empty your cart?');">
-            <i class="fas fa-trash mr-1"></i> Empty Cart
+          <button type="submit" name="delete" class="sober-btn-outline w-100 sober-btn-sm py-2" onclick="return confirm('Are you sure you want to empty your cart?');">
+            <i class="fas fa-trash mr-1" aria-hidden="true"></i> Empty Cart
           </button>
         </form>
       </div>
     </div>
   </div>
-
   {% else %}
   <!-- Empty Cart State -->
   <div class="row justify-content-center my-5">
     <div class="col-md-7 text-center">
       <div class="sober-card py-5 px-4">
         <div class="mb-4">
-          <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-light text-muted" style="width: 80px; height: 80px; font-size: 32px;">
-            <i class="fas fa-shopping-bag text-primary"></i>
+          <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-light border" style="width: 72px; height: 72px; font-size: 28px; color: var(--primary-blue);">
+            <i class="fas fa-shopping-bag" aria-hidden="true"></i>
           </span>
         </div>
-        <h4 class="font-weight-bold text-dark mb-2">Your cart is empty</h4>
+        <h4 class="font-weight-bold mb-2" style="color: var(--primary-dark);">Your cart is empty</h4>
         <p class="text-muted small mb-4">Looks like you haven't added any products to your cart yet.</p>
-        <a href="/" class="sober-btn-primary px-4 py-3 text-decoration-none" style="display: inline-block;">
-          <i class="fas fa-store mr-2"></i> Explore Product Catalog
+        <a href="{% url 'catalog:home' %}" class="sober-btn-primary">
+          <i class="fas fa-store mr-1" aria-hidden="true"></i> Explore Product Catalog
         </a>
       </div>
     </div>
   </div>
   {% endif %}
-</div>
-
+</main>
 {% endblock %}

@@ -8,24 +8,24 @@ Authoritative route-to-code mapping for `ecommerce_Django`, verified against `co
 
 | Route | Namespace / Name | View | Auth | Template / Assets | Tests |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `/` (also `/catalog/`) | `catalog:home` / `product:home` | `apps.catalog.views.HomeView` | Public | `templates/home.html` (`base.html`, Bootstrap/MDB, hosted `chat-widget.js`) | `apps/catalog/tests.py`, `tests/test_frontend_reforms.py` |
-| `/product/<slug>/` | `catalog:product` | `apps.catalog.views.ProductDetailView` | Public | `templates/product.html` | `tests/test_product_detail_view.py`, `apps/catalog/tests.py` |
-| `/create_product/` | `catalog:create_product` | `apps.catalog.views.create_product` | Superuser | `templates/create_product.html` (`admin_create-1.css`) | `tests/test_admin_form_error_rendering.py`, `apps/catalog/tests.py` |
-| `/edit_product/<slug>/` | `catalog:edit_product` | `apps.catalog.views.edit_product` | Superuser | `templates/edit_product.html` (`admin_create-1.css`) | `tests/test_admin_form_error_rendering.py`, `apps/catalog/tests.py` |
-| `/about/` | `catalog:about` | `apps.catalog.views.about` | Public | `templates/about.html` | `apps/catalog/tests.py` |
+| `/` (also `/catalog/`) | `catalog:home` / `product:home` | `apps.catalog.views.HomeView` | Public | `templates/home.html` (`base.html`, `custom_ui.css?v=3`, `catalog_tags.py`, hosted `chat-widget.js`) | `apps/catalog/tests.py`, `tests/test_frontend_reforms.py` |
+| `/product/<slug>/` | `catalog:product` | `apps.catalog.views.ProductDetailView` | Public | `templates/product.html` (`custom_ui.css?v=3`, `catalog_tags.py`) | `tests/test_product_detail_view.py`, `apps/catalog/tests.py` |
+| `/create_product/` | `catalog:create_product` | `apps.catalog.views.create_product` | Superuser | `templates/create_product.html` (`custom_ui.css?v=3`) | `tests/test_admin_form_error_rendering.py`, `apps/catalog/tests.py` |
+| `/edit_product/<slug>/` | `catalog:edit_product` | `apps.catalog.views.edit_product` | Superuser | `templates/edit_product.html` (`custom_ui.css?v=3`) | `tests/test_admin_form_error_rendering.py`, `apps/catalog/tests.py` |
+| `/about/` | `catalog:about` | `apps.catalog.views.about` | Public | `templates/about.html` (`custom_ui.css?v=3`) | `apps/catalog/tests.py` |
 | `/comments/like/<int:comment_id>/` | `catalog:like_comment` | `apps.catalog.views.like_comment_view` | Auth | JSON response | `apps/catalog/tests.py` |
-| `/accounts/login/` | `login` | `apps.orders.views.login_view` | Public | `templates/login.html` (`log_in-1.css`) | `apps/orders/tests.py` |
-| `/login/` (also `/orders/login/`) | `orders:login` | `apps.orders.views.log_in` | Public | `templates/login.html` (`log_in-1.css`) | `apps/orders/tests.py` |
+| `/accounts/login/` | `login` | `apps.orders.views.login_view` | Public | `templates/login.html` (`custom_ui.css?v=3`) | `apps/orders/tests.py` |
+| `/login/` (also `/orders/login/`) | `orders:login` | `apps.orders.views.log_in` | Public | `templates/login.html` (`custom_ui.css?v=3`) | `apps/orders/tests.py` |
 | `/logout/` | `orders:logout` | `apps.orders.views.log_out` | Auth | Redirect | `apps/orders/tests.py` |
-| `/signup/` | `orders:signup` | `apps.orders.views.sign_up` | Public | `templates/signup.html` (`log_in-1.css`) | `apps/orders/tests.py` |
-| `/profile/` | `orders:profile` | `apps.orders.views.profile` | Login | `templates/profile.html` (`profile.css`) | `apps/orders/tests.py` |
-| `/edit_profile/<str:username>/` | `orders:edit_profile` | `apps.orders.views.edit_profile` | Login | `templates/edit_profile.html` | `apps/orders/tests.py` |
-| `/order-summary/` | `orders:order_summary` | `apps.orders.views.OrderSummaryView` | Login | `templates/order_summary.html` | `apps/orders/tests.py` |
-| `/checkout/` | `orders:checkout` | `apps.orders.views.CheckoutView` | Login | `templates/checkout.html` | `tests/test_checkout_stock_locking.py`, `apps/orders/tests.py` |
-| `/add_to_cart/<slug>/` | `orders:add_to_cart` | `apps.orders.views.add_to_cart` | Login | Redirect | `apps/orders/tests.py` |
-| `/remove_single_cart/<slug>/` | `orders:remove_single_from_cart` | `apps.orders.views.remove_single_cart` | Login | Redirect | `apps/orders/tests.py` |
-| `/remove-from-cart/<slug>/` | `orders:remove-from-cart` | `apps.orders.views.remove_from_cart` | Login | Redirect | `apps/orders/tests.py` |
-| `/delete/<slug>/` | `orders:delete` | `apps.orders.views.delete` | Login | Redirect | `apps/orders/tests.py` |
+| `/signup/` | `orders:signup` | `apps.orders.views.sign_up` | Public | `templates/signup.html` (`custom_ui.css?v=3`) | `apps/orders/tests.py` |
+| `/profile/` | `orders:profile` | `apps.orders.views.profile` | Login | `templates/profile.html` (`custom_ui.css?v=3`, `catalog_tags.py`) | `apps/orders/tests.py` |
+| `/edit_profile/<str:username>/` | `orders:edit_profile` | `apps.orders.views.edit_profile` | Login | `templates/edit_profile.html` (`custom_ui.css?v=3`) | `apps/orders/tests.py` |
+| `/order-summary/` | `orders:order_summary` | `apps.orders.views.OrderSummaryView` | Login | `templates/order_summary.html` (`custom_ui.css?v=3`, `catalog_tags.py`, `apply_discount_service` / `remove_discount_service`) | `apps/orders/tests.py` |
+| `/checkout/` | `orders:checkout` | `apps.orders.views.CheckoutView` | Login | `templates/checkout.html` (`custom_ui.css?v=3`, `catalog_tags.py`, in-place `CheckoutAddressForm`, `0004_order_shipping_address_snapshot`) | `tests/test_checkout_stock_locking.py`, `apps/orders/tests.py` |
+| `/add_to_cart/<slug>/` | `orders:add_to_cart` | `apps.orders.views.add_to_cart` | Login | Redirect (`POST` only) | `apps/orders/tests.py` |
+| `/remove_single_cart/<slug>/` | `orders:remove_single_from_cart` | `apps.orders.views.remove_single_cart` | Login | Redirect (`POST` only) | `apps/orders/tests.py` |
+| `/remove-from-cart/<slug>/` | `orders:remove-from-cart` | `apps.orders.views.remove_from_cart` | Login | Redirect (`POST` only) | `apps/orders/tests.py` |
+| `/delete/<slug>/` | `orders:delete` | `apps.orders.views.delete` | Login | Redirect (`POST` only) | `apps/orders/tests.py` |
 | `/agregar_imagen` | `orders:agregar_imagen` | `apps.orders.views.agregar_imagen` | Login | `templates/profile.html` | `apps/orders/tests.py` *(Stage-B rename candidate)* |
 | `/apply-coupon/` | `orders:apply_coupon` | `apps.orders.views.apply_coupon_view` | Login | Redirect / JSON | `apps/orders/tests.py` |
 

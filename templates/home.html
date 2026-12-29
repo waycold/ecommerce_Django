@@ -1,155 +1,106 @@
 {% extends 'base.html' %}
+{% load catalog_tags %}
+
+{% block title %}Catalog — Store{% endblock %}
 
 {% block content %}
-
-<style>
-  @media (max-width: 991.98px) {
-    /* Prevent horizontal overflow on navbar collapse */
-    .navbar-collapse {
-      overflow-x: hidden !important;
-      width: 100% !important;
-    }
-    /* Ensure categories wrapper fits perfectly */
-    .navbar-collapse .d-flex {
-      width: 100% !important;
-      max-width: 100% !important;
-      margin-left: 0 !important;
-      margin-right: 0 !important;
-      padding-left: 0 !important;
-      padding-right: 0 !important;
-    }
-    #categoryScrollWrapper {
-      overflow-x: auto !important;
-      -webkit-overflow-scrolling: touch;
-      width: 100% !important;
-    }
-    #categoryScrollWrapper::-webkit-scrollbar {
-      display: none;
-    }
-    #categoryScrollWrapper {
-      -ms-overflow-style: none;
-      scrollbar-width: none;
-    }
-    /* Stack search form nicely on mobile collapse */
-    .navbar-collapse form {
-      width: 100% !important;
-      margin-top: 12px !important;
-      margin-bottom: 8px !important;
-      margin-left: 0 !important;
-      margin-right: 0 !important;
-      padding-left: 0 !important;
-      padding-right: 0 !important;
-    }
-    .navbar-collapse form .md-form {
-      width: 100% !important;
-      margin: 0 !important;
-      padding: 0 !important;
-    }
-    .navbar-collapse form input {
-      width: 100% !important;
-      margin-right: 0 !important;
-      padding-bottom: 5px !important;
-    }
-  }
-</style>
-
-<main style="display: flex; flex-direction: column;">
+<main>
   <div class="container mt-3 mb-5">
-    <!-- Navbar Categories & Search Bar (Overflow Protected with Navigation Arrows) -->
-    <nav class="navbar navbar-expand-lg navbar-dark mdb-color lighten-3 rounded-lg mb-4 shadow-sm" style="border-radius: 6px !important;">
-      <span class="navbar-brand font-weight-bold" style="font-size: 15px;">Categories:</span>
+    <!-- Clean White Category & Search Bar (Search always visible on mobile) -->
+    <section class="store-filter-bar mb-4" aria-label="Catalog filters">
+      <div class="category-rail">
+        <span class="category-label">Categories</span>
+        <button class="category-scroll-btn d-none d-lg-inline-flex" type="button" aria-label="Scroll categories left" onclick="scrollCategories(-180)">
+          <i class="fas fa-chevron-left" style="font-size: 11px;"></i>
+        </button>
 
-      <button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#basicExampleNav" aria-controls="basicExampleNav" aria-expanded="false" aria-label="Toggle navigation">
-        <span class="navbar-toggler-icon"></span>
-      </button>
-
-      <div class="collapse navbar-collapse" id="basicExampleNav">
-        <!-- Scrollable Category Pill List with Arrows -->
-        <div class="d-flex align-items-center mr-auto overflow-hidden position-relative w-100 pr-lg-3" style="max-width: 600px;">
-          <!-- Left Arrow -->
-          <button class="btn btn-link text-white p-1 m-0 mr-1 d-none d-lg-inline-block" type="button" style="box-shadow: none; border: none; background: transparent; cursor: pointer;" onclick="scrollCategories(-120)">
-            <i class="fas fa-chevron-left"></i>
-          </button>
-          
-          <!-- Category List Wrapper -->
-          <div id="categoryScrollWrapper" style="white-space: nowrap; scroll-behavior: smooth; flex-grow: 1; overflow: hidden;">
-            <ul class="navbar-nav d-inline-flex flex-row align-items-center mb-0" style="padding-left: 0; list-style: none;">
-              <li class="nav-item {% if not search and not selected_category %}active{% endif %} mr-1">
-                <a class="nav-link font-weight-bold px-3" href="/">All</a>
-              </li>
-              {% for cat in categories %}
-              <li class="nav-item {% if selected_category == cat.id %}active{% endif %} mr-1 d-inline-block">
-                <a class="nav-link font-weight-bold px-2" href="/?category_id={{ cat.id }}">{{ cat.name }}</a>
-              </li>
-              {% endfor %}
-            </ul>
-          </div>
-
-          <!-- Right Arrow -->
-          <button class="btn btn-link text-white p-1 m-0 ml-1 d-none d-lg-inline-block" type="button" style="box-shadow: none; border: none; background: transparent; cursor: pointer;" onclick="scrollCategories(120)">
-            <i class="fas fa-chevron-right"></i>
-          </button>
+        <div id="categoryScrollWrapper" class="category-scroll-wrapper">
+          <a class="category-pill {% if not selected_category %}active{% endif %}" href="{% url 'catalog:home' %}{% if search %}?search={{ search|urlencode }}{% endif %}">
+            All
+          </a>
+          {% for cat in categories %}
+          <a class="category-pill {% if selected_category == cat.id %}active{% endif %}" href="{% url 'catalog:home' %}?category_id={{ cat.id }}{% if search %}&amp;search={{ search|urlencode }}{% endif %}">
+            {{ cat.name|pretty_category }}
+          </a>
+          {% endfor %}
         </div>
 
-        <form class="form-inline my-2 my-lg-0 ml-lg-2" method="get" action="/">
-          <div class="md-form my-0">
-            {% if selected_category %}
-            <input type="hidden" name="category_id" value="{{ selected_category }}">
-            {% endif %}
-            <input class="form-control mr-sm-2 text-white placeholder-white" type="text" placeholder="Search..." aria-label="Search" name="search" value="{{ search|default:'' }}" style="font-size: 14px; width: 180px;">
-          </div>
-        </form>
+        <button class="category-scroll-btn d-none d-lg-inline-flex" type="button" aria-label="Scroll categories right" onclick="scrollCategories(180)">
+          <i class="fas fa-chevron-right" style="font-size: 11px;"></i>
+        </button>
       </div>
-    </nav>
+
+      <form class="store-search-form" method="get" action="{% url 'catalog:home' %}">
+        {% if selected_category %}
+        <input type="hidden" name="category_id" value="{{ selected_category }}">
+        {% endif %}
+        <i class="fas fa-search search-icon" aria-hidden="true"></i>
+        <input
+          class="search-input"
+          type="text"
+          placeholder="Search products..."
+          aria-label="Search products"
+          name="search"
+          value="{{ search|default:'' }}"
+        >
+        {% if search %}
+        <a
+          class="search-clear"
+          href="{% url 'catalog:home' %}{% if selected_category %}?category_id={{ selected_category }}{% endif %}"
+          aria-label="Clear search"
+          title="Clear search"
+        >&times;</a>
+        {% endif %}
+      </form>
+    </section>
 
     <!-- Product Grid -->
     <section class="mb-4">
       <div class="row">
         {% for item in items %}
         <div class="col-lg-3 col-md-6 mb-4 d-flex align-items-stretch">
-          <div class="card w-100 shadow-sm border-0 rounded-lg overflow-hidden position-relative hover-shadow" style="transition: transform 0.3s ease; border-radius: 6px !important;">
-            <div class="view overlay p-3 d-flex align-items-center justify-content-center" style="height: 200px; background-color: #FAFAFA;">
-              {% if item.img %}
-              <img src="/uploads/{{ item.img }}" style="max-width: 100%; max-height: 100%; object-fit: contain;" alt="{{ item.title }}">
+          <article class="card product-card w-100 overflow-hidden bg-white">
+            <a href="{{ item.get_absolute_url }}" class="product-card-img-box p-3 d-flex align-items-center justify-content-center text-decoration-none">
+              {% with img_url=item.img|safe_img_url %}
+              {% if img_url %}
+              <img src="{{ img_url }}" style="max-width: 100%; max-height: 100%; object-fit: contain;" alt="{{ item.title }}">
               {% else %}
-              <i class="fas fa-box text-muted" style="font-size: 48px;"></i>
+              <i class="fas fa-box text-muted" style="font-size: 44px; opacity: 0.55;" aria-hidden="true"></i>
               {% endif %}
-              <a href="{{ item.get_absolute_url }}">
-                <div class="mask waves-effect waves-light rgba-white-slight"></div>
-              </a>
-            </div>
+              {% endwith %}
+            </a>
 
             <div class="card-body text-center d-flex flex-column justify-content-between p-3">
               <div>
-                <div class="mb-2">
+                <div class="mb-2 d-flex flex-wrap justify-content-center" style="gap: 4px;">
                   {% if item.category %}
-                  <span class="badge badge-light border text-muted px-2 py-1 mr-1" style="font-size: 11px;">{{ item.category.name }}</span>
+                  <span class="badge badge-light border px-2 py-1" style="font-size: 11px;">{{ item.category.name|pretty_category }}</span>
                   {% endif %}
                   {% if item.brand %}
-                  <span class="badge badge-primary px-2 py-1" style="font-size: 11px;">{{ item.brand.name }}</span>
+                  <span class="badge badge-primary badge-brand-truncate px-2 py-1" style="font-size: 11px;" title="{{ item.brand.name }}">{{ item.brand.name }}</span>
                   {% endif %}
                 </div>
 
-                <h5 class="card-title font-weight-bold mb-2" style="font-size: 15px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">
-                  <a href="{{ item.get_absolute_url }}" class="dark-grey-text text-decoration-none">{{ item.title }}</a>
+                <h5 class="card-title font-weight-bold mb-2" style="font-size: 14px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">
+                  <a href="{{ item.get_absolute_url }}" class="text-decoration-none" style="color: var(--primary-dark);">{{ item.title }}</a>
                 </h5>
               </div>
 
               <div class="mt-3">
-                <h4 class="font-weight-bold text-primary mb-2" style="font-size: 18px;">$ {{ item.price }}</h4>
-                <a href="{{ item.get_absolute_url }}" class="sober-btn-outline btn-block text-decoration-none py-1" style="font-size: 13px;">
+                <div class="product-price mb-2" style="font-size: 18px;">${{ item.price|floatformat:2 }}</div>
+                <a href="{{ item.get_absolute_url }}" class="sober-btn-outline sober-btn-sm btn-block">
                   View Details
                 </a>
               </div>
             </div>
-          </div>
+          </article>
         </div>
         {% empty %}
         <div class="col-12 text-center py-5">
           <div class="sober-card py-5">
-            <h4>No products found</h4>
-            <p class="text-muted">Try searching with a different keyword or select another category.</p>
-            <a href="/" class="sober-btn-primary mt-3 text-decoration-none" style="display: inline-block; width: auto;">View Full Catalog</a>
+            <h4 class="font-weight-bold mb-2" style="color: var(--primary-dark);">No products found</h4>
+            <p class="text-muted mb-3">Try searching with a different keyword or select another category.</p>
+            <a href="{% url 'catalog:home' %}" class="sober-btn-primary">View Full Catalog</a>
           </div>
         </div>
         {% endfor %}
@@ -161,12 +112,12 @@
         <ul class="pagination pg-blue mb-0">
           {% if page_obj.has_previous %}
           <li class="page-item">
-            <a class="page-link" href="?page=1{% if search %}&search={{ search }}{% endif %}{% if selected_category %}&category_id={{ selected_category }}{% endif %}" aria-label="First">
+            <a class="page-link" href="?page=1{% if search %}&amp;search={{ search|urlencode }}{% endif %}{% if selected_category %}&amp;category_id={{ selected_category }}{% endif %}" aria-label="First">
               <span aria-hidden="true">&laquo;&laquo;</span>
             </a>
           </li>
           <li class="page-item">
-            <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if search %}&search={{ search }}{% endif %}{% if selected_category %}&category_id={{ selected_category }}{% endif %}" aria-label="Previous">
+            <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if search %}&amp;search={{ search|urlencode }}{% endif %}{% if selected_category %}&amp;category_id={{ selected_category }}{% endif %}" aria-label="Previous">
               <span aria-hidden="true">&laquo;</span>
             </a>
           </li>
@@ -180,19 +131,19 @@
             <li class="page-item active"><span class="page-link font-weight-bold">{{ num }}</span></li>
             {% elif num > page_obj.number|add:'-3' and num < page_obj.number|add:'3' %}
             <li class="page-item">
-              <a class="page-link" href="?page={{ num }}{% if search %}&search={{ search }}{% endif %}{% if selected_category %}&category_id={{ selected_category }}{% endif %}">{{ num }}</a>
+              <a class="page-link" href="?page={{ num }}{% if search %}&amp;search={{ search|urlencode }}{% endif %}{% if selected_category %}&amp;category_id={{ selected_category }}{% endif %}">{{ num }}</a>
             </li>
             {% endif %}
           {% endfor %}
 
           {% if page_obj.has_next %}
           <li class="page-item">
-            <a class="page-link" href="?page={{ page_obj.next_page_number }}{% if search %}&search={{ search }}{% endif %}{% if selected_category %}&category_id={{ selected_category }}{% endif %}" aria-label="Next">
+            <a class="page-link" href="?page={{ page_obj.next_page_number }}{% if search %}&amp;search={{ search|urlencode }}{% endif %}{% if selected_category %}&amp;category_id={{ selected_category }}{% endif %}" aria-label="Next">
               <span aria-hidden="true">&raquo;</span>
             </a>
           </li>
           <li class="page-item">
-            <a class="page-link" href="?page={{ page_obj.paginator.num_pages }}{% if search %}&search={{ search }}{% endif %}{% if selected_category %}&category_id={{ selected_category }}{% endif %}" aria-label="Last">
+            <a class="page-link" href="?page={{ page_obj.paginator.num_pages }}{% if search %}&amp;search={{ search|urlencode }}{% endif %}{% if selected_category %}&amp;category_id={{ selected_category }}{% endif %}" aria-label="Last">
               <span aria-hidden="true">&raquo;&raquo;</span>
             </a>
           </li>
@@ -207,7 +158,6 @@
   </div>
 </main>
 
-<!-- Category smooth scroll navigation script -->
 <script type="text/javascript">
   function scrollCategories(amount) {
     var wrapper = document.getElementById('categoryScrollWrapper');
@@ -219,5 +169,4 @@
     }
   }
 </script>
-
 {% endblock %}
