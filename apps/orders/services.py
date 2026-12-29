@@ -148,13 +148,18 @@ def apply_discount_service(user: User, code: str) -> Tuple[bool, str]:
         order.calculate_total()
         order.save()
         return True, f'Promo code "{clean_code}" applied! 10% discount subtracted.'
-    elif clean_code in ['OFF500', 'DESCUENTO']:
+    elif clean_code in ['OFF10', 'DESCUENTO']:
+        order.discount_code = clean_code
+        order.calculate_total()
+        order.save()
+        return True, f'Promo code "{clean_code}" applied! $10.00 discount subtracted.'
+    elif clean_code == 'OFF500':
         order.discount_code = clean_code
         order.calculate_total()
         order.save()
         return True, f'Promo code "{clean_code}" applied! $500.00 discount subtracted.'
     else:
-        return False, 'Invalid discount code. Try DESC10 or OFF500.'
+        return False, 'Invalid discount code. Try DESC10 or OFF10.'
 
 
 def process_checkout_service(user: User, payment_method: str = PaymentMethod.CREDIT_CARD) -> Tuple[bool, str]:

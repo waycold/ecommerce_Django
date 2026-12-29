@@ -74,7 +74,7 @@ def get_simulator_config() -> dict:
                 if 'simulation_params' not in config:
                     config['simulation_params'] = {
                         "num_users": 5000,
-                        "monthly_inflation": 0.04,
+                        "monthly_inflation": 0.005,
                         "foreign_ratio": 0.20,
                         "seed": 42
                     }
@@ -85,7 +85,7 @@ def get_simulator_config() -> dict:
     return {
         "simulation_params": {
             "num_users": 5000,
-            "monthly_inflation": 0.04,
+            "monthly_inflation": 0.005,
             "foreign_ratio": 0.20,
             "seed": 42
         },
@@ -153,7 +153,12 @@ def update_progress(pct: int, step: str, log_msg: str = None, error: str = None)
             GENERATION_STATUS["is_running"] = False
 
 
-def generate_dataset_pipeline(config_override: dict = None, seed: int = None, console_callback=None):
+def generate_dataset_pipeline(
+    config_override: dict = None,
+    seed: int = None,
+    num_users: int = None,
+    console_callback=None,
+):
     """
     Core dataset generator engine based on Amazon Reviews 2023 metadata.
     Includes adaptive server guardrails and memory-chunking insertions to keep RAM < 120 MB.
@@ -179,8 +184,11 @@ def generate_dataset_pipeline(config_override: dict = None, seed: int = None, co
             config = get_simulator_config()
 
         sim_params = config.get("simulation_params", {})
-        num_users = int(sim_params.get("num_users", 5000))
-        monthly_inflation = float(sim_params.get("monthly_inflation", 0.04))
+        if num_users is None:
+            num_users = int(sim_params.get("num_users", 5000))
+        else:
+            num_users = max(1, int(num_users))
+        monthly_inflation = float(sim_params.get("monthly_inflation", 0.005))
         foreign_ratio = float(sim_params.get("foreign_ratio", 0.20))
 
         # Adaptive Server Guardrail Limit for Web / Production Environments
@@ -260,14 +268,35 @@ def generate_dataset_pipeline(config_override: dict = None, seed: int = None, co
 
         update_progress(35, "Generating Catalog Items from Amazon metadata...", f"Processing {len(products)} products...")
         log(f"3. Generating Catalog Items from Amazon metadata...")
+        # Precompute empirical USD price pools per category so missing/zero prices
+        # fall back to realistic category-conditioned USD values (never legacy ARS).
+        cat_valid_prices = {}
+        for p in products:
+            p_val = p.get("price")
+            if p_val is not None and 0.50 <= float(p_val) <= 500.0:
+                cat_valid_prices.setdefault(p.get("category") or "Unknown", []).append(float(p_val))
+
         item_objs = []
         for idx, p in enumerate(products):
-            price = p["price"]
-            if price is None or price <= 0:
-                price = round(math.exp(random.gauss(8, 1.5)), 2)
-                price = max(100.0, min(price, 50000.0))
+            raw_price = p.get("price")
+            if raw_price is None or float(raw_price) <= 0:
+                pool = cat_valid_prices.get(p.get("category") or "Unknown")
+                if pool:
+                    med = sorted(pool)[len(pool) // 2]
+                    # Log-normal jitter around the category median, clamped to realistic USD bounds.
+                    jitter = math.exp(random.gauss(0, 0.35))
+                    price = round(max(5.00, min(med * jitter, 250.00)), 2)
+                else:
+                    price = round(math.exp(random.gauss(3.2, 0.65)), 2)
+                    price = max(5.00, min(price, 250.00))
+            else:
+                price = round(float(raw_price), 2)
 
             cost = round(price * random.uniform(0.45, 0.80), 2)
+            if cost <= 0:
+                cost = round(max(0.01, price * 0.5), 2)
+            if cost >= price:
+                cost = round(max(0.01, price - 0.01), 2)
             cat = cats_db.get(p["category"], cats_db.get("Unknown", None))
             brand = brands_db.get(p["brand"][:100], brands_db.get("Generic", None))
             sup = random.choices(suppliers_db, weights=supplier_weights)[0]
@@ -331,12 +360,25 @@ def generate_dataset_pipeline(config_override: dict = None, seed: int = None, co
         EmbeddingSyncTask.objects.bulk_create(sync_tasks, batch_size=1000)
         log(f"   -> Created {len(sync_tasks)} EmbeddingSyncTask rows.")
 
-        # Shuffle items so top sellers & best-selling categories vary across random seeds
-        random.shuffle(items_db)
-
         num_items = len(items_db)
         tier_configs = config.get("product_tiers", {})
         cat_weights = config.get("category_weights", {})
+
+        # Weight Tier-1 candidate selection by category_weights (Efraimidis-Spirakis key)
+        # so Simulator category weights meaningfully drive the live catalog & Dashboard mix.
+        items_db.sort(
+            key=lambda itm: (
+                random.random()
+                ** (
+                    1.0
+                    / max(
+                        0.05,
+                        float(cat_weights.get(itm.category.name if itm.category else "Unknown", 0.5)),
+                    )
+                )
+            ),
+            reverse=True,
+        )
 
         t1_pct = float(tier_configs.get("tier_1_best_sellers", {}).get("percentage_of_catalog", 0.01))
         t2_pct = float(tier_configs.get("tier_2_steady_sellers", {}).get("percentage_of_catalog", 0.09))
@@ -477,9 +519,19 @@ def generate_dataset_pipeline(config_override: dict = None, seed: int = None, co
                 return
 
             chunk_len = len(chunk_orders)
+            desired_dates = [o.ordered_date for o in chunk_orders]
             Order.objects.bulk_create(chunk_orders, batch_size=500)
 
             inserted_orders = list(Order.objects.order_by('-id')[:chunk_len][::-1])
+
+            # Backfill start_date == ordered_date (auto_now_add overwrites start_date during insert)
+            orders_to_backfill = []
+            for idx, order in enumerate(inserted_orders):
+                if idx < len(desired_dates) and desired_dates[idx] is not None:
+                    order.start_date = desired_dates[idx]
+                    orders_to_backfill.append(order)
+            if orders_to_backfill:
+                Order.objects.bulk_update(orders_to_backfill, ['start_date'], batch_size=500)
 
             chunk_order_item_objs = []
             for idx, order in enumerate(inserted_orders):
@@ -561,16 +613,11 @@ def generate_dataset_pipeline(config_override: dict = None, seed: int = None, co
                 discount = 0.0
                 discount_code = None
                 if random.random() < 0.2:
-                    discount_code = random.choice(['DESC10', 'PROMO10', 'OFF500', 'DISCOUNT'])
+                    discount_code = random.choice(['DESC10', 'PROMO10', 'OFF10'])
                     if discount_code in ['DESC10', 'PROMO10']:
                         discount = round(subtotal * 0.10, 2)
-                    elif discount_code == 'OFF500':
-                        if subtotal >= 1000.0:
-                            discount = 500.00
-                        else:
-                            discount = round(subtotal * 0.20, 2)
                     else:
-                        discount = round(min(500.0, subtotal * 0.25), 2)
+                        discount = round(min(10.00, subtotal * 0.20 if subtotal < 25.00 else 10.00), 2)
 
                 shipping_cost = float(
                     settings.INTERNATIONAL_SHIPPING_COST if is_intl else settings.DOMESTIC_SHIPPING_COST

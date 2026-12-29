@@ -101,7 +101,9 @@ class Order(models.Model):
         subtotal = self.get_items_subtotal()
         if self.discount_code in ['DESC10', 'PROMO10']:
             self.discount = (subtotal * Decimal('0.10')).quantize(Decimal('0.01'))
-        elif self.discount_code in ['OFF500', 'DESCUENTO']:
+        elif self.discount_code in ['OFF10', 'DESCUENTO']:
+            self.discount = min(Decimal('10.00'), subtotal)
+        elif self.discount_code == 'OFF500':
             self.discount = min(Decimal('500.00'), subtotal)
         return self.discount
 

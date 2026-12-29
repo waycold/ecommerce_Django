@@ -1,6 +1,7 @@
-import os
 import json
+import os
 import random
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 
@@ -28,6 +29,30 @@ CATEGORIES = [
     "Patio_Lawn_and_Garden", "Pet_Supplies", "Software", "Sports_and_Outdoors", "Subscription_Boxes",
     "Tools_and_Home_Improvement", "Toys_and_Games", "Video_Games"
 ]
+
+
+_PRICE_NUMBER_RE = re.compile(r'\d+(?:,\d{3})*(?:\.\d+)?')
+
+
+def parse_price(price_raw):
+    """
+    Parse a numeric USD price from raw Amazon metadata values, including range
+    strings like '$12.99 - $24.99' and thousands separators like '$1,249.50'.
+    Returns a positive float or None when missing/unparseable.
+    """
+    if price_raw is None:
+        return None
+    raw_str = str(price_raw).strip()
+    if not raw_str or raw_str.lower() == 'none':
+        return None
+    match = _PRICE_NUMBER_RE.search(raw_str)
+    if not match:
+        return None
+    try:
+        value = float(match.group(0).replace(',', ''))
+    except ValueError:
+        return None
+    return value if value > 0 else None
 
 
 def clean_brand(store):
@@ -61,15 +86,8 @@ def fetch_category_data(category_name, limit_meta=65, limit_reviews=100):
             trust_remote_code=True
         )
         for item in meta_ds.take(limit_meta):
-            # Parse price field
-            price_raw = item.get("price")
-            price = None
-            if price_raw and price_raw != "None":
-                try:
-                    price_cleaned = "".join(c for c in str(price_raw) if c.isdigit() or c == ".")
-                    price = float(price_cleaned)
-                except ValueError:
-                    price = None
+            # Parse price field (handles range strings and thousands separators)
+            price = parse_price(item.get("price"))
 
             # Get description
             desc_list = item.get("description", [])

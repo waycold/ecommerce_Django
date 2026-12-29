@@ -197,6 +197,6 @@ JWT_SECRET_KEY = os.environ.get(
     config('JWT_SECRET_KEY', default=SECRET_KEY)
 )
 
-# --- Shipping Costs ---
-DOMESTIC_SHIPPING_COST = Decimal('500.00')
-INTERNATIONAL_SHIPPING_COST = Decimal('2500.00')
+# --- Shipping Costs (USD) ---
+DOMESTIC_SHIPPING_COST = Decimal('9.99')
+INTERNATIONAL_SHIPPING_COST = Decimal('29.99')

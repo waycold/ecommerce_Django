@@ -18,6 +18,12 @@ class Command(BaseCommand):
             help='Specify a seed for reproducible generation'
         )
         parser.add_argument(
+            '--users',
+            type=int,
+            default=None,
+            help='Override number of synthetic users to generate (overrides weights_config.json)'
+        )
+        parser.add_argument(
             '--noinput', '--force',
             action='store_true',
             dest='noinput',
@@ -32,6 +38,7 @@ class Command(BaseCommand):
         seed = kwargs.get('seed')
         if seed is None:
             seed = random.randint(1, 1000000)
+        num_users = kwargs.get('users')
 
         if not kwargs.get('noinput') and not self._confirm_destructive_purge():
             return
@@ -39,8 +46,9 @@ class Command(BaseCommand):
         def console_log(msg):
             self.stdout.write(self.style.SUCCESS(msg))
 
-        self.stdout.write(self.style.SUCCESS(f"Initiating dataset generation (Seed: {seed})..."))
-        generate_dataset_pipeline(seed=seed, console_callback=console_log)
+        users_note = f", Users: {num_users}" if num_users is not None else ""
+        self.stdout.write(self.style.SUCCESS(f"Initiating dataset generation (Seed: {seed}{users_note})..."))
+        generate_dataset_pipeline(seed=seed, num_users=num_users, console_callback=console_log)
         self.stdout.write(self.style.SUCCESS("Successfully completed data generation!"))
 
     def _confirm_destructive_purge(self) -> bool:
