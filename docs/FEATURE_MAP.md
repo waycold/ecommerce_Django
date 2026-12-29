@@ -8,7 +8,7 @@ Authoritative route-to-code mapping for `ecommerce_Django`, verified against `co
 
 | Route | Namespace / Name | View | Auth | Template / Assets | Tests |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `/` (also `/catalog/`) | `catalog:home` / `product:home` | `apps.catalog.views.HomeView` | Public | `templates/home.html` (`base.html`, Bootstrap/MDB, `chat-widget.js`) | `apps/catalog/tests.py`, `tests/test_frontend_reforms.py` |
+| `/` (also `/catalog/`) | `catalog:home` / `product:home` | `apps.catalog.views.HomeView` | Public | `templates/home.html` (`base.html`, Bootstrap/MDB, hosted `chat-widget.js`) | `apps/catalog/tests.py`, `tests/test_frontend_reforms.py` |
 | `/product/<slug>/` | `catalog:product` | `apps.catalog.views.ProductDetailView` | Public | `templates/product.html` | `tests/test_product_detail_view.py`, `apps/catalog/tests.py` |
 | `/create_product/` | `catalog:create_product` | `apps.catalog.views.create_product` | Superuser | `templates/create_product.html` (`admin_create-1.css`) | `tests/test_admin_form_error_rendering.py`, `apps/catalog/tests.py` |
 | `/edit_product/<slug>/` | `catalog:edit_product` | `apps.catalog.views.edit_product` | Superuser | `templates/edit_product.html` (`admin_create-1.css`) | `tests/test_admin_form_error_rendering.py`, `apps/catalog/tests.py` |
@@ -39,7 +39,7 @@ Authoritative route-to-code mapping for `ecommerce_Django`, verified against `co
 | `/analytics/api/scenario-baseline/` | `analytics:scenario_baseline` | `ScenarioBaselineView` | `scenario_service.get_scenario_baseline` | JSON | `apps/analytics/tests.py` |
 | `/analytics/api/scenario-export/excel/` | `analytics:scenario_export_excel` | `ScenarioExportExcelView` | `scenario_service.export_scenario_to_excel` | `.xlsx` download | `apps/analytics/tests.py` |
 | `/analytics/scenario-lab/export-pdf/` | `analytics:scenario_export_pdf` | `ScenarioExportPdfView` | `scenario_service.export_scenario_to_pdf` | `.pdf` download | `apps/analytics/tests.py` |
-| `/analytics/simulator/` | `analytics:simulator` | `SimulatorView` | `generator_service.get_simulator_config` | `templates/analytics/simulator.html` *(legacy Bootstrap 5 via `base_analytics.html`)* | `apps/analytics/tests.py` |
+| `/analytics/simulator/` | `analytics:simulator` | `SimulatorView` | `generator_service.get_simulator_config` | `templates/analytics/simulator.html` (`views/simulator.css`, `simulator.js`, `chartTheme.js`) | `apps/analytics/tests.py` |
 | `/analytics/chat/` | `analytics:ai_chat` | `AnalyticsChatView` | External AI Gateway (`chat-widget.js` / SSE) | `templates/analytics/ai_chat.html` (`views/ai_chat.css`) | `tests/test_analytics_chat.py`, `tests/test_chat_widget_integration.py` |
 | `/analytics/export/excel/` | `analytics:export_excel` | `ExportSalesExcelView` | `etl_service.export_sales_to_excel` | `.xlsx` download | `apps/analytics/tests.py` |
 | `/analytics/api/simulator-config/` | `analytics:simulator_config` | `SimulatorConfigView` | `generator_service.get_simulator_config`, `save_simulator_config` | JSON (`GET`/`POST`) | `apps/analytics/tests.py` |

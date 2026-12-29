@@ -1,11 +1,6 @@
 ---
 trigger: glob
-globs:
-  - "templates/analytics/**/*.html"
-  - "static/css/**/*.css"
-  - "static/js/chartTheme.js"
-  - "static/js/analytics_dashboard.js"
-  - "static/js/scenario_lab.js"
+globs: "templates/analytics/**/*.html, static/css/**/*.css, static/js/chartTheme.js, static/js/analytics_dashboard.js, static/js/scenario_lab.js"
 ---
 
 # Analytics UI — Vanilla Design System Rules

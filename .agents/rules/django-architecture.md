@@ -1,9 +1,6 @@
 ---
 trigger: glob
-globs:
-  - "apps/**/*.py"
-  - "config/**/*.py"
-  - "tests/**/*.py"
+globs: "apps/**/*.py, config/**/*.py, tests/**/*.py"
 ---
 
 # Django Architecture Invariants
