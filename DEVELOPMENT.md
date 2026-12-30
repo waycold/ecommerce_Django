@@ -215,33 +215,58 @@ Live engineering status, active issues, and cross-repository orientation for `ec
   - **Browser verification:** Verified on an isolated SQLite fixture at `1440×900` and `390×844`;
     minor headless-webview quirk noted where native `<select>` renders a caret below the box
     despite `appearance: none` and 0 `.caret` DOM nodes.
+- **Synthetic Data Simulator P0/P1 Hardening Pass** (`apps/analytics/services/generator_service.py`,
+  `apps/analytics/data_ingestion.py`, `apps/analytics/views.py`, `apps/analytics/tests.py`):
+  - **Production guardrail & RBAC:** Blocked destructive dataset regeneration in production unless
+    `ALLOW_PROD_SIMULATOR=true` (case-insensitive) via `is_simulator_execution_allowed()` (raising
+    `PermissionError` / returning HTTP `403`); restricted `POST /analytics/api/simulator-config/`
+    and `POST /analytics/api/generate-dataset/` to `is_superuser` (`403` for non-superusers).
+  - **Full transactional atomicity & `bulk_create` PKs:** Wrapped database purge and full
+    regeneration inside a single `transaction.atomic()` block (all-or-nothing rollback on failure),
+    consuming PKs returned directly by `Order.objects.bulk_create()` in `flush_order_chunk()`, and
+    invalidating dashboard caches only after commit.
+  - **Order, cart, active-item & stock invariants:** Enforced at most one `PENDING` cart per user
+    (`ordered_date=None`, historical `start_date` preserved), sequential weighted sampling without
+    replacement (`_weighted_sample_without_replacement`) to prevent duplicate `(order, item)` rows,
+    sellable pool restricted to `is_active=True` items, stock decremented exclusively by
+    `PAID`/`SHIPPED`/`DELIVERED` orders, and `OFF10` discount parity (`min(10.00, subtotal)`) with
+    `Order.recalculate_discount()`.
+  - **Step 3c N+1 fix:** Preloaded `Item.objects.select_related('category', 'brand')` before
+    seeding `EmbeddingSyncTask` rows, eliminating per-item `Brand` queries in `build_embedding_text`
+    (covered by `test_h04_no_n_plus_one_brand_queries_in_step_3c`; resolved prior Stage-B backlog `#1`).
+  - **Reproducibility & config/cache safety:** Replaced process-global RNG calls with isolated
+    `random.Random(seed)` + deterministic multi-locale Faker proxy + optional `reference_date`;
+    added strict server-side `validate_simulator_config()` / `_merge_and_validate_config()`
+    (HTTP `400` on malformed or out-of-bounds payloads without corrupting `weights_config.json`);
+    and guarded `get_amazon_data()` in `data_ingestion.py` against creating or overwriting
+    `amazon_ingest_cache.json` when 0 products are ingested.
+  - **Distributed lock & status:** Replaced process-local state with multi-worker-safe Django
+    cache locking and progress tracking (`SIMULATOR_LOCK_KEY`, `SIMULATOR_STATUS_KEY`), returning
+    HTTP `409 Conflict` on concurrent runs and releasing locks in `finally` on both success and
+    failure.
+  - **Verification:** Full test suite verified at `410 passed, 9 subtests passed`
+    (`.\venv\Scripts\python.exe -m pytest -q`), `ruff check` on modified analytics/test files
+    (`All checks passed!`), and `manage.py check` (`System check identified no issues (0 silenced).`).
 
 ## Prioritized Stage-B Backlog
 
-1. **P1 — Fix N+1 Query in `generate_data` Step `3c` (`EmbeddingSyncTask` seeding):**
-   `apps/analytics/services/generator_service.py` line 298 loads `items_db` with
-   `Item.objects.select_related('category').order_by('id')` (missing `'brand'`), while
-   `build_embedding_text(item)` (`apps/catalog/models.py` line 46) accesses `item.brand.name`
-   for every item—triggering ~2,000+ sequential `SELECT` round-trips against remote Neon
-   PostgreSQL (observed stalling for 7+ minutes). Fix: change to
-   `select_related('category', 'brand')`.
-2. **P1 — Resolve `revenue` Naming Contract** across `kpi_service.py` (*Order Revenue*) vs.
+1. **P1 — Resolve `revenue` Naming Contract** across `kpi_service.py` (*Order Revenue*) vs.
    `query_engine_service.py` / `margins_service.py` (*Product Revenue*) in coordination with
    `Chatbot-Engine-Gateway`.
-3. **P1 — Per-Product Sales Ranking (`hallazgo-D`):** Add `"product"` dimension support on
+2. **P1 — Per-Product Sales Ranking (`hallazgo-D`):** Add `"product"` dimension support on
    `/api/v1/internal/analytics/query/` or `sort_by` (`units`/`revenue`) on
    `/api/v1/internal/analytics/margins/` for best-seller queries without raw SQL fallback.
-4. **P2 — Remove Legacy Bootstrap 5 from `base_analytics.html`:** `simulator.html` is migrated
+3. **P2 — Remove Legacy Bootstrap 5 from `base_analytics.html`:** `simulator.html` is migrated
    onto the Vanilla charcoal design system (working tree); retain Bootstrap 5 in
    `templates/analytics/base_analytics.html` until `ai_chat.html` finishes migrating.
-5. **P2 — Dead Code & Duplicate Cleanup:**
+4. **P2 — Dead Code & Duplicate Cleanup:**
    - Remove shadowed `apps/analytics/services.py` (package `apps/analytics/services/` wins).
    - Remove 12 unused duplicate templates under `templates/catalog/` and `templates/orders/`, plus
      legacy `templates/analytics/forecast.html`.
    - Remove or wire unused CBVs (`CreateProductView`, `EditProductView`, `AboutView`,
      `ProfileView`, `EditProfileView`).
    - Rename Spanish route/view `agregar_imagen` (`apps/orders/urls.py`) with redirect/test update.
-6. **P3 — Incremental Ruff Debt Cleanup:** Address baseline findings surfaced by `ruff check`
+5. **P3 — Incremental Ruff Debt Cleanup:** Address baseline findings surfaced by `ruff check`
    module-by-module alongside feature work (never via blind repo-wide formatting).
 
 ## Shared Contracts with `Chatbot-Engine-Gateway`

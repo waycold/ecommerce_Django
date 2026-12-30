@@ -42,8 +42,8 @@ Authoritative route-to-code mapping for `ecommerce_Django`, verified against `co
 | `/analytics/simulator/` | `analytics:simulator` | `SimulatorView` | `generator_service.get_simulator_config` | `templates/analytics/simulator.html` (`views/simulator.css`, `simulator.js`, `chartTheme.js`) | `apps/analytics/tests.py` |
 | `/analytics/chat/` | `analytics:ai_chat` | `AnalyticsChatView` | External AI Gateway (`chat-widget.js` / SSE) | `templates/analytics/ai_chat.html` (`views/ai_chat.css`) | `tests/test_analytics_chat.py`, `tests/test_chat_widget_integration.py` |
 | `/analytics/export/excel/` | `analytics:export_excel` | `ExportSalesExcelView` | `etl_service.export_sales_to_excel` | `.xlsx` download | `apps/analytics/tests.py` |
-| `/analytics/api/simulator-config/` | `analytics:simulator_config` | `SimulatorConfigView` | `generator_service.get_simulator_config`, `save_simulator_config` | JSON (`GET`/`POST`) | `apps/analytics/tests.py` |
-| `/analytics/api/generate-dataset/` | `analytics:generate_dataset` | `GenerateDatasetView` | `generator_service.start_async_dataset_generation` | JSON (`POST`) | `apps/analytics/tests.py`, `tests/test_generate_data_guardrail.py` |
+| `/analytics/api/simulator-config/` | `analytics:simulator_config` | `SimulatorConfigView` | `generator_service.get_simulator_config`, `save_simulator_config` | JSON (`GET`: staff; `POST`: `is_superuser` only) | `apps/analytics/tests.py` |
+| `/analytics/api/generate-dataset/` | `analytics:generate_dataset` | `GenerateDatasetView` | `generator_service.start_async_dataset_generation` | JSON (`POST`: `is_superuser` only; requires `ALLOW_PROD_SIMULATOR=true` in production) | `apps/analytics/tests.py`, `tests/test_generate_data_guardrail.py` |
 | `/analytics/api/generation-progress/` | `analytics:generation_progress` | `GenerationProgressView` | `generator_service.get_generation_progress` | JSON (`GET`) | `apps/analytics/tests.py` |
 | `/analytics/api/product-performance/<int:item_id>/` | `analytics:product_performance` | `ProductPerformanceView` | `kpi_service.get_product_performance_series` | JSON (`GET`) | `apps/analytics/tests.py` |
 
