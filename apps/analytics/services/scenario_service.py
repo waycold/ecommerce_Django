@@ -42,6 +42,7 @@ from apps.analytics.services.kpi_service import (
     _shift_months,
     _to_local_dt,
 )
+from apps.catalog.models import Item
 from apps.orders.models import Order, OrderItem, OrderStatus
 
 
@@ -179,6 +180,7 @@ def get_scenario_baseline(scope='all', period='12m', use_cache=True) -> dict:
     scope_options = [
         {'value': 'all', 'label': 'All Store'},
         {'value': 'stars', 'label': 'Star Products (Top 20% Revenue)'},
+        {'value': 'high_margin', 'label': 'High-Margin SKUs (>45%)'},
     ] + [{'value': lbl, 'label': lbl} for lbl in sorted_category_labels]
 
     # Compute Star Products (Top 20% cumulative revenue cohort) for the active period.
@@ -199,6 +201,14 @@ def get_scenario_baseline(scope='all', period='12m', use_cache=True) -> dict:
                 break
     star_products_count = len(star_item_ids)
 
+    # High-Margin SKUs: catalog items where (price - cost) / price > 45%.
+    # Evaluated with exact Decimal cross-multiplication to avoid SQLite binary-float drift at 45.0%.
+    high_margin_item_ids = [
+        item_id
+        for item_id, price, cost in Item.objects.filter(price__gt=0).values_list('id', 'price', 'cost')
+        if price and cost is not None and (price - cost) * 100 > price * 45
+    ]
+
     # Resolve incoming scope selection.
     incoming_scope = (scope or 'all').strip()
     incoming_lower = incoming_scope.lower()
@@ -209,6 +219,10 @@ def get_scenario_baseline(scope='all', period='12m', use_cache=True) -> dict:
         active_scope = 'stars'
         active_scope_label = 'Star Products (Top 20% Revenue)'
         scoped_items_qs = period_items_qs.filter(item_id__in=star_item_ids)
+    elif incoming_lower == 'high_margin':
+        active_scope = 'high_margin'
+        active_scope_label = 'High-Margin SKUs (>45%)'
+        scoped_items_qs = period_items_qs.filter(item_id__in=high_margin_item_ids)
     elif incoming_lower in lower_cat_lookup:
         matched_label = lower_cat_lookup[incoming_lower]
         active_scope = matched_label
@@ -267,6 +281,8 @@ def get_scenario_baseline(scope='all', period='12m', use_cache=True) -> dict:
     else:
         if active_scope == 'stars':
             scope_filter_q = Q(items__item_id__in=star_item_ids)
+        elif active_scope == 'high_margin':
+            scope_filter_q = Q(items__item_id__in=high_margin_item_ids)
         else:
             scope_filter_q = _build_category_q(
                 list(category_raw_map[active_scope]),
@@ -316,6 +332,11 @@ def get_scenario_baseline(scope='all', period='12m', use_cache=True) -> dict:
 
     if active_scope == 'stars':
         pending_items_qs = pending_items_qs.filter(item_id__in=star_item_ids)
+        pending_orders_qs = pending_orders_qs.filter(
+            id__in=pending_items_qs.values_list('order_id', flat=True).distinct()
+        )
+    elif active_scope == 'high_margin':
+        pending_items_qs = pending_items_qs.filter(item_id__in=high_margin_item_ids)
         pending_orders_qs = pending_orders_qs.filter(
             id__in=pending_items_qs.values_list('order_id', flat=True).distinct()
         )
@@ -514,8 +535,8 @@ def _extract_lever_rows(assumptions: dict) -> list[tuple[str, float]]:
         ('Price / Promo Adjustment', _safe_float(a.get('price', 0.0))),
         ('Expected Volume Impact', _safe_float(a.get('volume', 0.0))),
         ('Supplier COGS', _safe_float(a.get('cogs', 0.0))),
-        ('Domestic Shipping', _safe_float(a.get('domestic_shipping', a.get('dom_shipping', 0.0)))),
-        ('International Shipping', _safe_float(a.get('international_shipping', a.get('intl_shipping', 0.0)))),
+        ('Domestic Carrier Cost', _safe_float(a.get('domestic_shipping', a.get('dom_shipping', 0.0)))),
+        ('International Carrier Cost', _safe_float(a.get('international_shipping', a.get('intl_shipping', 0.0)))),
         ('Checkout Recovery', _safe_float(a.get('recovery', 0.0))),
         ('First-Time Buyer Repeat Lift', _safe_float(a.get('repeat', 0.0))),
     ]
@@ -729,8 +750,8 @@ def export_scenario_to_excel(payload: dict) -> HttpResponse:
     pnl_rows = [
         ('Net Revenue', base_pnl['revenue'], sim_pnl['revenue'], 'currency', False),
         ('COGS', base_pnl['cogs'], sim_pnl['cogs'], 'currency', False),
-        ('Domestic Shipping', base_pnl['domestic_shipping'], sim_pnl['domestic_shipping'], 'currency', False),
-        ('International Shipping', base_pnl['international_shipping'], sim_pnl['international_shipping'], 'currency', False),
+        ('Domestic Carrier Cost', base_pnl['domestic_shipping'], sim_pnl['domestic_shipping'], 'currency', False),
+        ('International Carrier Cost', base_pnl['international_shipping'], sim_pnl['international_shipping'], 'currency', False),
         ('Contribution Profit', base_pnl['contribution_profit'], sim_pnl['contribution_profit'], 'currency', True),
         ('Contribution Margin (%)', base_pnl['contribution_margin_pct'], sim_pnl['contribution_margin_pct'], 'margin_pct', False),
     ]
@@ -834,8 +855,8 @@ def export_scenario_to_excel(payload: dict) -> HttpResponse:
             'Price %',
             'Volume %',
             'COGS %',
-            'Dom. Ship %',
-            'Intl. Ship %',
+            'Dom. Carrier %',
+            'Intl. Carrier %',
             'Recovery %',
             'Repeat %',
         ]
@@ -1338,7 +1359,7 @@ def export_scenario_to_pdf(payload: dict) -> HttpResponse:
 
     pdf.setFillColor(c_secondary)
     pdf.setFont('Helvetica', 8.0)
-    pdf.drawString(margin_x, page_h - 65, 'Option A Accounting  |  Contribution Profit = Net Revenue - COGS - Shipping')
+    pdf.drawString(margin_x, page_h - 65, 'Option A Accounting  |  Contribution Profit = Net Revenue - COGS - Carrier Cost')
 
     meta_x_lbl = page_w - margin_x - 165
     meta_x_val = page_w - margin_x
@@ -1438,14 +1459,14 @@ def export_scenario_to_pdf(payload: dict) -> HttpResponse:
             _delta_pct_str(base_pnl['cogs'], sim_pnl['cogs']),
         ],
         [
-            'Domestic Shipping',
+            'Domestic Carrier Cost',
             _fmt_currency(base_pnl['domestic_shipping']),
             _fmt_currency(sim_pnl['domestic_shipping']),
             _fmt_currency(sim_pnl['domestic_shipping'] - base_pnl['domestic_shipping'], show_sign=True),
             _delta_pct_str(base_pnl['domestic_shipping'], sim_pnl['domestic_shipping']),
         ],
         [
-            'International Shipping',
+            'International Carrier Cost',
             _fmt_currency(base_pnl['international_shipping']),
             _fmt_currency(sim_pnl['international_shipping']),
             _fmt_currency(sim_pnl['international_shipping'] - base_pnl['international_shipping'], show_sign=True),
@@ -1646,7 +1667,7 @@ def export_scenario_to_pdf(payload: dict) -> HttpResponse:
 
     pdf.setFillColor(c_muted)
     pdf.setFont('Helvetica', 6.8)
-    pdf.drawString(margin_x, footer_y - 12, 'Generated by Scenario Lab  |  Option A: Contribution Profit = Net Revenue - COGS - Domestic & Intl. Shipping')
+    pdf.drawString(margin_x, footer_y - 12, 'Generated by Scenario Lab  |  Option A: Contribution Profit = Net Revenue - COGS - Carrier Cost')
     pdf.drawRightString(page_w - margin_x, footer_y - 12, f'Exported {export_date}  |  Page 1 of 1')
 
     pdf.showPage()

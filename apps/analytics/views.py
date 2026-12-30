@@ -5,34 +5,35 @@ Web Presentation Layer & API Endpoints for the Analytics module.
 Contains distinct views for Dashboard, Scenario Lab, Data Simulator, and AI Chat Assistant.
 """
 
-from collections import Counter
 import json
 import os
-from django.db.models import Count
-from django.views import View
-from django.shortcuts import render
-from django.http import JsonResponse, HttpResponseBadRequest
-from django.utils.decorators import method_decorator
-from django.contrib.admin.views.decorators import staff_member_required
+from collections import Counter
 
-from apps.catalog.models import Category
+from django.contrib.admin.views.decorators import staff_member_required
+from django.db.models import Count
+from django.http import JsonResponse
+from django.shortcuts import render
+from django.utils.decorators import method_decorator
+from django.views import View
+
 from apps.analytics.services import (
-    get_dashboard_kpis,
-    get_product_performance_series,
     export_sales_to_excel,
-    get_forecast_data,
-    get_scenario_baseline,
     export_scenario_to_excel,
     export_scenario_to_pdf,
+    get_dashboard_kpis,
+    get_generation_progress,
+    get_product_performance_series,
+    get_scenario_baseline,
     get_simulator_config,
+    is_simulator_execution_allowed,
     save_simulator_config,
     start_async_dataset_generation,
-    get_generation_progress,
 )
 from apps.analytics.services.kpi_service import (
     CATEGORICAL_PALETTE,
     _clean_category_label,
 )
+from apps.catalog.models import Category
 
 
 @method_decorator(staff_member_required(login_url='login'), name='dispatch')
@@ -212,11 +213,12 @@ def _get_populated_category_counts():
     return []
 
 
-def get_simulator_spotlight_categories(limit: int = 6):
+def get_simulator_spotlight_categories(limit: int = None):
     """
-    Select the Top N populated categories for the Synthetic Data Simulator UI,
-    ordered by configured weight then product count, using tokens.css colors.
-    Excludes unpopulated categories such as missing Beauty_and_Personal_Care.
+    Select populated categories for the Synthetic Data Simulator UI, ordered by
+    configured weight desc, product count desc, and name asc, using tokens.css
+    colors. Excludes unpopulated categories such as missing
+    Beauty_and_Personal_Care. Pass limit=None to return all populated categories.
     """
     sim_config = get_simulator_config()
     cat_weights = sim_config.get('category_weights', {})
@@ -226,9 +228,9 @@ def get_simulator_spotlight_categories(limit: int = 6):
         populated,
         key=lambda row: (-float(cat_weights.get(row[0], 0.5)), -int(row[1]), row[0]),
     )
-    top = ranked[:limit]
+    selected = ranked if limit is None else ranked[:limit]
     spotlight = []
-    for idx, (cat_key, product_count) in enumerate(top):
+    for idx, (cat_key, product_count) in enumerate(selected):
         weight = float(cat_weights.get(cat_key, 0.5))
         weight = max(0.1, min(2.0, round(weight, 1)))
         spotlight.append({
@@ -252,8 +254,8 @@ class SimulatorView(View):
     def get(self, request):
         sim_config = get_simulator_config()
         populated_counts = _get_populated_category_counts()
-        spotlight_categories = get_simulator_spotlight_categories(limit=6)
-        other_categories_count = max(0, len(populated_counts) - len(spotlight_categories))
+        spotlight_categories = get_simulator_spotlight_categories(limit=None)
+        other_categories_count = 0
         context = {
             'simulator_config': sim_config,
             'simulator_config_json': json.dumps(sim_config),
@@ -290,16 +292,24 @@ class ExportSalesExcelView(View):
 class SimulatorConfigView(View):
     """
     API endpoint for getting and updating dataset generation configuration weights.
+    Modifying simulator configuration requires superuser privileges.
     """
     def get(self, request):
         config = get_simulator_config()
         return JsonResponse(config)
 
     def post(self, request):
+        if not request.user.is_superuser:
+            return JsonResponse(
+                {'status': 'error', 'message': 'Superuser privileges are required to modify simulator configuration.'},
+                status=403,
+            )
         try:
             body = json.loads(request.body.decode('utf-8'))
             updated = save_simulator_config(body)
             return JsonResponse({'status': 'success', 'config': updated})
+        except (ValueError, TypeError, UnicodeDecodeError) as e:
+            return JsonResponse({'status': 'error', 'message': str(e)}, status=400)
         except Exception as e:
             return JsonResponse({'status': 'error', 'message': str(e)}, status=400)
 
@@ -308,23 +318,48 @@ class SimulatorConfigView(View):
 class GenerateDatasetView(View):
     """
     API endpoint for initiating asynchronous dataset generation with slider parameters.
+    Requires superuser privileges and blocks production runs unless ALLOW_PROD_SIMULATOR=true.
     """
     def post(self, request):
+        if not request.user.is_superuser:
+            return JsonResponse(
+                {'status': 'error', 'message': 'Superuser privileges are required to regenerate the dataset.'},
+                status=403,
+            )
+        if not is_simulator_execution_allowed():
+            return JsonResponse(
+                {
+                    'status': 'error',
+                    'message': (
+                        'Synthetic dataset regeneration is disabled in production. '
+                        'Set ALLOW_PROD_SIMULATOR=true to allow destructive regeneration.'
+                    ),
+                },
+                status=403,
+            )
         try:
             body = json.loads(request.body.decode('utf-8')) if request.body else {}
+            if not isinstance(body, dict):
+                return JsonResponse({'status': 'error', 'message': 'Expected JSON object payload.'}, status=400)
             config = body.get('config')
             seed = body.get('seed')
             if seed is not None:
+                if isinstance(seed, bool):
+                    return JsonResponse({'status': 'error', 'message': 'seed must be an integer.'}, status=400)
                 try:
                     seed = int(seed)
-                except ValueError:
-                    seed = None
+                except (ValueError, TypeError):
+                    return JsonResponse({'status': 'error', 'message': 'seed must be an integer.'}, status=400)
 
             started = start_async_dataset_generation(config_override=config, seed=seed)
             if started:
                 return JsonResponse({'status': 'started', 'message': 'Dataset generation engine initiated.'})
             else:
                 return JsonResponse({'status': 'running', 'message': 'Dataset generation is already in progress.'}, status=409)
+        except PermissionError as e:
+            return JsonResponse({'status': 'error', 'message': str(e)}, status=403)
+        except (ValueError, TypeError, UnicodeDecodeError) as e:
+            return JsonResponse({'status': 'error', 'message': str(e)}, status=400)
         except Exception as e:
             return JsonResponse({'status': 'error', 'message': str(e)}, status=400)
 

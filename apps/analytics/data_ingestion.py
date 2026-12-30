@@ -1,6 +1,5 @@
 import json
 import os
-import random
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -18,6 +17,8 @@ HF_DATASET_NAME = "McAuley-Lab/Amazon-Reviews-2023"
 # generated a cache under the old shape (missing "details"/"features"), and we
 # don't want a stale cache to silently pass incomplete data downstream.
 CACHE_SCHEMA_VERSION = 2
+
+PLACEHOLDER_TITLES = {'', 'no title', 'untitled', 'untitled product', 'none', 'n/a'}
 
 # List of the 33 Hugging Face configurations corresponding to the categories
 CATEGORIES = [
@@ -86,6 +87,10 @@ def fetch_category_data(category_name, limit_meta=65, limit_reviews=100):
             trust_remote_code=True
         )
         for item in meta_ds.take(limit_meta):
+            raw_title = (item.get("title") or "").strip()
+            if raw_title.lower() in PLACEHOLDER_TITLES:
+                continue
+
             # Parse price field (handles range strings and thousands separators)
             price = parse_price(item.get("price"))
 
@@ -116,7 +121,7 @@ def fetch_category_data(category_name, limit_meta=65, limit_reviews=100):
 
             meta_items.append({
                 "parent_asin": item.get("parent_asin"),
-                "title": item.get("title", "No Title"),
+                "title": raw_title,
                 "brand": clean_brand(item.get("store")),
                 # Item.description is a TextField (MaxLengthValidator(4000)) as
                 # of Phase 1 -- no need to needlessly clip real content to 300
@@ -195,7 +200,7 @@ def get_amazon_data(cache_dir, limit_meta=65, limit_reviews=100):
 
     for path in alt_cache_paths:
         if os.path.exists(path):
-            with open(path, "r", encoding="utf-8") as f:
+            with open(path, encoding="utf-8") as f:
                 cached = json.load(f)
             if cached.get("schema_version") == CACHE_SCHEMA_VERSION:
                 print(f"Loading Amazon Reviews 2023 from local cache: {path}")
@@ -229,6 +234,14 @@ def get_amazon_data(cache_dir, limit_meta=65, limit_reviews=100):
         "products": all_products,
         "reviews": all_reviews
     }
+
+    # Guard against persisting an empty cache when remote streaming fails
+    if len(all_products) == 0:
+        print(
+            "[Warning] Ingestion returned 0 products; "
+            "refusing to create or overwrite amazon_ingest_cache.json."
+        )
+        return data
 
     # Save cache
     os.makedirs(cache_dir, exist_ok=True)

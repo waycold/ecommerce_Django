@@ -14,14 +14,18 @@ import re
 from django.conf import settings
 from django.core.cache import cache
 from django.db.models import Sum, Count, F, Max, Q, DecimalField, ExpressionWrapper
-from django.db.models.functions import Coalesce, TruncDate, TruncMonth
+from django.db.models.functions import Coalesce, Lower, Trim, TruncDate, TruncMonth
 from django.utils import timezone
+from apps.analytics.data_ingestion import PLACEHOLDER_TITLES
 from apps.orders.models import Order, OrderItem, OrderStatus
 from apps.catalog.models import Item
 
 
 VALID_DATE_RANGES = {'latest', 'month', '30d', '6m', '1y', 'all', 'custom'}
-CATEGORICAL_PALETTE = ['#26A69A', '#E09F3E', '#34B37E', '#D96B78', '#7C8CE0', '#A584C8']
+CATEGORICAL_PALETTE = [
+    '#26A69A', '#E09F3E', '#34B37E', '#D96B78',
+    '#7C8CE0', '#A584C8', '#58B4D1', '#C78C5E',
+]
 CATEGORY_OTHER_COLOR = '#6E7385'
 MAX_PRODUCT_TAB_ROWS = 40
 DASHBOARD_CACHE_TTL = 120
@@ -736,9 +740,9 @@ def get_dashboard_kpis(
             }
 
     sorted_categories = sorted(merged_categories.values(), key=lambda x: x['revenue'], reverse=True)
-    if len(sorted_categories) > 6:
-        head = sorted_categories[:5]
-        tail = sorted_categories[5:]
+    if len(sorted_categories) > 9:
+        head = sorted_categories[:8]
+        tail = sorted_categories[8:]
         other_rev = sum(item['revenue'] for item in tail)
         other_raw_names = set()
         for tail_item in tail:
@@ -927,26 +931,44 @@ def get_dashboard_kpis(
         abandoned_carts_mom_pct = None
         abandonment_rate_delta_pp = None
 
-    # Aggregate ALL distinct products sold in current_items_qs (no early slice).
-    all_sold_qs = current_items_qs.values(
-        'item__id',
-        'item__title',
-        'item__category__name',
-        'item__price',
-    ).annotate(
-        total_units_sold=Sum('quantity'),
-        total_revenue_generated=Sum('subtotal'),
-        total_cost=Sum(cost_expr),
-        total_profit=Sum(profit_expr),
+    # Aggregate ALL distinct products sold in current_items_qs (no early slice),
+    # excluding blank or placeholder titles so garbage rows never surface.
+    all_sold_qs = (
+        current_items_qs.annotate(_norm_title=Lower(Trim('item__title')))
+        .exclude(Q(item__title__isnull=True) | Q(_norm_title__in=PLACEHOLDER_TITLES))
+        .values(
+            'item__id',
+            'item__title',
+            'item__category__name',
+            'item__price',
+            'item__cost',
+        )
+        .annotate(
+            total_units_sold=Sum('quantity'),
+            total_revenue_generated=Sum('subtotal'),
+            total_cost=Sum(cost_expr),
+            total_profit=Sum(profit_expr),
+        )
     )
 
     all_sold_products = []
     sold_by_item_id = {}
     for raw_row in all_sold_qs:
+        raw_title = (raw_row.get('item__title') or '').strip()
+        if raw_title.lower() in PLACEHOLDER_TITLES:
+            continue
         rev = float(raw_row.get('total_revenue_generated') or 0.0)
         cost = float(raw_row.get('total_cost') or 0.0)
         profit = float(raw_row.get('total_profit') or 0.0)
         price = round(float(raw_row.get('item__price') or 0.0), 2)
+        item_cost_val = float(raw_row.get('item__cost') or 0.0)
+        units_sold = int(raw_row.get('total_units_sold') or 0)
+        unit_cost = (
+            round(item_cost_val, 2)
+            if item_cost_val > 0
+            else (round(cost / units_sold, 2) if units_sold > 0 else 0.0)
+        )
+        unit_margin_pct = round(((price - unit_cost) / price) * 100, 1) if price > 0 else None
         category_label = _clean_category_label(raw_row.get('item__category__name'))
         product_row = {
             'item_id': raw_row['item__id'],
@@ -955,9 +977,11 @@ def get_dashboard_kpis(
             'item__category__name': raw_row.get('item__category__name'),
             'item__price': price,
             'price': price,
+            'unit_cost': unit_cost,
+            'unit_margin_pct': unit_margin_pct,
             'category_label': category_label,
             'category_color': category_color_map.get(category_label, CATEGORY_OTHER_COLOR),
-            'total_units_sold': int(raw_row.get('total_units_sold') or 0),
+            'total_units_sold': units_sold,
             'total_revenue_generated': round(rev, 2),
             'cost': round(cost, 2),
             'gross_profit': round(profit, 2),
@@ -967,7 +991,12 @@ def get_dashboard_kpis(
         sold_by_item_id[product_row['item_id']] = product_row
 
     # Fetch active catalog items once; reuse its count when no category filter is active.
-    active_items_qs = Item.objects.filter(is_active=True).select_related('category')
+    active_items_qs = (
+        Item.objects.filter(is_active=True)
+        .annotate(_norm_title=Lower(Trim('title')))
+        .exclude(Q(title__isnull=True) | Q(_norm_title__in=PLACEHOLDER_TITLES))
+        .select_related('category')
+    )
     if active_category is not None:
         total_catalog_skus = active_items_qs.count()
         active_items_qs = active_items_qs.filter(
@@ -1037,6 +1066,8 @@ def get_dashboard_kpis(
 
     slow_movers_pool = []
     for item in active_items_list:
+        if (item.title or '').strip().lower() in PLACEHOLDER_TITLES:
+            continue
         sold_entry = sold_by_item_id.get(item.id)
         if sold_entry is not None:
             slow_movers_pool.append(sold_entry)
@@ -1044,6 +1075,8 @@ def get_dashboard_kpis(
             raw_cat = item.category.name if item.category else None
             cat_label = _clean_category_label(raw_cat)
             price = round(float(item.price or 0.0), 2)
+            unit_cost = round(float(item.cost or 0.0), 2)
+            unit_margin_pct = round(((price - unit_cost) / price) * 100, 1) if price > 0 else None
             slow_movers_pool.append({
                 'item_id': item.id,
                 'item__id': item.id,
@@ -1051,6 +1084,8 @@ def get_dashboard_kpis(
                 'item__category__name': raw_cat,
                 'item__price': price,
                 'price': price,
+                'unit_cost': unit_cost,
+                'unit_margin_pct': unit_margin_pct,
                 'category_label': cat_label,
                 'category_color': category_color_map.get(cat_label, CATEGORY_OTHER_COLOR),
                 'total_units_sold': 0,
