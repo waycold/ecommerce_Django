@@ -21,9 +21,9 @@
         textSecondary: '#B4B4C0',
         textMuted: '#888896',
         sliderTrackFill: '#D4D4DC',
-        accentBrand: '#2E7D73',
-        accentBrandHover: '#389488',
-        accentBrandMuted: 'rgba(46, 125, 115, 0.16)',
+        accentBrand: '#F4F4F6',
+        accentBrandHover: '#FFFFFF',
+        accentBrandMuted: 'rgba(244, 244, 246, 0.14)',
         // Purposeful data colors
         revenue: '#26A69A',
         orders: '#E09F3E',
@@ -38,7 +38,7 @@
         semanticPositive: '#34B37E',
         semanticWarning: '#E09F3E',
         semanticNegative: '#E05260',
-        // 6-color categorical palette aligned with tokens.css
+        // 8-color categorical palette (Top 8 + Other) aligned with tokens.css
         categorical: [
             '#26A69A', // Sober Teal
             '#E09F3E', // Warm Amber
@@ -46,6 +46,8 @@
             '#D96B78', // Muted Coral
             '#7C8CE0', // Muted Periwinkle
             '#A584C8', // Desaturated Plum
+            '#58B4D1', // Soft Cyan
+            '#C78C5E', // Warm Terracotta
         ],
         catOther: '#6E7385',
         movingAvg: 'rgba(244, 244, 246, 0.45)',

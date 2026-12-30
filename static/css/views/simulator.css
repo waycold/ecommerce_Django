@@ -66,13 +66,6 @@
     color: var(--text-primary);
 }
 
-.sim-header__subtitle {
-    font-family: var(--font-sans);
-    font-size: 12.5px;
-    line-height: 1.4;
-    color: var(--text-secondary);
-}
-
 .sim-presets {
     display: flex;
     align-items: center;
@@ -334,7 +327,7 @@
 
 .sim-inline-io:focus-within {
     background-color: var(--bg-elevated);
-    box-shadow: 0 0 0 1px var(--accent-brand);
+    box-shadow: 0 0 0 1px var(--focus-ring);
 }
 
 .sim-inline-num {
@@ -422,7 +415,7 @@
 }
 
 .sim-view .range-slider:focus-visible {
-    box-shadow: 0 0 0 2px var(--accent-brand-muted);
+    box-shadow: 0 0 0 2px var(--focus-ring);
 }
 
 .sim-view .range-slider::-webkit-slider-runnable-track {
@@ -613,7 +606,7 @@
 }
 
 .sim-input-box:focus-within {
-    box-shadow: 0 0 0 1px var(--accent-brand);
+    box-shadow: 0 0 0 1px var(--focus-ring);
 }
 
 .sim-input-box input {
@@ -674,6 +667,93 @@
 /* ==========================================================================
    Section 3: Category Weights Card
    ========================================================================== */
+.sim-cat-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.sim-cat-search {
+    width: 190px;
+    max-width: 100%;
+    height: 30px;
+    padding: 0 10px;
+    border: none;
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-elevated);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    line-height: 1.2;
+    outline: none;
+    transition: background-color var(--ease-ui), box-shadow var(--ease-ui);
+}
+
+.sim-cat-search::placeholder {
+    color: var(--text-muted);
+}
+
+.sim-cat-search:focus {
+    background-color: var(--bg-active);
+    box-shadow: 0 0 0 1px var(--focus-ring);
+}
+
+.sim-cat-filter {
+    padding: 2px;
+}
+
+.sim-cat-filter .segmented-control__btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+    padding: 0 10px;
+    font-size: 11.5px;
+}
+
+.sim-cat-mod-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: var(--radius-full);
+    background-color: var(--bg-surface);
+    color: var(--text-primary);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+}
+
+.sim-cat-scroll {
+    max-height: 360px;
+    overflow-y: auto;
+    padding: 2px 6px 2px 0;
+    scrollbar-width: thin;
+    scrollbar-color: var(--bg-active) transparent;
+}
+
+.sim-cat-scroll::-webkit-scrollbar {
+    width: 6px;
+}
+
+.sim-cat-scroll::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.sim-cat-scroll::-webkit-scrollbar-thumb {
+    background-color: var(--bg-active);
+    border-radius: var(--radius-full);
+}
+
+.sim-cat-scroll::-webkit-scrollbar-thumb:hover {
+    background-color: #3A3A48;
+}
+
 .sim-cat-list {
     display: flex;
     flex-direction: column;
@@ -685,6 +765,11 @@
     grid-template-columns: minmax(160px, 195px) minmax(0, 1fr) auto auto;
     align-items: center;
     gap: 12px;
+}
+
+.sim-cat-row.is-modified .sim-cat-share-pill {
+    background-color: var(--bg-active);
+    color: var(--text-primary);
 }
 
 .sim-cat-identity {
@@ -701,12 +786,13 @@
     flex-shrink: 0;
 }
 
-.sim-cat-dot--0 { background-color: var(--cat-1); }
-.sim-cat-dot--1 { background-color: var(--cat-2); }
-.sim-cat-dot--2 { background-color: var(--cat-3); }
-.sim-cat-dot--3 { background-color: var(--cat-4); }
-.sim-cat-dot--4 { background-color: var(--cat-5); }
-.sim-cat-dot--5 { background-color: var(--cat-6); }
+.sim-cat-empty {
+    padding: 20px 8px;
+    text-align: center;
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    color: var(--text-muted);
+}
 
 .sim-cat-footnote {
     margin-top: 14px;
@@ -716,6 +802,12 @@
     font-size: 11.5px;
     line-height: 1.4;
     color: var(--text-muted);
+}
+
+.sim-cat-footnote:first-child {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: none;
 }
 
 .sim-cat-name {
@@ -946,26 +1038,27 @@
 
 .sim-actions .btn-ui--primary {
     width: 100%;
-    background-color: var(--accent-brand);
-    color: var(--text-primary);
+    background-color: var(--btn-primary-bg);
+    color: var(--btn-primary-text);
 }
 
 .sim-actions .btn-ui--primary:hover:not(:disabled) {
-    background-color: var(--accent-brand-hover);
-    color: var(--text-primary);
+    background-color: var(--btn-primary-hover);
+    color: var(--btn-primary-text);
 }
 
 .sim-view .btn-ui--primary:disabled,
 .sim-view .btn-ui--primary.is-disabled {
-    opacity: 0.55;
+    opacity: 0.45;
     cursor: not-allowed;
-    background-color: var(--accent-brand);
+    background-color: var(--btn-primary-bg);
+    color: var(--btn-primary-text);
 }
 
 /* Copyable CLI Command Block */
 .sim-cli-box {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
     gap: 10px;
     padding: 9px 10px 9px 12px;
@@ -974,12 +1067,14 @@
 }
 
 .sim-cli-code {
+    flex: 1 1 auto;
     font-family: var(--font-mono);
     font-size: 11.5px;
-    line-height: 1.4;
+    line-height: 1.45;
     color: var(--text-primary);
-    overflow-x: auto;
-    white-space: nowrap;
+    white-space: pre-wrap;
+    word-break: break-word;
+    overflow-x: hidden;
     min-width: 0;
 }
 
@@ -1123,14 +1218,14 @@
 }
 
 .sim-toast__link {
-    color: var(--data-revenue);
+    color: var(--text-primary);
     font-weight: 600;
     text-decoration: none;
     white-space: nowrap;
 }
 
 .sim-toast__link:hover {
-    color: var(--accent-brand-hover);
+    color: var(--btn-primary-hover);
     text-decoration: underline;
 }
 
@@ -1181,6 +1276,15 @@
     .sim-tier-grid,
     .sim-engine-grid {
         grid-template-columns: 1fr;
+    }
+
+    .sim-cat-toolbar {
+        width: 100%;
+    }
+
+    .sim-cat-search {
+        flex: 1 1 160px;
+        width: auto;
     }
 
     .sim-cat-row {

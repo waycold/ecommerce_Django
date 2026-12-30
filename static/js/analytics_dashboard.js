@@ -297,35 +297,33 @@
             return String(label || '').replace(/\*+$/, '').trim();
         }
 
-        function computeMovingAverage(values, windowSize, skipIndex) {
-            if (!Array.isArray(values) || values.length < windowSize) return null;
-            let completeCount = 0;
+        function computeMovingAverage(values, windowSize, partialIndex, projectedEndVal) {
+            if (!Array.isArray(values) || values.length === 0 || windowSize < 1) return null;
             const buffer = [];
             const output = [];
+            let validCount = 0;
 
             for (let i = 0; i < values.length; i += 1) {
-                if (skipIndex !== null && i === skipIndex) {
+                let rawVal = values[i];
+                if (partialIndex !== null && partialIndex !== undefined && i === partialIndex) {
+                    if (projectedEndVal !== null && projectedEndVal !== undefined && projectedEndVal !== '' && Number.isFinite(Number(projectedEndVal))) {
+                        rawVal = projectedEndVal;
+                    }
+                }
+                const num = (rawVal === null || rawVal === undefined || rawVal === '') ? NaN : Number(rawVal);
+                if (!Number.isFinite(num)) {
                     output.push(null);
                     continue;
                 }
-                const num = Number(values[i]);
-                if (Number.isNaN(num)) {
-                    output.push(null);
-                    continue;
-                }
-                completeCount += 1;
+                validCount += 1;
                 buffer.push(num);
                 if (buffer.length > windowSize) {
                     buffer.shift();
                 }
-                if (buffer.length === windowSize) {
-                    const sum = buffer.reduce(function (acc, v) { return acc + v; }, 0);
-                    output.push(Number((sum / windowSize).toFixed(2)));
-                } else {
-                    output.push(null);
-                }
+                const sum = buffer.reduce(function (acc, v) { return acc + v; }, 0);
+                output.push(Number((sum / buffer.length).toFixed(2)));
             }
-            return completeCount >= windowSize ? output : null;
+            return validCount >= 1 ? output : null;
         }
 
         function getTrendState() {
@@ -725,8 +723,8 @@
                 }
             }
 
-            // 3-month moving average trendline over complete periods
-            const maSeries = computeMovingAverage(values, 3, state.partialIndex);
+            // 3-month moving average trendline spanning edge-to-edge (progressive initial window + projected MTD endpoint)
+            const maSeries = computeMovingAverage(values, 3, state.partialIndex, hasProjection ? projEndVal : null);
             if (maSeries) {
                 datasets.push({
                     type: 'line',
@@ -1110,10 +1108,12 @@
                 const rawCat = item.category_label || item.category || item.item__category__name || 'Uncategorized';
                 const catLabel = CT.formatCategoryLabel(rawCat);
                 const rev = Number(item.total_revenue_generated !== undefined ? item.total_revenue_generated : item.revenue) || 0;
-                const cost = item.cost !== undefined ? item.cost : item.total_cost;
+                const unitCost = (item.unit_cost !== undefined && item.unit_cost !== null) ? item.unit_cost : item.cost;
                 const price = Number(item.price !== undefined ? item.price : item.item__price) || 0;
                 const units = Number(item.total_units_sold !== undefined ? item.total_units_sold : item.units) || 0;
-                const marginPct = item.gross_margin_pct !== undefined ? item.gross_margin_pct : item.margin_pct;
+                const marginPct = (item.unit_margin_pct !== undefined && item.unit_margin_pct !== null)
+                    ? item.unit_margin_pct
+                    : (item.gross_margin_pct !== undefined && item.gross_margin_pct !== null ? item.gross_margin_pct : item.margin_pct);
                 const barPct = item.revenue_bar_pct !== undefined ? Number(item.revenue_bar_pct) : null;
                 const color = item.category_color || categoryColorMap[catLabel.toLowerCase()] || P.categorical[idx % P.categorical.length];
 
@@ -1124,8 +1124,8 @@
                     categoryLabel: catLabel,
                     categoryColor: color,
                     price: price,
-                    cost: cost !== null && cost !== undefined ? Number(cost) : null,
-                    marginPct: marginPct !== null && marginPct !== undefined ? Number(marginPct) : null,
+                    unitCost: unitCost !== null && unitCost !== undefined && unitCost !== '' && Number.isFinite(Number(unitCost)) ? Number(unitCost) : null,
+                    marginPct: marginPct !== null && marginPct !== undefined && marginPct !== '' && Number.isFinite(Number(marginPct)) ? Number(marginPct) : null,
                     units: units,
                     revenue: rev,
                     barPct: barPct,
@@ -1237,7 +1237,7 @@
 
                 const tdCost = document.createElement('td');
                 tdCost.className = 'num';
-                tdCost.textContent = prod.cost !== null ? CT.formatExactCurrency(prod.cost) : '—';
+                tdCost.textContent = prod.unitCost !== null ? CT.formatExactCurrency(prod.unitCost) : '—';
                 tr.appendChild(tdCost);
 
                 const tdMargin = document.createElement('td');

@@ -83,14 +83,14 @@
 }
 
 .btn-ui--primary {
-    background-color: var(--accent-brand);
-    color: var(--text-primary);
+    background-color: var(--btn-primary-bg);
+    color: var(--btn-primary-text);
     font-weight: 600;
 }
 
 .btn-ui--primary:hover {
-    background-color: var(--accent-brand-hover);
-    color: var(--text-primary);
+    background-color: var(--btn-primary-hover);
+    color: var(--btn-primary-text);
 }
 
 /* ==========================================================================
@@ -479,7 +479,7 @@
 }
 
 .data-table tbody tr.product-row.is-selected td:first-child {
-    box-shadow: inset 2px 0 0 var(--data-revenue);
+    box-shadow: inset 2px 0 0 var(--text-primary);
 }
 
 .data-table td.num {

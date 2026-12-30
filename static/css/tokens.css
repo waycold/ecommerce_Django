@@ -3,8 +3,7 @@
  *
  * Official design tokens for the Analytics Portal ("Sober, Analytical & Anti-AI Slop").
  * Source of truth: DESIGN.md Section 3.3.
- * Monochrome UI chrome, restrained Slate-Teal CTA brand accent (--accent-brand),
- * and purposeful data colors.
+ * Strict separation between monochrome Bone White UI chrome and purposeful data colors.
  */
 
 :root {
@@ -27,13 +26,17 @@
     --text-secondary: #B4B4C0;
     --text-muted: #888896;
 
-    /* === Monochrome Chrome + Institutional Brand Accent (CTAs & Focus Rings ONLY) === */
+    /* === Monochrome UI Chrome & Bone White Primary CTAs (Zero Teal/Green in Chrome) === */
     --slider-track-fill: #D4D4DC;
-    --accent-brand: #2E7D73;
-    --accent-brand-hover: #389488;
-    --accent-brand-muted: rgba(46, 125, 115, 0.16);
+    --btn-primary-bg: #F4F4F6;
+    --btn-primary-hover: #FFFFFF;
+    --btn-primary-text: #09090C;
+    --focus-ring: rgba(244, 244, 246, 0.35);
+    --accent-brand: #F4F4F6;
+    --accent-brand-hover: #FFFFFF;
+    --accent-brand-muted: rgba(244, 244, 246, 0.14);
 
-    /* Legacy-compatible primary accent aliases pointing to institutional Slate-Teal */
+    /* Legacy-compatible primary accent aliases pointing to monochrome Bone White chrome */
     --accent-primary: var(--accent-brand);
     --accent-primary-hover: var(--accent-brand-hover);
     --accent-primary-muted: var(--accent-brand-muted);
@@ -53,13 +56,15 @@
     --semantic-negative: #E05260;
     --semantic-negative-bg: rgba(224, 82, 96, 0.12);
 
-    /* === Categorical Data Palette (Top 6 + Other, Distinct Hues, Matched Luminance) === */
+    /* === Categorical Data Palette (Top 8 + Other, Distinct Hues, Matched Luminance) === */
     --cat-1: #26A69A;     /* Sober Teal */
     --cat-2: #E09F3E;     /* Warm Amber */
     --cat-3: #34B37E;     /* Emerald */
     --cat-4: #D96B78;     /* Muted Coral */
     --cat-5: #7C8CE0;     /* Muted Periwinkle */
     --cat-6: #A584C8;     /* Desaturated Plum */
+    --cat-7: #58B4D1;     /* Soft Cyan */
+    --cat-8: #C78C5E;     /* Warm Terracotta */
     --cat-other: #6E7385; /* Always reserved for "Other" */
 
     /* === Spacing & Radii === */

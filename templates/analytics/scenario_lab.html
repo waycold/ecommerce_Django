@@ -4,7 +4,7 @@
 {% block title %}Scenario Lab | Analytics Portal{% endblock %}
 
 {% block extra_head %}
-<link rel="stylesheet" href="{% static 'css/views/scenario_lab.css' %}?v=3.1">
+<link rel="stylesheet" href="{% static 'css/views/scenario_lab.css' %}?v=3.2">
 {% endblock %}
 
 {% block content %}
@@ -20,7 +20,6 @@
     <header class="sl-header">
         <div class="sl-header__copy">
             <h1 class="sl-header__title">Scenario Lab</h1>
-            <p class="sl-header__subtitle">Interactive What-If P&amp;L simulator grounded in your store baseline</p>
         </div>
 
         <div class="sl-header__controls">
@@ -34,6 +33,7 @@
                     {% else %}
                         <option value="all" selected>All Store</option>
                         <option value="stars">Star Products (Top 20% Revenue)</option>
+                        <option value="high_margin">High-Margin SKUs (&gt;45%)</option>
                     {% endif %}
                 </select>
             </div>
@@ -64,7 +64,7 @@
         </div>
         <div class="sl-presets__list" role="group" aria-label="Apply a scenario preset">
             <button type="button" class="sl-preset-pill" data-preset="black_friday" aria-pressed="false">
-                Black Friday (-20% Promo)
+                Black Friday (-15% / High Vol)
             </button>
             <button type="button" class="sl-preset-pill" data-preset="inflation_shock" aria-pressed="false">
                 Inflation Shock (+12% COGS)
@@ -102,8 +102,8 @@
                             <input type="number"
                                    id="inputPrice"
                                    class="sl-inline-input"
-                                   min="-90"
-                                   max="300"
+                                   min="-95"
+                                   max="500"
                                    step="any"
                                    value="0"
                                    inputmode="decimal"
@@ -119,10 +119,10 @@
                            step="1"
                            value="0"
                            aria-label="Price or Promo Adjustment percentage">
-                    <div class="sl-lever-bounds sl-lever-bounds--bipolar" id="boundsPrice" aria-hidden="true">
-                        <span class="sl-bound-min" id="minPrice">-30%</span>
-                        <span class="sl-bound-zero" id="zeroPrice">0%</span>
-                        <span class="sl-bound-max" id="maxPrice">+20%</span>
+                    <div class="sl-lever-bounds sl-lever-bounds--bipolar" id="boundsPrice">
+                        <span class="sl-bound-min" id="minPrice" role="button" tabindex="0" title="Click to edit bound" data-bound-key="price" data-bound-side="min" aria-label="Edit minimum bound for Price or Promo Adjustment">-30%</span>
+                        <span class="sl-bound-zero" id="zeroPrice" aria-hidden="true">0%</span>
+                        <span class="sl-bound-max" id="maxPrice" role="button" tabindex="0" title="Click to edit bound" data-bound-key="price" data-bound-side="max" aria-label="Edit maximum bound for Price or Promo Adjustment">+20%</span>
                     </div>
 
                     <div class="sl-elasticity-row">
@@ -150,8 +150,8 @@
                                 <input type="number"
                                        id="inputVolume"
                                        class="sl-inline-input"
-                                       min="-90"
-                                       max="300"
+                                       min="-95"
+                                       max="500"
                                        step="any"
                                        value="0"
                                        inputmode="decimal"
@@ -167,10 +167,10 @@
                                step="1"
                                value="0"
                                aria-label="Expected Volume Impact percentage">
-                        <div class="sl-lever-bounds sl-lever-bounds--bipolar" id="boundsVolume" aria-hidden="true">
-                            <span class="sl-bound-min" id="minVolume">-30%</span>
-                            <span class="sl-bound-zero" id="zeroVolume">0%</span>
-                            <span class="sl-bound-max" id="maxVolume">+60%</span>
+                        <div class="sl-lever-bounds sl-lever-bounds--bipolar" id="boundsVolume">
+                            <span class="sl-bound-min" id="minVolume" role="button" tabindex="0" title="Click to edit bound" data-bound-key="volume" data-bound-side="min" aria-label="Edit minimum bound for Expected Volume Impact">-30%</span>
+                            <span class="sl-bound-zero" id="zeroVolume" aria-hidden="true">0%</span>
+                            <span class="sl-bound-max" id="maxVolume" role="button" tabindex="0" title="Click to edit bound" data-bound-key="volume" data-bound-side="max" aria-label="Edit maximum bound for Expected Volume Impact">+60%</span>
                         </div>
                     </div>
                 </article>
@@ -182,16 +182,16 @@
                             <label class="sl-lever-title" for="sliderCogs">Supplier COGS %</label>
                             <button type="button"
                                     class="info-tip"
-                                    aria-label="Methodology for Supplier COGS and Shipping"
-                                    data-info="Scales baseline unit COGS and domestic or international fulfillment shipping with simulated volume. Higher costs erode Contribution Profit directly dollar-for-dollar.">?</button>
+                                    aria-label="Methodology for Supplier COGS and Carrier Cost"
+                                    data-info="Scales baseline unit COGS and domestic or international fulfillment carrier costs with simulated volume. Higher costs erode Contribution Profit directly dollar-for-dollar.">?</button>
                         </div>
                         <label class="sl-inline-val is-neutral" id="wrapCogs" for="inputCogs">
                             <span class="sl-inline-sign" aria-hidden="true"></span>
                             <input type="number"
                                    id="inputCogs"
                                    class="sl-inline-input"
-                                   min="-90"
-                                   max="300"
+                                   min="-95"
+                                   max="500"
                                    step="any"
                                    value="0"
                                    inputmode="decimal"
@@ -207,27 +207,33 @@
                            step="1"
                            value="0"
                            aria-label="Supplier COGS percentage change">
-                    <div class="sl-lever-bounds sl-lever-bounds--bipolar" id="boundsCogs" aria-hidden="true">
-                        <span class="sl-bound-min" id="minCogs">-15%</span>
-                        <span class="sl-bound-zero" id="zeroCogs">0%</span>
-                        <span class="sl-bound-max" id="maxCogs">+25%</span>
+                    <div class="sl-lever-bounds sl-lever-bounds--bipolar" id="boundsCogs">
+                        <span class="sl-bound-min" id="minCogs" role="button" tabindex="0" title="Click to edit bound" data-bound-key="cogs" data-bound-side="min" aria-label="Edit minimum bound for Supplier COGS">-15%</span>
+                        <span class="sl-bound-zero" id="zeroCogs" aria-hidden="true">0%</span>
+                        <span class="sl-bound-max" id="maxCogs" role="button" tabindex="0" title="Click to edit bound" data-bound-key="cogs" data-bound-side="max" aria-label="Edit maximum bound for Supplier COGS">+25%</span>
                     </div>
 
                     <div class="sl-shipping-grid" id="shippingSplitGrid">
                         <div class="sl-sub-lever" id="domShippingLeverGroup">
                             <div class="sl-lever-head sl-lever-head--compact">
-                                <label class="sl-lever-title" for="sliderDomShipping">Domestic Shipping %</label>
+                                <div class="sl-lever-title-row">
+                                    <label class="sl-lever-title" for="sliderDomShipping">Domestic Carrier Cost %</label>
+                                    <button type="button"
+                                            class="info-tip"
+                                            aria-label="Methodology for Domestic Carrier Cost"
+                                            data-info="Store-absorbed carrier/fulfillment cost per order (storefront offers Free Shipping).">?</button>
+                                </div>
                                 <label class="sl-inline-val sl-inline-val--compact is-neutral" id="wrapDomShipping" for="inputDomShipping">
                                     <span class="sl-inline-sign" aria-hidden="true"></span>
                                     <input type="number"
                                            id="inputDomShipping"
                                            class="sl-inline-input"
-                                           min="-90"
-                                           max="300"
+                                           min="-95"
+                                           max="500"
                                            step="any"
                                            value="0"
                                            inputmode="decimal"
-                                           aria-label="Domestic Shipping exact percentage change">
+                                           aria-label="Domestic Carrier Cost exact percentage change">
                                     <span class="sl-inline-suffix" aria-hidden="true">%</span>
                                 </label>
                             </div>
@@ -238,29 +244,35 @@
                                    max="30"
                                    step="1"
                                    value="0"
-                                   aria-label="Domestic Shipping percentage change">
-                            <div class="sl-lever-bounds sl-lever-bounds--bipolar" id="boundsDomShipping" aria-hidden="true">
-                                <span class="sl-bound-min" id="minDomShipping">-20%</span>
-                                <span class="sl-bound-zero" id="zeroDomShipping">0%</span>
-                                <span class="sl-bound-max" id="maxDomShipping">+30%</span>
+                                   aria-label="Domestic Carrier Cost percentage change">
+                            <div class="sl-lever-bounds sl-lever-bounds--bipolar" id="boundsDomShipping">
+                                <span class="sl-bound-min" id="minDomShipping" role="button" tabindex="0" title="Click to edit bound" data-bound-key="domShipping" data-bound-side="min" aria-label="Edit minimum bound for Domestic Carrier Cost">-20%</span>
+                                <span class="sl-bound-zero" id="zeroDomShipping" aria-hidden="true">0%</span>
+                                <span class="sl-bound-max" id="maxDomShipping" role="button" tabindex="0" title="Click to edit bound" data-bound-key="domShipping" data-bound-side="max" aria-label="Edit maximum bound for Domestic Carrier Cost">+30%</span>
                             </div>
                             <p class="sl-lever-subtext" id="domShippingSubtext">Baseline: &mdash;</p>
                         </div>
 
                         <div class="sl-sub-lever" id="intlShippingLeverGroup">
                             <div class="sl-lever-head sl-lever-head--compact">
-                                <label class="sl-lever-title" for="sliderIntlShipping">International Shipping %</label>
+                                <div class="sl-lever-title-row">
+                                    <label class="sl-lever-title" for="sliderIntlShipping">International Carrier Cost %</label>
+                                    <button type="button"
+                                            class="info-tip"
+                                            aria-label="Methodology for International Carrier Cost"
+                                            data-info="Store-absorbed carrier/fulfillment cost per order (storefront offers Free Shipping).">?</button>
+                                </div>
                                 <label class="sl-inline-val sl-inline-val--compact is-neutral" id="wrapIntlShipping" for="inputIntlShipping">
                                     <span class="sl-inline-sign" aria-hidden="true"></span>
                                     <input type="number"
                                            id="inputIntlShipping"
                                            class="sl-inline-input"
-                                           min="-90"
-                                           max="300"
+                                           min="-95"
+                                           max="500"
                                            step="any"
                                            value="0"
                                            inputmode="decimal"
-                                           aria-label="International Shipping exact percentage change">
+                                           aria-label="International Carrier Cost exact percentage change">
                                     <span class="sl-inline-suffix" aria-hidden="true">%</span>
                                 </label>
                             </div>
@@ -271,11 +283,11 @@
                                    max="30"
                                    step="1"
                                    value="0"
-                                   aria-label="International Shipping percentage change">
-                            <div class="sl-lever-bounds sl-lever-bounds--bipolar" id="boundsIntlShipping" aria-hidden="true">
-                                <span class="sl-bound-min" id="minIntlShipping">-20%</span>
-                                <span class="sl-bound-zero" id="zeroIntlShipping">0%</span>
-                                <span class="sl-bound-max" id="maxIntlShipping">+30%</span>
+                                   aria-label="International Carrier Cost percentage change">
+                            <div class="sl-lever-bounds sl-lever-bounds--bipolar" id="boundsIntlShipping">
+                                <span class="sl-bound-min" id="minIntlShipping" role="button" tabindex="0" title="Click to edit bound" data-bound-key="intlShipping" data-bound-side="min" aria-label="Edit minimum bound for International Carrier Cost">-20%</span>
+                                <span class="sl-bound-zero" id="zeroIntlShipping" aria-hidden="true">0%</span>
+                                <span class="sl-bound-max" id="maxIntlShipping" role="button" tabindex="0" title="Click to edit bound" data-bound-key="intlShipping" data-bound-side="max" aria-label="Edit maximum bound for International Carrier Cost">+30%</span>
                             </div>
                             <p class="sl-lever-subtext" id="intlShippingSubtext">Baseline: &mdash;</p>
                         </div>
@@ -290,7 +302,7 @@
                             <button type="button"
                                     class="info-tip"
                                     aria-label="Methodology for Checkout Recovery"
-                                    data-info="Converts a share of abandoned cart revenue at the active price factor and simulated COGS/shipping cost shares into incremental Contribution Profit.">?</button>
+                                    data-info="Converts a share of abandoned cart revenue at the active price factor and simulated COGS/carrier cost shares into incremental Contribution Profit.">?</button>
                         </div>
                         <label class="sl-inline-val is-neutral" id="wrapRecovery" for="inputRecovery">
                             <span class="sl-inline-sign" aria-hidden="true"></span>
@@ -314,9 +326,9 @@
                            step="1"
                            value="0"
                            aria-label="Checkout Recovery percentage">
-                    <div class="sl-lever-bounds" id="boundsRecovery" aria-hidden="true">
-                        <span class="sl-bound-min" id="minRecovery">0%</span>
-                        <span class="sl-bound-max" id="maxRecovery">35%</span>
+                    <div class="sl-lever-bounds" id="boundsRecovery">
+                        <span class="sl-bound-min" id="minRecovery" role="button" tabindex="0" title="Click to edit bound" data-bound-key="recovery" data-bound-side="min" aria-label="Edit minimum bound for Checkout Recovery">0%</span>
+                        <span class="sl-bound-max" id="maxRecovery" role="button" tabindex="0" title="Click to edit bound" data-bound-key="recovery" data-bound-side="max" aria-label="Edit maximum bound for Checkout Recovery">35%</span>
                     </div>
                     <p class="sl-lever-subtext" id="recoverySubtext">Loading open carts baseline&hellip;</p>
                 </article>
@@ -329,7 +341,7 @@
                             <button type="button"
                                     class="info-tip"
                                     aria-label="Methodology for First-Time Buyer Repeat Lift"
-                                    data-info="Models an additional repeat order from a percentage of first-time buyers in the baseline period at the active price factor and simulated COGS/shipping cost shares.">?</button>
+                                    data-info="Models an additional repeat order from a percentage of first-time buyers in the baseline period at the active price factor and simulated COGS/carrier cost shares.">?</button>
                         </div>
                         <label class="sl-inline-val is-neutral" id="wrapRepeat" for="inputRepeat">
                             <span class="sl-inline-sign" aria-hidden="true"></span>
@@ -353,9 +365,9 @@
                            step="0.5"
                            value="0"
                            aria-label="First-Time Buyer Repeat Lift percentage">
-                    <div class="sl-lever-bounds" id="boundsRepeat" aria-hidden="true">
-                        <span class="sl-bound-min" id="minRepeat">0%</span>
-                        <span class="sl-bound-max" id="maxRepeat">+15%</span>
+                    <div class="sl-lever-bounds" id="boundsRepeat">
+                        <span class="sl-bound-min" id="minRepeat" role="button" tabindex="0" title="Click to edit bound" data-bound-key="repeat" data-bound-side="min" aria-label="Edit minimum bound for First-Time Buyer Repeat Lift">0%</span>
+                        <span class="sl-bound-max" id="maxRepeat" role="button" tabindex="0" title="Click to edit bound" data-bound-key="repeat" data-bound-side="max" aria-label="Edit maximum bound for First-Time Buyer Repeat Lift">+15%</span>
                     </div>
                     <p class="sl-lever-subtext" id="repeatSubtext">Loading first-time buyer baseline&hellip;</p>
                 </article>
@@ -434,7 +446,7 @@
                         <button type="button"
                                 class="info-tip"
                                 aria-label="Methodology for Contribution Profit"
-                                data-info="Net Revenue − COGS − Domestic & Intl Shipping. Reconciles exactly with the Profit Bridge waterfall and Margin Stack breakdown.">?</button>
+                                data-info="Net Revenue − COGS − Domestic &amp; Intl Carrier Cost. Reconciles exactly with the Profit Bridge waterfall and Margin Stack breakdown.">?</button>
                     </div>
                     <div class="sl-headline-value-row">
                         <span class="sl-headline-value" id="pnlSimProfit">$0.00</span>
@@ -468,7 +480,7 @@
                                         <button type="button"
                                                 class="info-tip"
                                                 aria-label="Formula for Contribution Profit"
-                                                data-info="Net Revenue − COGS − Domestic & Intl Shipping.">?</button>
+                                                data-info="Net Revenue − COGS − Domestic &amp; Intl Carrier Cost.">?</button>
                                     </span>
                                 </td>
                                 <td class="num sl-pair" id="pnlProfitPair">&mdash;</td>
@@ -481,7 +493,7 @@
                                         <button type="button"
                                                 class="info-tip"
                                                 aria-label="Formula for Contribution Margin"
-                                                data-info="Contribution Profit ÷ Net Revenue (Net Revenue − COGS − Domestic & Intl Shipping, as % of Net Revenue).">?</button>
+                                                data-info="Contribution Profit ÷ Net Revenue (Net Revenue − COGS − Domestic &amp; Intl Carrier Cost, as % of Net Revenue).">?</button>
                                     </span>
                                 </td>
                                 <td class="num sl-pair" id="pnlMarginPair">&mdash;</td>
@@ -538,7 +550,10 @@
                 <h2 class="card-title-ui" id="savedScenariosTitle">Saved Scenarios Comparison</h2>
                 <p class="card-subtitle-ui">Click any row to load its scope, period, and lever assumptions back into the simulator</p>
             </div>
-            <span class="sl-saved-count" id="savedScenariosCount">0 / 3 saved</span>
+            <div class="sl-saved-head__meta">
+                <button type="button" class="sl-saved-clear-btn" id="clearAllScenariosBtn">Clear all</button>
+                <span class="sl-saved-count" id="savedScenariosCount">0 / 3 saved</span>
+            </div>
         </div>
         <div class="table-scroll">
             <table class="sl-saved-table" id="savedScenariosTable" aria-label="Saved scenarios comparison table">
@@ -568,5 +583,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/scenario_lab.js' %}?v=3.1"></script>
+<script src="{% static 'js/scenario_lab.js' %}?v=3.2"></script>
 {% endblock %}

@@ -5,11 +5,11 @@
  * Built strictly on window.ChartTheme for consistent chart styling and formatting.
  *
  * Features:
- *  1. Strict Option A Accounting Reconciliation (Contribution Profit = Net Revenue − COGS − Domestic & Intl Shipping).
+ *  1. Strict Option A Accounting Reconciliation (Contribution Profit = Net Revenue − COGS − Domestic & Intl Carrier Cost).
  *  2. Bipolar & unipolar sliders with zero-centered dynamic fill, semantic coloring,
- *     exact 0% tick marks, flush dynamic-width inline inputs, and dynamic range expansion.
+ *     exact 0% tick marks, flush dynamic-width inline inputs, inline-editable bounds, and dynamic range expansion.
  *  3. Auto-Elasticity (-1.2) switch linking Volume to Price changes.
- *  4. Split Domestic vs. International Shipping cost modeling.
+ *  4. Split Domestic vs. International Carrier Cost modeling.
  *  5. Unified Color Language across Contribution Profit Bridge (waterfall with collapsed $0 steps,
  *     bright dashed connectors, unconditional direct labels) and 2-part Margin Stack (bars + live breakdown table).
  *  6. Reconciled Decision Guardrails with 1-click Break-Even and Cost Pass-Through apply.
@@ -20,7 +20,7 @@
 (function () {
     'use strict';
 
-    const STORAGE_KEY = 'analytics_scenario_lab_saved_v1';
+    const STORAGE_KEY = 'scenario_lab_saved_v2_usd';
     const MAX_SAVED = 3;
     const ELASTICITY = -1.2;
 
@@ -44,14 +44,14 @@
 
     const PRESETS = {
         black_friday: {
-            label: 'Black Friday (-20% Promo)',
-            price: -20,
-            volume: 35,
+            label: 'Black Friday (-15% / High Vol)',
+            price: -15,
+            volume: 110,
             cogs: 0,
             domShipping: 0,
             intlShipping: 0,
-            recovery: 10,
-            repeat: 0,
+            recovery: 15,
+            repeat: 6,
         },
         inflation_shock: {
             label: 'Inflation Shock (+12% COGS)',
@@ -97,11 +97,11 @@
     ];
 
     const SLIDER_CONFIG = {
-        price:        { min: -30, max: 20, step: 1,   hardMin: -90, hardMax: 300, bipolar: true,  positiveWhen: 'gt0' },
-        volume:       { min: -30, max: 60, step: 1,   hardMin: -90, hardMax: 300, bipolar: true,  positiveWhen: 'gt0' },
-        cogs:         { min: -15, max: 25, step: 1,   hardMin: -90, hardMax: 300, bipolar: true,  positiveWhen: 'lt0' },
-        domShipping:  { min: -20, max: 30, step: 1,   hardMin: -90, hardMax: 300, bipolar: true,  positiveWhen: 'lt0' },
-        intlShipping: { min: -20, max: 30, step: 1,   hardMin: -90, hardMax: 300, bipolar: true,  positiveWhen: 'lt0' },
+        price:        { min: -30, max: 20, step: 1,   hardMin: -95, hardMax: 500, bipolar: true,  positiveWhen: 'gt0' },
+        volume:       { min: -30, max: 60, step: 1,   hardMin: -95, hardMax: 500, bipolar: true,  positiveWhen: 'gt0' },
+        cogs:         { min: -15, max: 25, step: 1,   hardMin: -95, hardMax: 500, bipolar: true,  positiveWhen: 'lt0' },
+        domShipping:  { min: -20, max: 30, step: 1,   hardMin: -95, hardMax: 500, bipolar: true,  positiveWhen: 'lt0' },
+        intlShipping: { min: -20, max: 30, step: 1,   hardMin: -95, hardMax: 500, bipolar: true,  positiveWhen: 'lt0' },
         recovery:     { min: 0,   max: 35, step: 1,   hardMin: 0,   hardMax: 100, bipolar: false, positiveWhen: 'gt0' },
         repeat:       { min: 0,   max: 15, step: 0.5, hardMin: 0,   hardMax: 100, bipolar: false, positiveWhen: 'gt0' },
     };
@@ -305,8 +305,8 @@
         if (Number(a.price)) items.push('Price ' + formatSignedSliderVal(a.price));
         if (Number(a.volume)) items.push('Vol ' + formatSignedSliderVal(a.volume));
         if (Number(a.cogs)) items.push('COGS ' + formatSignedSliderVal(a.cogs));
-        if (Number(a.dom_shipping)) items.push('Dom Ship ' + formatSignedSliderVal(a.dom_shipping));
-        if (Number(a.intl_shipping)) items.push('Intl Ship ' + formatSignedSliderVal(a.intl_shipping));
+        if (Number(a.dom_shipping)) items.push('Dom Carrier ' + formatSignedSliderVal(a.dom_shipping));
+        if (Number(a.intl_shipping)) items.push('Intl Carrier ' + formatSignedSliderVal(a.intl_shipping));
         if (Number(a.recovery)) items.push('Rec ' + formatSignedSliderVal(a.recovery));
         if (Number(a.repeat)) items.push('Repeat ' + formatSignedSliderVal(a.repeat));
         return items.length ? items.join(' \u00B7 ') : 'Baseline (0%)';
@@ -487,6 +487,7 @@
         const savedScenariosSection = document.getElementById('savedScenariosSection');
         const savedScenariosCount = document.getElementById('savedScenariosCount');
         const savedScenariosBody = document.getElementById('savedScenariosBody');
+        const clearAllScenariosBtn = document.getElementById('clearAllScenariosBtn');
         const toastContainer = document.getElementById('slToastContainer');
 
         // ------------------------------------------------------------------
@@ -1156,7 +1157,7 @@
 
             const candidates = [
                 { label: ['Price &', 'Volume'], flatLabel: 'Price & Volume', delta: sim.dPV },
-                { label: ['COGS &', 'Shipping'], flatLabel: 'COGS & Shipping', delta: sim.dCost },
+                { label: ['COGS &', 'Carrier Cost'], flatLabel: 'COGS & Carrier Cost', delta: sim.dCost },
                 { label: ['Checkout', 'Recovery'], flatLabel: 'Checkout Recovery', delta: sim.dRec },
                 { label: ['Repeat', 'Lift'], flatLabel: 'Repeat Lift', delta: sim.dRep },
             ];
@@ -1207,7 +1208,7 @@
             if (mode === 'stack') {
                 chartLegend.innerHTML =
                     '<span class="sl-legend-item"><span class="sl-legend-dot sl-legend-dot--cogs"></span>COGS</span>' +
-                    '<span class="sl-legend-item"><span class="sl-legend-dot sl-legend-dot--ship"></span>Shipping</span>' +
+                    '<span class="sl-legend-item"><span class="sl-legend-dot sl-legend-dot--ship"></span>Carrier Cost</span>' +
                     '<span class="sl-legend-item"><span class="sl-legend-dot sl-legend-dot--base"></span>Baseline Profit</span>' +
                     '<span class="sl-legend-item"><span class="sl-legend-dot ' + simDotCls + '"></span>Simulated Profit</span>';
             } else {
@@ -1237,7 +1238,7 @@
                     simTone: '',
                 },
                 {
-                    label: 'Shipping',
+                    label: 'Carrier Cost',
                     dotCls: 'sl-legend-dot--ship',
                     baseVal: sim.S0,
                     basePct: baseRev > 0 ? (sim.S0 / baseRev) * 100 : 0,
@@ -1331,7 +1332,7 @@
             }
             if (chartSubtitle) {
                 chartSubtitle.textContent = isStack
-                    ? 'Baseline vs. scenario composition across COGS, shipping, and Contribution Profit'
+                    ? 'Baseline vs. scenario composition across COGS, carrier costs, and Contribution Profit'
                     : 'Step-by-step waterfall from baseline to simulated Contribution Profit';
             }
             if (chartStage) {
@@ -1389,7 +1390,7 @@
                         categoryPercentage: 0.72,
                     },
                     {
-                        label: 'Shipping',
+                        label: 'Carrier Cost',
                         data: [sim.S0, sim.Ssim],
                         backgroundColor: CHART_COLORS.shipping,
                         hoverBackgroundColor: CHART_COLORS.shippingHover,
@@ -1876,15 +1877,15 @@
                 const shipChanged = domChanged || intlChanged;
                 let costChangeLabel = 'cost increase';
                 if (cogsChanged && shipChanged) {
-                    costChangeLabel = 'COGS & shipping increase';
+                    costChangeLabel = 'COGS & carrier cost increase';
                 } else if (cogsChanged) {
                     costChangeLabel = 'COGS increase';
                 } else if (domChanged && intlChanged) {
-                    costChangeLabel = 'net shipping increase';
+                    costChangeLabel = 'net carrier cost increase';
                 } else if (domChanged) {
-                    costChangeLabel = 'domestic shipping increase';
+                    costChangeLabel = 'domestic carrier cost increase';
                 } else if (intlChanged) {
-                    costChangeLabel = 'international shipping increase';
+                    costChangeLabel = 'international carrier cost increase';
                 }
 
                 const passStr = '+' + pPass.toFixed(1) + '%';
@@ -2313,6 +2314,134 @@
         }
 
         // ------------------------------------------------------------------
+        // Event Wiring: Inline-Editable Slider Bounds
+        // ------------------------------------------------------------------
+        function applyEditedBound(key, side, rawValue) {
+            const slider = sliders[key];
+            const cfg = SLIDER_CONFIG[key];
+            if (!slider || !cfg) return;
+
+            const parsed = Number(rawValue);
+            if (!Number.isFinite(parsed)) return;
+
+            const currentMin = parseFloat(slider.min);
+            const currentMax = parseFloat(slider.max);
+            const safeVal = clamp(parsed, cfg.hardMin, cfg.hardMax);
+
+            let nextMin = currentMin;
+            let nextMax = currentMax;
+
+            if (side === 'min') {
+                nextMin = Math.min(safeVal, currentMax - 1);
+                if (nextMin < cfg.hardMin) nextMin = cfg.hardMin;
+            } else {
+                nextMax = Math.max(safeVal, currentMin + 1);
+                if (nextMax > cfg.hardMax) nextMax = cfg.hardMax;
+            }
+
+            if (nextMin >= nextMax) return;
+
+            slider.min = String(nextMin);
+            slider.max = String(nextMax);
+            if ((!Number.isInteger(nextMin) || !Number.isInteger(nextMax)) && parseFloat(slider.step) > 0.1) {
+                slider.step = '0.1';
+            }
+
+            const currentVal = parseFloat(slider.value) || 0;
+            const clampedVal = clamp(currentVal, nextMin, nextMax);
+            if (Math.abs(clampedVal - currentVal) > 0.0001) {
+                slider.value = String(clampedVal);
+                if (key === 'price' && autoElasticityOn) {
+                    setLeverValue('volume', roundTo(ELASTICITY * clampedVal, 1));
+                }
+                if (activePresetKey) setPresetActive(null);
+            }
+
+            recalculate();
+        }
+
+        function openBoundEditor(labelEl) {
+            if (!labelEl || labelEl.hidden) return;
+            const key = labelEl.getAttribute('data-bound-key');
+            const side = labelEl.getAttribute('data-bound-side');
+            const slider = sliders[key];
+            const cfg = SLIDER_CONFIG[key];
+            if (!slider || !cfg || (side !== 'min' && side !== 'max')) return;
+
+            const currentBound = side === 'min' ? parseFloat(slider.min) : parseFloat(slider.max);
+            const editor = document.createElement('input');
+            editor.type = 'number';
+            editor.className = 'sl-bound-input';
+            editor.setAttribute('data-bound-side', side);
+            editor.min = String(cfg.hardMin);
+            editor.max = String(cfg.hardMax);
+            editor.step = 'any';
+            editor.value = formatInputNumber(currentBound);
+            editor.setAttribute(
+                'aria-label',
+                (side === 'min' ? 'Minimum' : 'Maximum') + ' bound value'
+            );
+
+            let finished = false;
+            function close(commit, restoreFocus) {
+                if (finished) return;
+                finished = true;
+                const rawVal = editor.value.trim();
+                labelEl.hidden = false;
+                if (editor.parentNode) {
+                    editor.parentNode.removeChild(editor);
+                }
+                if (commit && rawVal !== '') {
+                    applyEditedBound(key, side, rawVal);
+                } else {
+                    const val = parseFloat(slider.value) || 0;
+                    updateSliderVisual(key, val);
+                }
+                if (restoreFocus) {
+                    labelEl.focus();
+                }
+            }
+
+            editor.addEventListener('keydown', function (e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    close(true, true);
+                } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    close(false, true);
+                }
+            });
+
+            editor.addEventListener('blur', function () {
+                close(true, false);
+            });
+
+            labelEl.hidden = true;
+            if (labelEl.parentNode) {
+                labelEl.parentNode.insertBefore(editor, labelEl.nextSibling);
+            }
+            editor.focus();
+            editor.select();
+        }
+
+        document.querySelectorAll('.sl-bound-min[data-bound-key], .sl-bound-max[data-bound-key]').forEach(function (labelEl) {
+            labelEl.addEventListener('click', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                openBoundEditor(labelEl);
+            });
+            labelEl.addEventListener('keydown', function (e) {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    openBoundEditor(labelEl);
+                }
+            });
+        });
+
+        // ------------------------------------------------------------------
         // Event Wiring: Sliders & Inline Numeric Inputs
         // ------------------------------------------------------------------
         LEVER_KEYS.forEach(function (key) {
@@ -2513,6 +2642,22 @@
                         }
                     },
                 });
+            });
+        }
+
+        // Clear All Saved Scenarios
+        if (clearAllScenariosBtn) {
+            clearAllScenariosBtn.addEventListener('click', function () {
+                if (savedScenarios.length === 0) return;
+                savedScenarios = [];
+                lastSavedId = null;
+                try {
+                    window.localStorage.removeItem(STORAGE_KEY);
+                } catch (_err) {
+                    // Ignore storage errors gracefully
+                }
+                renderSavedScenarios();
+                showToast('Cleared all saved scenarios', { duration: 2800 });
             });
         }
 

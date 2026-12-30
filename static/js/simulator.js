@@ -126,8 +126,9 @@
 
         const palette = (window.ChartTheme && window.ChartTheme.palette) ? window.ChartTheme.palette : {
             bgSurface: '#17171D',
-            categorical: ['#26A69A', '#E09F3E', '#34B37E', '#D96B78', '#7C8CE0', '#A584C8'],
+            categorical: ['#26A69A', '#E09F3E', '#34B37E', '#D96B78', '#7C8CE0', '#A584C8', '#58B4D1', '#C78C5E'],
         };
+        const otherColor = (getComputedStyle(document.documentElement).getPropertyValue('--cat-other') || '').trim() || '#6E7385';
 
         const toRgba = (window.ChartTheme && window.ChartTheme.toRgba)
             ? window.ChartTheme.toRgba
@@ -182,6 +183,10 @@
         const randomSeedBtn = document.getElementById('random-seed-btn');
 
         const balanceEquallyBtn = document.getElementById('balance-equally-btn');
+        const catSearchInput = document.getElementById('catSearchInput');
+        const catFilterBtns = Array.prototype.slice.call(document.querySelectorAll('[data-cat-filter]'));
+        const catModifiedCountEl = document.getElementById('catModifiedCount');
+        const catEmptyState = document.getElementById('catEmptyState');
         const resetBtn = document.getElementById('reset-config-btn');
         const genBtn = document.getElementById('generate-dataset-btn');
 
@@ -206,16 +211,25 @@
         const donutCenterCaption = document.getElementById('donut-center-caption');
         const donutLegendEl = document.getElementById('donut-legend');
 
-        const catDefs = spotlightCategories.slice(0, 6).map(function (item, idx) {
+        const catDefs = spotlightCategories.map(function (item, idx) {
+            const parsedWeight = Number(item.weight);
+            const initialWeight = Number.isFinite(parsedWeight)
+                ? Number(Math.min(2.0, Math.max(0.1, parsedWeight)).toFixed(1))
+                : 1.0;
+            const slider = document.getElementById('slider_cat_' + idx);
+            const input = document.getElementById('input_cat_' + idx);
+            const row = slider ? slider.closest('.sim-cat-row') : null;
             return {
                 idx: idx,
                 suffix: String(idx),
                 dataCat: item.key,
                 label: item.label || item.key,
-                defaultWeight: Number.isFinite(Number(item.weight)) ? Number(item.weight) : 1.0,
+                defaultWeight: initialWeight,
+                initialWeight: initialWeight,
                 color: item.color || palette.categorical[idx % palette.categorical.length],
-                slider: document.getElementById('slider_cat_' + idx),
-                input: document.getElementById('input_cat_' + idx),
+                slider: slider,
+                input: input,
+                row: row,
                 sharePill: document.getElementById('share_cat_' + idx),
             };
         }).filter(function (c) {
@@ -225,8 +239,12 @@
         let isGenerating = false;
         let pollInterval = null;
         let copyTimer = null;
-        let hoveredCatIdx = null;
+        let activeCatFilter = 'all';
+        let catSearchQuery = '';
+        let hoveredSliceIdx = null;
         let currentCatShares = catDefs.map(function () { return 0; });
+        let donutSlices = [];
+        let lastDonutKeySig = '';
         let donutChart = null;
 
         // ---- State reading helpers ----
@@ -405,6 +423,108 @@
             return { value: val, wasCapped: wasCapped };
         }
 
+        // ---- Category search, Modified filter & Donut grouping (Top 7 + Other) ----
+        function isCategoryModified(c) {
+            const current = parseFloat(c.slider.value) || 0;
+            return Math.abs(current - c.initialWeight) > 0.01;
+        }
+
+        function applyCategoryFilters() {
+            let modifiedCount = 0;
+            let visibleCount = 0;
+            const query = catSearchQuery.trim().toLowerCase();
+
+            catDefs.forEach(function (c) {
+                const modified = isCategoryModified(c);
+                if (modified) modifiedCount += 1;
+
+                const matchesFilter = activeCatFilter === 'all' || modified;
+                const matchesSearch = !query
+                    || c.label.toLowerCase().indexOf(query) !== -1
+                    || String(c.dataCat || '').toLowerCase().indexOf(query) !== -1;
+                const visible = matchesFilter && matchesSearch;
+
+                if (visible) visibleCount += 1;
+                if (c.row) {
+                    c.row.hidden = !visible;
+                    c.row.classList.toggle('is-modified', modified);
+                }
+            });
+
+            if (catModifiedCountEl) {
+                catModifiedCountEl.textContent = String(modifiedCount);
+                catModifiedCountEl.hidden = modifiedCount === 0;
+            }
+
+            if (catEmptyState) {
+                const showEmpty = catDefs.length > 0 && visibleCount === 0;
+                catEmptyState.hidden = !showEmpty;
+                if (showEmpty) {
+                    if (activeCatFilter === 'modified' && modifiedCount === 0) {
+                        catEmptyState.textContent = 'No categories modified from baseline.';
+                    } else if (query) {
+                        catEmptyState.textContent = 'No categories match "' + catSearchQuery.trim() + '".';
+                    } else {
+                        catEmptyState.textContent = 'No categories match the current filter.';
+                    }
+                }
+            }
+        }
+
+        function computeDonutSlices(values) {
+            const entries = catDefs.map(function (c, idx) {
+                return {
+                    key: c.dataCat,
+                    label: c.label,
+                    value: Math.max(0, Number(values[idx]) || 0),
+                    share: currentCatShares[idx] || 0,
+                    color: c.color,
+                    idx: idx,
+                };
+            });
+
+            entries.sort(function (a, b) {
+                if (b.value !== a.value) return b.value - a.value;
+                return a.idx - b.idx;
+            });
+
+            if (entries.length <= 8) {
+                return entries.map(function (entry) {
+                    return {
+                        key: entry.key,
+                        label: entry.label,
+                        value: entry.value,
+                        share: entry.share,
+                        color: entry.color,
+                        caption: entry.label,
+                    };
+                });
+            }
+
+            const top = entries.slice(0, 7).map(function (entry) {
+                return {
+                    key: entry.key,
+                    label: entry.label,
+                    value: entry.value,
+                    share: entry.share,
+                    color: entry.color,
+                    caption: entry.label,
+                };
+            });
+            const rest = entries.slice(7);
+            const otherValue = rest.reduce(function (acc, item) { return acc + item.value; }, 0);
+            const otherShare = rest.reduce(function (acc, item) { return acc + item.share; }, 0);
+            top.push({
+                key: '__other__',
+                label: 'Other',
+                value: otherValue,
+                share: otherShare,
+                color: otherColor,
+                caption: 'Other (' + rest.length + ' ' + (rest.length === 1 ? 'category' : 'categories') + ')',
+            });
+            return top;
+        }
+
         // ---- Donut chart & Legend hover synchronization ----
         function getIdleCenterCaption() {
             const count = catDefs.length;
@@ -413,14 +533,15 @@
         }
 
         function applyDonutHighlight(activeIdx) {
-            hoveredCatIdx = (typeof activeIdx === 'number' && activeIdx >= 0 && activeIdx < catDefs.length)
+            hoveredSliceIdx = (typeof activeIdx === 'number' && activeIdx >= 0 && activeIdx < donutSlices.length)
                 ? activeIdx
                 : null;
 
-            if (hoveredCatIdx !== null) {
+            if (hoveredSliceIdx !== null) {
+                const slice = donutSlices[hoveredSliceIdx];
                 if (donutCenterLabel) donutCenterLabel.textContent = '';
-                if (donutCenterValue) donutCenterValue.textContent = currentCatShares[hoveredCatIdx] + '%';
-                if (donutCenterCaption) donutCenterCaption.textContent = catDefs[hoveredCatIdx].label;
+                if (donutCenterValue) donutCenterValue.textContent = slice.share + '%';
+                if (donutCenterCaption) donutCenterCaption.textContent = slice.caption || slice.label;
             } else {
                 if (donutCenterLabel) donutCenterLabel.textContent = 'Mix';
                 if (donutCenterValue) donutCenterValue.textContent = catDefs.length > 0 ? '100%' : '0%';
@@ -428,9 +549,9 @@
             }
 
             if (donutChart) {
-                const colors = catDefs.map(function (c, idx) {
-                    if (hoveredCatIdx === null || idx === hoveredCatIdx) return c.color;
-                    return toRgba(c.color, 0.25);
+                const colors = donutSlices.map(function (slice, idx) {
+                    if (hoveredSliceIdx === null || idx === hoveredSliceIdx) return slice.color;
+                    return toRgba(slice.color, 0.25);
                 });
                 donutChart.data.datasets[0].backgroundColor = colors;
                 donutChart.update('none');
@@ -439,7 +560,7 @@
             if (donutLegendEl) {
                 const rows = donutLegendEl.querySelectorAll('.sim-legend-row');
                 rows.forEach(function (row, idx) {
-                    row.classList.toggle('is-dimmed', hoveredCatIdx !== null && idx !== hoveredCatIdx);
+                    row.classList.toggle('is-dimmed', hoveredSliceIdx !== null && idx !== hoveredSliceIdx);
                 });
             }
         }
@@ -447,24 +568,24 @@
         function buildDonutLegend() {
             if (!donutLegendEl) return;
             donutLegendEl.innerHTML = '';
-            catDefs.forEach(function (c, idx) {
+            donutSlices.forEach(function (slice, idx) {
                 const row = document.createElement('div');
                 row.className = 'sim-legend-row';
                 row.setAttribute('tabindex', '0');
-                row.setAttribute('data-cat-idx', String(idx));
+                row.setAttribute('data-slice-idx', String(idx));
 
                 const dot = document.createElement('span');
                 dot.className = 'sim-legend-dot';
-                dot.style.backgroundColor = c.color;
+                dot.style.backgroundColor = slice.color;
 
                 const name = document.createElement('span');
                 name.className = 'sim-legend-name';
-                name.textContent = c.label;
+                name.textContent = slice.label;
 
                 const pct = document.createElement('span');
                 pct.className = 'sim-legend-pct';
-                pct.id = 'donut-legend-pct-' + c.suffix;
-                pct.textContent = currentCatShares[idx] + '%';
+                pct.id = 'donut-legend-pct-' + idx;
+                pct.textContent = slice.share + '%';
 
                 row.appendChild(dot);
                 row.appendChild(name);
@@ -482,14 +603,19 @@
         function initDonut() {
             const canvas = document.getElementById('donutChart');
             if (!canvas || typeof Chart === 'undefined' || catDefs.length === 0) return;
+            const values = catDefs.map(function (c) { return parseFloat(c.slider.value) || 0; });
+            currentCatShares = normalizeIntegerShares(values);
+            donutSlices = computeDonutSlices(values);
+            lastDonutKeySig = donutSlices.map(function (s) { return s.key; }).join('|');
+
             const ctx = canvas.getContext('2d');
             donutChart = new Chart(ctx, {
                 type: 'doughnut',
                 data: {
-                    labels: catDefs.map(function (c) { return c.label; }),
+                    labels: donutSlices.map(function (s) { return s.label; }),
                     datasets: [{
-                        data: catDefs.map(function (c) { return parseFloat(c.slider.value) || 0; }),
-                        backgroundColor: catDefs.map(function (c) { return c.color; }),
+                        data: donutSlices.map(function (s) { return s.value; }),
+                        backgroundColor: donutSlices.map(function (s) { return s.color; }),
                         borderColor: palette.bgSurface,
                         borderWidth: 2,
                         hoverOffset: 3,
@@ -507,7 +633,7 @@
                     onHover: function (event, elements) {
                         if (elements && elements.length > 0) {
                             applyDonutHighlight(elements[0].index);
-                        } else if (hoveredCatIdx !== null) {
+                        } else if (hoveredSliceIdx !== null) {
                             applyDonutHighlight(null);
                         }
                     },
@@ -528,15 +654,29 @@
             catDefs.forEach(function (c, idx) {
                 updateSliderFill(c.slider);
                 if (c.sharePill) c.sharePill.textContent = currentCatShares[idx] + '%';
-                const legendPct = document.getElementById('donut-legend-pct-' + c.suffix);
-                if (legendPct) legendPct.textContent = currentCatShares[idx] + '%';
             });
 
+            donutSlices = computeDonutSlices(values);
+            const nextKeySig = donutSlices.map(function (s) { return s.key; }).join('|');
+
+            if (nextKeySig !== lastDonutKeySig) {
+                lastDonutKeySig = nextKeySig;
+                hoveredSliceIdx = null;
+                buildDonutLegend();
+            } else {
+                donutSlices.forEach(function (slice, idx) {
+                    const legendPct = document.getElementById('donut-legend-pct-' + idx);
+                    if (legendPct) legendPct.textContent = slice.share + '%';
+                });
+            }
+
             if (donutChart) {
-                donutChart.data.datasets[0].data = values;
+                donutChart.data.labels = donutSlices.map(function (s) { return s.label; });
+                donutChart.data.datasets[0].data = donutSlices.map(function (s) { return s.value; });
                 donutChart.update('none');
             }
-            applyDonutHighlight(hoveredCatIdx);
+            applyDonutHighlight(hoveredSliceIdx);
+            applyCategoryFilters();
         }
 
         // ---- Engine readouts ----
@@ -744,6 +884,26 @@
             });
         });
 
+        if (catSearchInput) {
+            catSearchInput.addEventListener('input', function () {
+                catSearchQuery = catSearchInput.value || '';
+                applyCategoryFilters();
+            });
+        }
+
+        catFilterBtns.forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                const nextFilter = btn.getAttribute('data-cat-filter') === 'modified' ? 'modified' : 'all';
+                activeCatFilter = nextFilter;
+                catFilterBtns.forEach(function (b) {
+                    const isActive = b.getAttribute('data-cat-filter') === nextFilter;
+                    b.classList.toggle('is-active', isActive);
+                    b.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+                });
+                applyCategoryFilters();
+            });
+        });
+
         if (balanceEquallyBtn) {
             balanceEquallyBtn.addEventListener('click', function () {
                 catDefs.forEach(function (c) {
@@ -814,12 +974,12 @@
 
             catDefs.forEach(function (c, idx) {
                 let rawCat;
-                if (Array.isArray(state.categoryWeights) && state.categoryWeights[idx] !== undefined) {
-                    rawCat = Number(state.categoryWeights[idx]);
+                if (Array.isArray(state.categoryWeights)) {
+                    rawCat = state.categoryWeights[idx] !== undefined ? Number(state.categoryWeights[idx]) : 1.0;
                 } else if (state.categories && state.categories[c.dataCat] !== undefined) {
                     rawCat = Number(state.categories[c.dataCat]);
                 } else {
-                    rawCat = c.defaultWeight;
+                    rawCat = c.initialWeight;
                 }
                 const val = Number.isFinite(rawCat) ? Math.min(2.0, Math.max(0.1, rawCat)) : 1.0;
                 c.slider.value = val.toFixed(1);

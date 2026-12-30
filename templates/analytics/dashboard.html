@@ -4,7 +4,7 @@
 {% block title %}Management Dashboard | Analytics Portal{% endblock %}
 
 {% block extra_head %}
-<link rel="stylesheet" href="{% static 'css/views/dashboard.css' %}?v=2.3">
+<link rel="stylesheet" href="{% static 'css/views/dashboard.css' %}?v=2.4">
 {% endblock %}
 
 {% block content %}
@@ -412,7 +412,7 @@
                         <th scope="col">Product</th>
                         <th scope="col">Category</th>
                         <th scope="col" class="num">Unit Price</th>
-                        <th scope="col" class="num">Total Cost</th>
+                        <th scope="col" class="num">Unit Cost</th>
                         <th scope="col" class="num">Margin</th>
                         <th scope="col" class="num">Units Sold</th>
                         <th scope="col" class="num">Total Revenue</th>
@@ -439,14 +439,20 @@
                         </td>
                         <td class="num">${{ prod.item__price|floatformat:2|intcomma }}</td>
                         <td class="num">
-                            {% if prod.cost is not None %}
+                            {% if prod.unit_cost is not None %}
+                                ${{ prod.unit_cost|floatformat:2|intcomma }}
+                            {% elif prod.cost is not None %}
                                 ${{ prod.cost|floatformat:2|intcomma }}
                             {% else %}
                                 &mdash;
                             {% endif %}
                         </td>
                         <td class="num">
-                            {% if prod.gross_margin_pct is not None %}
+                            {% if prod.unit_margin_pct is not None %}
+                                <span class="{% if prod.unit_margin_pct >= 30 %}dash-margin-positive{% elif prod.unit_margin_pct >= 15 %}dash-margin-warning{% else %}dash-margin-negative{% endif %}">
+                                    {{ prod.unit_margin_pct|floatformat:1 }}%
+                                </span>
+                            {% elif prod.gross_margin_pct is not None %}
                                 <span class="{% if prod.gross_margin_pct >= 30 %}dash-margin-positive{% elif prod.gross_margin_pct >= 15 %}dash-margin-warning{% else %}dash-margin-negative{% endif %}">
                                     {{ prod.gross_margin_pct|floatformat:1 }}%
                                 </span>
@@ -603,5 +609,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/analytics_dashboard.js' %}?v=2.3"></script>
+<script src="{% static 'js/analytics_dashboard.js' %}?v=2.4"></script>
 {% endblock %}

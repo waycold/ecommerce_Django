@@ -4,7 +4,7 @@
 {% block title %}BI Assistant | Analytics Portal{% endblock %}
 
 {% block extra_head %}
-<link rel="stylesheet" href="{% static 'css/views/ai_chat.css' %}?v=3.1">
+<link rel="stylesheet" href="{% static 'css/views/ai_chat.css' %}?v=3.2">
 <style>
     /* Print Media Styles for Executive PDF Report */
     @media print {
@@ -20,8 +20,6 @@
         .bi-empty-hero,
         .prompt-starters-section,
         .bi-composer-dock,
-        .telemetry-sidebar,
-        .telemetry-backdrop,
         #ai-chat-widget-root,
         .table-floating-actions,
         .chart-controls-bar {
@@ -106,16 +104,90 @@
             <div class="bi-thread-list" id="biThreadList" role="list" aria-label="Saved conversations"></div>
         </div>
 
-        <div class="bi-history-footer">
-            <button type="button" class="bi-history-footer-btn" id="telemetryToggleBtn" title="Diagnostics &amp; Export" aria-label="Open diagnostics and export panel" aria-expanded="false" aria-controls="telemetrySidebar">
-                <span class="bi-history-footer-btn__left">
-                    <span class="bi-footer-dot" id="sidebarStatusDot" aria-hidden="true"></span>
-                    <span>Diagnostics &amp; Export</span>
-                </span>
-                <svg width="15" height="15" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                    <path d="M4 6H16M4 10H16M4 14H11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-                </svg>
-            </button>
+        <div class="bi-history-footer" aria-label="Utilities and Diagnostics">
+            <!-- 1. Gateway Status -->
+            <div class="bi-sidebar-utility bi-sidebar-utility--status">
+                <span class="bi-sidebar-utility__label">Gateway Status</span>
+                <div class="status-badge-online" id="gatewayStatusBadge">
+                    <span class="status-dot" id="gatewayStatusDot" aria-hidden="true"></span>
+                    <span id="gatewayStatusText">Checking...</span>
+                </div>
+            </div>
+
+            <!-- 2. Export Conversation (collapsed by default) -->
+            <div class="bi-sidebar-utility">
+                <button type="button" class="bi-drawer-collapse-btn" id="exportDropdownBtn" aria-expanded="false" aria-controls="exportOptionsList">
+                    <span>Export Conversation</span>
+                    <i class="fa-solid fa-chevron-down bi-chevron" aria-hidden="true"></i>
+                </button>
+                <div class="bi-drawer-actions" id="exportOptionsList" hidden>
+                    <a class="bi-drawer-action" href="#" id="exportMarkdownBtn">
+                        <i class="fa-brands fa-markdown" aria-hidden="true"></i>
+                        <span>Download Markdown (.md)</span>
+                    </a>
+                    <a class="bi-drawer-action" href="#" id="exportCsvBtn">
+                        <i class="fa-solid fa-file-csv" aria-hidden="true"></i>
+                        <span>Download Tables (.csv)</span>
+                    </a>
+                    <a class="bi-drawer-action" href="#" id="exportJsonBtn">
+                        <i class="fa-solid fa-code" aria-hidden="true"></i>
+                        <span>Download Session (.json)</span>
+                    </a>
+                    <div class="bi-drawer-divider" role="separator"></div>
+                    <a class="bi-drawer-action" href="#" id="exportPdfBtn">
+                        <i class="fa-solid fa-print" aria-hidden="true"></i>
+                        <span>Save as PDF / Print</span>
+                    </a>
+                </div>
+            </div>
+
+            <!-- 3. Session Diagnostics (collapsed by default) -->
+            <div class="bi-sidebar-utility">
+                <button type="button" class="bi-drawer-collapse-btn" id="diagnosticsToggleBtn" aria-expanded="false" aria-controls="diagnosticsList">
+                    <span>Session Diagnostics</span>
+                    <i class="fa-solid fa-chevron-down bi-chevron" aria-hidden="true"></i>
+                </button>
+                <div class="bi-diagnostics-list" id="diagnosticsList" hidden>
+                    <div class="telemetry-item">
+                        <span class="telemetry-label">Latency</span>
+                        <span class="telemetry-val" id="telemetryLatency">-- ms</span>
+                    </div>
+                    <div class="telemetry-item">
+                        <span class="telemetry-label">Model</span>
+                        <span class="telemetry-val" id="telemetryModel">gemini-3.7-flash</span>
+                    </div>
+                    <div class="telemetry-item">
+                        <span class="telemetry-label">Agent ID</span>
+                        <span class="telemetry-val">analytics</span>
+                    </div>
+                    <div class="telemetry-item">
+                        <span class="telemetry-label">Protocol</span>
+                        <span class="telemetry-val">SSE Stream</span>
+                    </div>
+                    <div class="telemetry-item">
+                        <span class="telemetry-label">Turns</span>
+                        <span class="telemetry-val" id="telemetryTurns">0</span>
+                    </div>
+                    <div class="telemetry-item">
+                        <span class="telemetry-label">Tokens</span>
+                        <span class="telemetry-val" id="telemetryTokens">0</span>
+                    </div>
+                    <div class="telemetry-item">
+                        <span class="telemetry-label">Session ID</span>
+                        <span class="telemetry-val bi-session-id-val" id="telemetrySessionId" title="Click to copy">sess_...</span>
+                    </div>
+                    <div class="telemetry-item">
+                        <span class="telemetry-label">Auth Status</span>
+                        <span class="telemetry-val">
+                            {% if user_jwt_token %}
+                            <span style="color: var(--semantic-positive);">JWT Active</span>
+                            {% else %}
+                            <span style="color: var(--text-secondary);">Staff Session</span>
+                            {% endif %}
+                        </span>
+                    </div>
+                </div>
+            </div>
         </div>
     </aside>
 
@@ -188,143 +260,6 @@
 
     </div>
 
-    <!-- Utility Drawer Backdrop -->
-    <div class="telemetry-backdrop" id="telemetryBackdrop"></div>
-
-    <!-- Collapsible Utility & Diagnostics Panel (collapsed by default) -->
-    <aside class="telemetry-sidebar" id="telemetrySidebar" role="dialog" aria-modal="true" aria-label="BI Assistant Utilities and Diagnostics">
-
-        <div class="telemetry-drawer-header">
-            <div class="telemetry-drawer-brand">
-                <span class="telemetry-drawer-brand__icon" aria-hidden="true">
-                    <svg class="bi-assistant-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                        <path d="M3.5 4.75C3.5 3.7835 4.2835 3 5.25 3H14.75C15.7165 3 16.5 3.7835 16.5 4.75V12.25C16.5 13.2165 15.7165 14 14.75 14H8.5L5 17V14H5.25C4.2835 14 3.5 13.2165 3.5 12.25V4.75Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
-                        <rect x="6.5" y="9" width="1.6" height="2.6" rx="0.4" fill="currentColor"/>
-                        <rect x="9.2" y="7.2" width="1.6" height="4.4" rx="0.4" fill="currentColor"/>
-                        <rect x="11.9" y="5.6" width="1.6" height="6" rx="0.4" fill="currentColor"/>
-                    </svg>
-                </span>
-                <div>
-                    <div class="telemetry-drawer-brand__title">BI Assistant</div>
-                    <div class="telemetry-drawer-brand__subtitle">Utilities &amp; Diagnostics</div>
-                </div>
-            </div>
-            <button type="button" class="btn-drawer-close" id="telemetryCloseBtn" aria-label="Close utility panel">
-                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-            </button>
-        </div>
-
-        <!-- Section 1: Gateway Status -->
-        <section class="bi-drawer-section" aria-label="Gateway Status">
-            <div class="telemetry-title">
-                <span>Gateway Status</span>
-                <span class="bi-status-pill">LIVE</span>
-            </div>
-            <div class="status-badge-online" id="gatewayStatusBadge">
-                <span class="status-dot" id="gatewayStatusDot"></span>
-                <span id="gatewayStatusText">Checking Gateway...</span>
-            </div>
-        </section>
-
-        <!-- Section 2: Export Conversation -->
-        <section class="bi-drawer-section" aria-label="Export Conversation">
-            <button type="button" class="bi-drawer-collapse-btn" id="exportDropdownBtn" aria-expanded="true" aria-controls="exportOptionsList">
-                <span>Export Conversation</span>
-                <i class="fa-solid fa-chevron-down bi-chevron" aria-hidden="true"></i>
-            </button>
-            <div class="bi-drawer-actions" id="exportOptionsList">
-                <a class="bi-drawer-action" href="#" id="exportMarkdownBtn">
-                    <i class="fa-brands fa-markdown" aria-hidden="true"></i>
-                    <span>Download Markdown (.md)</span>
-                </a>
-                <a class="bi-drawer-action" href="#" id="exportCsvBtn">
-                    <i class="fa-solid fa-file-csv" aria-hidden="true"></i>
-                    <span>Download Tables (.csv)</span>
-                </a>
-                <a class="bi-drawer-action" href="#" id="exportJsonBtn">
-                    <i class="fa-solid fa-code" aria-hidden="true"></i>
-                    <span>Download Session (.json)</span>
-                </a>
-                <div class="bi-drawer-divider" role="separator"></div>
-                <a class="bi-drawer-action" href="#" id="exportPdfBtn">
-                    <i class="fa-solid fa-print" aria-hidden="true"></i>
-                    <span>Save as PDF / Print</span>
-                </a>
-            </div>
-        </section>
-
-        <!-- Section 3: Quick Prompts -->
-        <section class="bi-drawer-section" aria-label="Quick Prompts">
-            <div class="telemetry-title">
-                <span>Quick Prompts</span>
-            </div>
-            <div class="bi-drawer-actions" style="margin-top: 0;">
-                <button type="button" class="bi-drawer-action bi-drawer-prompt" data-prompt="Summarize the latest complete month's KPIs">
-                    <i class="fa-solid fa-chart-pie" aria-hidden="true"></i>
-                    <span>Latest complete month's KPIs</span>
-                </button>
-                <button type="button" class="bi-drawer-action bi-drawer-prompt" data-prompt="What are the top 5 best-selling products?">
-                    <i class="fa-solid fa-ranking-star" aria-hidden="true"></i>
-                    <span>Top 5 best-selling products</span>
-                </button>
-                <button type="button" class="bi-drawer-action bi-drawer-prompt" data-prompt="Show me the sales distribution by category in a table">
-                    <i class="fa-solid fa-table" aria-hidden="true"></i>
-                    <span>Sales distribution by category</span>
-                </button>
-                <button type="button" class="bi-drawer-action bi-drawer-prompt" data-prompt="Which categories have the lowest profit margin right now?">
-                    <i class="fa-solid fa-percent" aria-hidden="true"></i>
-                    <span>Lowest profit margin categories</span>
-                </button>
-            </div>
-        </section>
-
-        <!-- Section 4: Session Diagnostics -->
-        <section class="bi-drawer-section" aria-label="Session Diagnostics">
-            <div class="telemetry-title">
-                <span>Session Diagnostics</span>
-            </div>
-            <div class="telemetry-item">
-                <span class="telemetry-label">Last Query Latency</span>
-                <span class="telemetry-val" id="telemetryLatency">-- ms</span>
-            </div>
-            <div class="telemetry-item">
-                <span class="telemetry-label">Active Model</span>
-                <span class="telemetry-val" id="telemetryModel">gemini-3.7-flash</span>
-            </div>
-            <div class="telemetry-item">
-                <span class="telemetry-label">Agent ID</span>
-                <span class="telemetry-val">analytics</span>
-            </div>
-            <div class="telemetry-item">
-                <span class="telemetry-label">Protocol</span>
-                <span class="telemetry-val">SSE Stream</span>
-            </div>
-            <div class="telemetry-item">
-                <span class="telemetry-label">Session Turns</span>
-                <span class="telemetry-val" id="telemetryTurns">0</span>
-            </div>
-            <div class="telemetry-item">
-                <span class="telemetry-label">Estimated Tokens</span>
-                <span class="telemetry-val" id="telemetryTokens">0</span>
-            </div>
-            <div class="telemetry-item">
-                <span class="telemetry-label">Session ID</span>
-                <span class="telemetry-val" id="telemetrySessionId" style="font-size: 11px; cursor: pointer;" title="Click to copy">sess_...</span>
-            </div>
-            <div class="telemetry-item">
-                <span class="telemetry-label">Auth Status</span>
-                <span class="telemetry-val">
-                    {% if user_jwt_token %}
-                    <span style="color: var(--semantic-positive);">JWT Active</span>
-                    {% else %}
-                    <span style="color: var(--text-secondary);">Staff Session</span>
-                    {% endif %}
-                </span>
-            </div>
-        </section>
-
-    </aside>
-
 </div>
 {% endblock %}
 
@@ -374,7 +309,6 @@
     const telemetryTokens = document.getElementById('telemetryTokens');
     const telemetrySessionId = document.getElementById('telemetrySessionId');
     const starterButtons = document.querySelectorAll('.btn-starter');
-    const drawerPromptButtons = document.querySelectorAll('.bi-drawer-prompt');
     const promptStartersSection = document.querySelector('.prompt-starters-section');
 
     // Left history sidebar elements
@@ -383,17 +317,12 @@
     const historyExpandBtn = document.getElementById('historyExpandBtn');
     const historyEmptyEl = document.getElementById('biHistoryEmpty');
     const threadListEl = document.getElementById('biThreadList');
-    const sidebarStatusDot = document.getElementById('sidebarStatusDot');
 
-    // Utility / Diagnostics drawer elements
-    const telemetrySidebarEl = document.getElementById('telemetrySidebar');
-    const telemetryToggleBtn = document.getElementById('telemetryToggleBtn');
-    const telemetryCloseBtn = document.getElementById('telemetryCloseBtn');
-    const telemetryBackdrop = document.getElementById('telemetryBackdrop');
-
-    // Export controls inside drawer
+    // Sidebar accordion controls (collapsed by default)
     const exportDropdownBtn = document.getElementById('exportDropdownBtn');
     const exportOptionsList = document.getElementById('exportOptionsList');
+    const diagnosticsToggleBtn = document.getElementById('diagnosticsToggleBtn');
+    const diagnosticsList = document.getElementById('diagnosticsList');
     const exportMarkdownBtn = document.getElementById('exportMarkdownBtn');
     const exportCsvBtn = document.getElementById('exportCsvBtn');
     const exportJsonBtn = document.getElementById('exportJsonBtn');
@@ -804,7 +733,7 @@
 
         navigator.clipboard.writeText(tsv.join('\n')).then(function() {
             const original = btnEl.innerHTML;
-            btnEl.innerHTML = '<i class="fa-solid fa-check" style="color: var(--semantic-positive);" aria-hidden="true"></i> Copied';
+            btnEl.innerHTML = '<i class="fa-solid fa-check" style="color: var(--text-primary);" aria-hidden="true"></i> Copied';
             setTimeout(function() { btnEl.innerHTML = original; }, 2000);
         });
     }
@@ -988,11 +917,7 @@
     function updateTelemetry(latencyMs, modelName) {
         if (latencyMs !== undefined) {
             telemetryLatency.textContent = latencyMs + ' ms';
-            telemetryLatency.style.color = latencyMs < 800
-                ? 'var(--semantic-positive)'
-                : latencyMs < 2000
-                    ? 'var(--semantic-warning)'
-                    : 'var(--semantic-negative)';
+            telemetryLatency.style.color = 'var(--text-primary)';
         }
         if (modelName) {
             telemetryModel.textContent = modelName;
@@ -1013,19 +938,15 @@
     function setGatewayStatus(state, label) {
         statusDot.className = 'status-dot';
         statusBadge.className = 'status-badge-online';
-        if (sidebarStatusDot) sidebarStatusDot.className = 'bi-footer-dot';
         if (state === 'online') {
             statusDot.classList.add('is-online');
             statusBadge.classList.add('is-online');
-            if (sidebarStatusDot) sidebarStatusDot.classList.add('is-online');
         } else if (state === 'offline') {
             statusDot.classList.add('is-offline');
             statusBadge.classList.add('is-offline');
-            if (sidebarStatusDot) sidebarStatusDot.classList.add('is-offline');
         } else if (state === 'streaming') {
             statusDot.classList.add('streaming');
             statusBadge.classList.add('is-streaming');
-            if (sidebarStatusDot) sidebarStatusDot.classList.add('streaming');
         }
         statusText.textContent = label;
     }
@@ -1349,7 +1270,7 @@
             } catch (fallbackErr) {
                 removeTypingIndicator();
                 console.error('[AnalyticsChat] Fallback request also failed:', fallbackErr);
-                accumulatedText = '**Gateway connection error:** Your request could not be processed at this time. Please check the service status in the utility panel or try again.';
+                accumulatedText = '**Gateway connection error:** Your request could not be processed at this time. Please check Gateway Status in the sidebar or try again.';
 
                 if (!botRow) {
                     botRow = document.createElement('div');
@@ -1458,7 +1379,7 @@
             if (navigator.clipboard) {
                 navigator.clipboard.writeText(code).then(function() {
                     const originalHtml = copyCodeBtn.innerHTML;
-                    copyCodeBtn.innerHTML = '<i class="fa-solid fa-check" style="color: var(--semantic-positive);" aria-hidden="true"></i> Copied';
+                    copyCodeBtn.innerHTML = '<i class="fa-solid fa-check" style="color: var(--text-primary);" aria-hidden="true"></i> Copied';
                     setTimeout(function() { copyCodeBtn.innerHTML = originalHtml; }, 2000);
                 });
             }
@@ -1559,24 +1480,20 @@
         });
     });
 
-    drawerPromptButtons.forEach(function(btn) {
-        btn.addEventListener('click', function() {
-            const prompt = this.getAttribute('data-prompt');
-            if (prompt && !isStreaming) {
-                setTelemetryOpen(false);
-                sendMessage(prompt);
-            }
-        });
-    });
-
-    // Export Options Collapsible Section & Listeners
-    if (exportDropdownBtn && exportOptionsList) {
-        exportDropdownBtn.addEventListener('click', function() {
-            const isExpanded = exportDropdownBtn.getAttribute('aria-expanded') === 'true';
-            exportDropdownBtn.setAttribute('aria-expanded', isExpanded ? 'false' : 'true');
-            exportOptionsList.hidden = isExpanded;
+    // 13. Sidebar Accordions (Export Conversation & Session Diagnostics — collapsed by default)
+    function bindSidebarAccordion(btnEl, panelEl) {
+        if (!btnEl || !panelEl) return;
+        btnEl.setAttribute('aria-expanded', 'false');
+        panelEl.hidden = true;
+        btnEl.addEventListener('click', function() {
+            const isExpanded = btnEl.getAttribute('aria-expanded') === 'true';
+            btnEl.setAttribute('aria-expanded', isExpanded ? 'false' : 'true');
+            panelEl.hidden = isExpanded;
         });
     }
+
+    bindSidebarAccordion(exportDropdownBtn, exportOptionsList);
+    bindSidebarAccordion(diagnosticsToggleBtn, diagnosticsList);
 
     exportMarkdownBtn.addEventListener('click', function(e) {
         e.preventDefault();
@@ -1595,7 +1512,9 @@
 
     exportPdfBtn.addEventListener('click', function(e) {
         e.preventDefault();
-        setTelemetryOpen(false);
+        if (isMobileViewport()) {
+            setMobileHistoryOpen(false);
+        }
         window.print();
     });
 
@@ -1612,34 +1531,9 @@
         }
     });
 
-    // 13. Collapsible Utility & Diagnostics Drawer (always collapsed by default)
-    function setTelemetryOpen(open) {
-        telemetrySidebarEl.classList.toggle('open', open);
-        telemetryBackdrop.classList.toggle('open', open);
-        telemetryToggleBtn.classList.toggle('active', open);
-        telemetryToggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-    }
-
-    setTelemetryOpen(false);
-
-    telemetryToggleBtn.addEventListener('click', function() {
-        setTelemetryOpen(!telemetrySidebarEl.classList.contains('open'));
-    });
-
-    telemetryCloseBtn.addEventListener('click', function() {
-        setTelemetryOpen(false);
-    });
-
-    telemetryBackdrop.addEventListener('click', function() {
-        setTelemetryOpen(false);
-    });
-
     document.addEventListener('keydown', function(e) {
         if (e.key !== 'Escape') return;
-        if (telemetrySidebarEl.classList.contains('open')) {
-            setTelemetryOpen(false);
-            if (telemetryToggleBtn) telemetryToggleBtn.focus();
-        } else if (biChatShell.classList.contains('is-mobile-history-open')) {
+        if (biChatShell.classList.contains('is-mobile-history-open')) {
             setMobileHistoryOpen(false);
             if (historyExpandBtn) historyExpandBtn.focus();
         }

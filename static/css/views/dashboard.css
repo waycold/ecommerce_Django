@@ -36,7 +36,7 @@
     left: -35%;
     width: 35%;
     height: 100%;
-    background-color: var(--accent-primary);
+    background-color: var(--accent-brand);
 }
 
 .dash-view.is-loading .dash-loading-bar {
@@ -236,8 +236,8 @@
 }
 
 .date-picker__item.is-active {
-    background-color: var(--accent-primary-muted);
-    color: var(--accent-primary-hover);
+    background-color: var(--bg-active);
+    color: var(--text-primary);
     font-weight: 500;
 }
 
@@ -444,12 +444,29 @@
 .dash-donut-legend {
     list-style: none;
     margin: 0;
-    padding: 0;
+    padding: 0 4px 0 0;
     width: 100%;
+    max-height: 240px;
+    overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 2px;
     min-width: 0;
+    scrollbar-width: thin;
+    scrollbar-color: var(--bg-active) transparent;
+}
+
+.dash-donut-legend::-webkit-scrollbar {
+    width: 5px;
+}
+
+.dash-donut-legend::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.dash-donut-legend::-webkit-scrollbar-thumb {
+    background-color: var(--bg-active);
+    border-radius: var(--radius-full);
 }
 
 .dash-legend-item {
@@ -457,7 +474,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    padding: 6px 8px;
+    padding: 4px 7px;
     border-radius: var(--radius-sm);
     cursor: pointer;
     border: none;
@@ -739,7 +756,7 @@
 }
 
 .drawer-close:focus-visible {
-    outline: 2px solid var(--accent-primary);
+    outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
 }
 

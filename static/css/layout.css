@@ -216,14 +216,14 @@ body {
     gap: var(--space-grid-gap);
 }
 
-/* Accessible focus outline aligned with institutional brand accent */
+/* Accessible neutral monochrome focus outline */
 a:focus-visible,
 button:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible,
 [tabindex]:focus-visible {
-    outline: 2px solid var(--accent-brand);
+    outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
     border-radius: 4px;
 }

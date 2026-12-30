@@ -14,7 +14,7 @@
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
     <!-- Chart.js CDN & Shared Chart Theme -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script src="{% static 'js/chartTheme.js' %}?v=3.0"></script>
+    <script src="{% static 'js/chartTheme.js' %}?v=3.1"></script>
     <!-- Legacy styles retained for Forecast & Trends, Data Simulator, and BI Assistant -->
     <style>
         .text-xs { font-size: 12px; }
@@ -105,8 +105,8 @@
             background-color: var(--bg-elevated);
         }
         .btn-accent {
-            color: #ffffff;
-            background-color: var(--accent);
+            color: var(--btn-primary-text);
+            background-color: var(--btn-primary-bg);
             border: none;
             font-size: 13px;
             font-weight: 600;
@@ -119,8 +119,8 @@
             cursor: pointer;
         }
         .btn-accent:hover {
-            background-color: var(--accent-dim);
-            color: #ffffff;
+            background-color: var(--btn-primary-hover);
+            color: var(--btn-primary-text);
         }
         .btn-accent.disabled, .btn-accent:disabled {
             pointer-events: none;
@@ -295,9 +295,9 @@
         }
     </style>
     <!-- Design Tokens, Layout Shell & Reusable Primitives (loaded after Bootstrap & legacy styles) -->
-    <link rel="stylesheet" href="{% static 'css/tokens.css' %}?v=3.0">
-    <link rel="stylesheet" href="{% static 'css/layout.css' %}?v=3.0">
-    <link rel="stylesheet" href="{% static 'css/components.css' %}?v=3.0">
+    <link rel="stylesheet" href="{% static 'css/tokens.css' %}?v=3.1">
+    <link rel="stylesheet" href="{% static 'css/layout.css' %}?v=3.1">
+    <link rel="stylesheet" href="{% static 'css/components.css' %}?v=3.1">
     {% block extra_head %}{% endblock %}
 </head>
 <body>
@@ -369,8 +369,8 @@
             textPrimary: '#F4F4F6',
             textSecondary: '#B4B4C0',
             textTertiary: '#888896',
-            accent: '#2E7D73',
-            accentDim: '#389488',
+            accent: '#F4F4F6',
+            accentDim: '#FFFFFF',
             accentSecondary: '#34B37E',
             sliderTrackFill: '#D4D4DC',
             dataRevenue: '#26A69A',

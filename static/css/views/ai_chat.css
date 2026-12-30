@@ -97,8 +97,13 @@
 
 .bi-new-chat-btn i {
     font-size: 12px;
-    color: var(--accent-brand-hover);
+    color: var(--text-secondary);
     flex-shrink: 0;
+    transition: color var(--ease-ui);
+}
+
+.bi-new-chat-btn:hover i {
+    color: var(--text-primary);
 }
 
 .bi-history-expand-btn {
@@ -200,7 +205,7 @@
     bottom: 7px;
     width: 2px;
     border-radius: 0 2px 2px 0;
-    background-color: var(--accent-brand-hover);
+    background-color: var(--text-primary);
 }
 
 .bi-thread-select {
@@ -272,67 +277,47 @@
 }
 
 .bi-history-footer {
-    padding: 10px 10px 12px;
     border-top: 1px solid var(--border-subtle);
     flex-shrink: 0;
+    max-height: 55vh;
+    overflow-y: auto;
+    padding: 0 0 4px;
 }
 
-.bi-history-footer-btn {
-    width: 100%;
-    height: 36px;
-    padding: 0 10px;
-    border: none;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--text-secondary);
-    font-family: var(--font-sans);
-    font-size: 12.5px;
-    font-weight: 500;
+.bi-history-footer::-webkit-scrollbar {
+    width: 4px;
+}
+
+.bi-history-footer::-webkit-scrollbar-thumb {
+    background: var(--bg-active);
+    border-radius: var(--radius-full);
+}
+
+.bi-sidebar-utility {
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.bi-sidebar-utility:last-child {
+    border-bottom: none;
+}
+
+.bi-sidebar-utility--status {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    cursor: pointer;
-    transition: background-color var(--ease-ui), color var(--ease-ui);
+    min-height: 36px;
 }
 
-.bi-history-footer-btn:hover {
-    background-color: var(--bg-surface);
-    color: var(--text-primary);
-}
-
-.bi-history-footer-btn.active {
-    background-color: var(--accent-brand-muted);
-    color: var(--text-primary);
-}
-
-.bi-history-footer-btn__left {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
+.bi-sidebar-utility__label {
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
     white-space: nowrap;
-}
-
-.bi-footer-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background-color: var(--text-muted);
-    flex-shrink: 0;
-}
-
-.bi-footer-dot.is-online {
-    background-color: var(--semantic-positive);
-}
-
-.bi-footer-dot.is-offline {
-    background-color: var(--semantic-negative);
-}
-
-.bi-footer-dot.streaming {
-    background-color: var(--accent-brand-hover);
-    animation: biPulseStream 1.1s infinite ease-in-out;
 }
 
 .bi-icon-btn {
@@ -359,8 +344,8 @@
 }
 
 .bi-icon-btn.active {
-    background-color: var(--accent-brand-muted);
-    color: var(--accent-brand-hover);
+    background-color: var(--bg-elevated);
+    color: var(--text-primary);
 }
 
 .bi-assistant-icon {
@@ -406,8 +391,8 @@
     width: 40px;
     height: 40px;
     border-radius: var(--radius-md);
-    background-color: var(--accent-brand-muted);
-    color: var(--accent-brand-hover);
+    background-color: var(--bg-elevated);
+    color: var(--text-primary);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -504,7 +489,7 @@
 
 .bi-composer:focus-within {
     background-color: var(--bg-elevated);
-    box-shadow: 0 0 0 1px rgba(46, 125, 115, 0.55);
+    box-shadow: 0 0 0 1px var(--focus-ring);
 }
 
 .bi-composer__input {
@@ -555,19 +540,20 @@
     align-items: center;
     justify-content: center;
     font-size: 13px;
-    background-color: var(--accent-brand);
-    color: var(--text-primary);
+    background-color: var(--btn-primary-bg);
+    color: var(--btn-primary-text);
     cursor: pointer;
     transition: background-color var(--ease-ui), color var(--ease-ui), opacity var(--ease-ui), transform var(--ease-ui);
 }
 
 .bi-composer__send:hover:not(:disabled) {
-    background-color: var(--accent-brand-hover);
+    background-color: var(--btn-primary-hover);
+    color: var(--btn-primary-text);
     transform: translateY(-1px);
 }
 
 .bi-composer__send:disabled {
-    background-color: var(--bg-active);
+    background-color: var(--bg-elevated);
     color: var(--text-muted);
     cursor: not-allowed;
     opacity: 0.7;
@@ -636,7 +622,7 @@
 }
 
 .btn-starter:hover i {
-    color: var(--accent-primary);
+    color: var(--text-primary);
 }
 
 /* ==========================================================================
@@ -685,8 +671,8 @@
 }
 
 .avatar-bot {
-    background-color: var(--accent-brand-muted);
-    color: var(--accent-brand-hover);
+    background-color: var(--bg-elevated);
+    color: var(--text-primary);
 }
 
 .avatar-bot .bi-assistant-icon {
@@ -786,7 +772,7 @@
 .message-content blockquote {
     margin: 12px 0;
     padding: 8px 14px;
-    border-left: 2px solid var(--accent-primary);
+    border-left: 2px solid var(--text-muted);
     background-color: var(--bg-surface);
     border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
     color: var(--text-secondary);
@@ -836,19 +822,19 @@
 }
 
 .message-content a {
-    color: var(--accent-primary);
+    color: var(--text-primary);
     text-decoration: underline;
     text-underline-offset: 2px;
 }
 
 .message-content a:hover {
-    color: var(--accent-primary-hover);
+    color: #FFFFFF;
 }
 
 .message-content code.inline-code,
 .message-content :not(pre) > code {
     background-color: var(--bg-elevated);
-    color: var(--accent-primary-hover);
+    color: var(--text-primary);
     padding: 2px 6px;
     border-radius: 4px;
     font-family: var(--font-mono);
@@ -970,12 +956,12 @@
 }
 
 .btn-table-action.btn-table-chart {
-    color: var(--accent-primary);
+    color: var(--text-primary);
 }
 
 .btn-table-action.btn-table-chart:hover {
-    background-color: var(--accent-primary-muted);
-    color: var(--accent-primary-hover);
+    background-color: var(--bg-active);
+    color: #FFFFFF;
 }
 
 .message-content .table-responsive {
@@ -1119,7 +1105,7 @@
 
 .chart-type-selector .btn.active {
     background-color: var(--bg-active);
-    color: var(--accent-primary);
+    color: var(--text-primary);
 }
 
 .btn-switch-to-table {
@@ -1205,7 +1191,7 @@
     display: inline-block;
     width: 6px;
     height: 14px;
-    background-color: var(--accent-primary);
+    background-color: var(--text-primary);
     vertical-align: -2px;
     margin-left: 3px;
     border-radius: 1px;
@@ -1242,135 +1228,11 @@
 }
 
 /* ==========================================================================
-   Collapsible Utility & Diagnostics Drawer
+   Sidebar Utility Accordions (Borderless, Hairline-Separated)
    ========================================================================== */
-.telemetry-backdrop {
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.5);
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 0.2s ease;
-    z-index: 140;
-}
-
-.telemetry-backdrop.open {
-    opacity: 1;
-    pointer-events: auto;
-}
-
-.telemetry-sidebar {
-    position: fixed;
-    inset-block: 0;
-    right: 0;
-    width: 348px;
-    max-width: 100vw;
-    background-color: var(--bg-surface);
-    border-left: 1px solid var(--border-structural);
-    padding: 20px;
-    overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    transform: translateX(100%);
-    transition: transform 0.2s ease;
-    z-index: 150;
-}
-
-.telemetry-sidebar.open {
-    transform: translateX(0);
-}
-
-.telemetry-drawer-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 10px;
-    padding-bottom: 14px;
-    border-bottom: 1px solid var(--border-subtle);
-}
-
-.telemetry-drawer-brand {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
-}
-
-.telemetry-drawer-brand__icon {
-    width: 30px;
-    height: 30px;
-    border-radius: var(--radius-sm);
-    background-color: var(--accent-brand-muted);
-    color: var(--accent-brand-hover);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-}
-
-.telemetry-drawer-brand__icon .bi-assistant-icon {
-    width: 15px;
-    height: 15px;
-}
-
-.telemetry-drawer-brand__title {
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--text-primary);
-    line-height: 1.25;
-}
-
-.telemetry-drawer-brand__subtitle {
-    font-size: 11.5px;
-    color: var(--text-secondary);
-    line-height: 1.3;
-}
-
-.btn-drawer-close {
-    width: 32px;
-    height: 32px;
-    padding: 0;
-    border: none;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--text-secondary);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    flex-shrink: 0;
-    transition: background-color var(--ease-ui), color var(--ease-ui);
-}
-
-.btn-drawer-close:hover {
-    background-color: var(--bg-elevated);
-    color: var(--text-primary);
-}
-
-.bi-drawer-section {
-    background-color: var(--bg-elevated);
-    border: none;
-    border-radius: var(--radius-md);
-    padding: 14px 16px;
-}
-
-.telemetry-title {
-    font-family: var(--font-sans);
-    font-size: 11px;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--text-secondary);
-    font-weight: 500;
-    margin-bottom: 10px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-}
-
 .bi-drawer-collapse-btn {
     width: 100%;
-    padding: 0;
+    padding: 4px 0;
     border: none;
     background: transparent;
     color: var(--text-secondary);
@@ -1378,11 +1240,13 @@
     font-size: 11px;
     font-weight: 500;
     text-transform: uppercase;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.05em;
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 8px;
     cursor: pointer;
+    transition: color var(--ease-ui);
 }
 
 .bi-drawer-collapse-btn:hover {
@@ -1391,6 +1255,7 @@
 
 .bi-drawer-collapse-btn .bi-chevron {
     font-size: 10px;
+    color: var(--text-muted);
     transition: transform var(--ease-ui);
 }
 
@@ -1402,7 +1267,12 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    margin-top: 10px;
+    margin-top: 6px;
+}
+
+.bi-drawer-actions[hidden],
+.bi-diagnostics-list[hidden] {
+    display: none !important;
 }
 
 .bi-drawer-action {
@@ -1410,13 +1280,13 @@
     display: flex;
     align-items: center;
     gap: 9px;
-    padding: 8px 10px;
+    padding: 7px 8px;
     border: none;
     border-radius: var(--radius-sm);
     background: transparent;
     color: var(--text-secondary);
     font-family: var(--font-sans);
-    font-size: 12.5px;
+    font-size: 12px;
     line-height: 1.35;
     text-decoration: none;
     text-align: left;
@@ -1425,7 +1295,7 @@
 }
 
 .bi-drawer-action:hover {
-    background-color: var(--bg-active);
+    background-color: var(--bg-surface);
     color: var(--text-primary);
 }
 
@@ -1438,7 +1308,7 @@
 }
 
 .bi-drawer-action:hover i {
-    color: var(--accent-primary);
+    color: var(--text-primary);
 }
 
 .bi-drawer-divider {
@@ -1447,23 +1317,28 @@
     margin: 4px 0;
 }
 
+.bi-diagnostics-list {
+    margin-top: 6px;
+}
+
 .telemetry-item {
     display: flex;
     justify-content: space-between;
     align-items: center;
     gap: 10px;
-    font-size: 12px;
-    padding: 7px 0;
+    font-size: 11.5px;
+    padding: 6px 0;
     border-bottom: 1px solid var(--border-subtle);
 }
 
 .telemetry-item:last-child {
     border-bottom: none;
-    padding-bottom: 0;
+    padding-bottom: 2px;
 }
 
 .telemetry-label {
-    color: var(--text-secondary);
+    color: var(--text-muted);
+    white-space: nowrap;
 }
 
 .telemetry-val {
@@ -1472,21 +1347,32 @@
     font-variant-numeric: tabular-nums;
     font-weight: 500;
     text-align: right;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
-/* Gateway Status Indicator (Desaturated, Zero Glow) */
+.bi-session-id-val {
+    font-size: 10.5px;
+    cursor: pointer;
+}
+
+/* Gateway Status Indicator (Semantic green strictly on live dot) */
 .status-badge-online {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: 11px;
     color: var(--text-secondary);
     font-weight: 500;
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 
 .status-badge-online.is-online {
-    color: var(--semantic-positive);
+    color: var(--text-secondary);
 }
 
 .status-badge-online.is-offline {
@@ -1494,12 +1380,12 @@
 }
 
 .status-badge-online.is-streaming {
-    color: var(--accent-primary);
+    color: var(--text-primary);
 }
 
 .status-dot {
-    width: 7px;
-    height: 7px;
+    width: 6px;
+    height: 6px;
     background-color: var(--text-muted);
     border-radius: 50%;
     display: inline-block;
@@ -1515,24 +1401,13 @@
 }
 
 .status-dot.streaming {
-    background-color: var(--accent-primary);
+    background-color: var(--text-primary);
     animation: biPulseStream 1.1s infinite ease-in-out;
 }
 
 @keyframes biPulseStream {
     0%, 100% { opacity: 1; }
     50% { opacity: 0.4; }
-}
-
-.bi-status-pill {
-    font-family: var(--font-mono);
-    font-size: 10px;
-    font-weight: 500;
-    letter-spacing: 0.05em;
-    padding: 2px 6px;
-    border-radius: 4px;
-    background-color: var(--bg-active);
-    color: var(--text-secondary);
 }
 
 /* ==========================================================================

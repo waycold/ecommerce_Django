@@ -4,7 +4,7 @@
 {% block title %}Synthetic Data Simulator | Analytics Portal{% endblock %}
 
 {% block extra_head %}
-<link rel="stylesheet" href="{% static 'css/views/simulator.css' %}?v=1.0">
+<link rel="stylesheet" href="{% static 'css/views/simulator.css' %}?v=2.0">
 {% endblock %}
 
 {% block content %}
@@ -17,7 +17,6 @@
     <!-- Single-Level Header -->
     <header class="sim-header">
         <h1 class="sim-header__title">Synthetic Data Simulator</h1>
-        <p class="sim-header__subtitle">Configure catalog Pareto tiers, macro engine parameters, and category weights for synthetic dataset generation</p>
     </header>
 
     <!-- One-Click Presets Strip -->
@@ -304,49 +303,67 @@
                         <button type="button"
                                 class="info-tip"
                                 aria-label="About category weight multipliers"
-                                data-info="Relative multipliers (0.1x–2.0x) tilt order frequency across the top populated spotlight categories. Values are normalized automatically into the 100% Live Mix share.">i</button>
+                                data-info="Relative multipliers (0.1x–2.0x) tilt order frequency across all populated catalog categories. Every category is configurable and reflected in the 100% Live Mix donut (top 7 + Other).">i</button>
                     </div>
-                    <button type="button" class="btn-ui btn-ui--secondary sim-btn-compact" id="balance-equally-btn">Balance Equally</button>
+                    <div class="sim-cat-toolbar">
+                        <input type="search"
+                               class="sim-cat-search"
+                               id="catSearchInput"
+                               placeholder="Search categories..."
+                               aria-label="Search categories"
+                               autocomplete="off">
+                        <div class="segmented-control sim-cat-filter" role="group" aria-label="Filter categories">
+                            <button type="button"
+                                    class="segmented-control__btn is-active"
+                                    data-cat-filter="all"
+                                    aria-pressed="true">All</button>
+                            <button type="button"
+                                    class="segmented-control__btn"
+                                    data-cat-filter="modified"
+                                    aria-pressed="false">Modified<span class="sim-cat-mod-count" id="catModifiedCount" hidden>0</span></button>
+                        </div>
+                        <button type="button" class="btn-ui btn-ui--secondary sim-btn-compact" id="balance-equally-btn">Balance Equally</button>
+                    </div>
                 </div>
 
                 <div class="surface-card">
-                    <div class="sim-cat-list">
-                        {% for cat in spotlight_categories %}
-                        <div class="sim-cat-row" data-cat-key="{{ cat.key }}">
-                            <div class="sim-cat-identity">
-                                <span class="sim-cat-dot sim-cat-dot--{{ forloop.counter0 }}" aria-hidden="true"></span>
-                                <label class="sim-cat-name" for="slider_cat_{{ forloop.counter0 }}">{{ cat.label }}</label>
+                    <div class="sim-cat-scroll" id="catScrollContainer">
+                        <div class="sim-cat-list" id="catList">
+                            {% for cat in spotlight_categories %}
+                            <div class="sim-cat-row" data-cat-key="{{ cat.key }}">
+                                <div class="sim-cat-identity">
+                                    <span class="sim-cat-dot" style="background-color: {{ cat.color }};" aria-hidden="true"></span>
+                                    <label class="sim-cat-name" for="slider_cat_{{ forloop.counter0 }}">{{ cat.label }}</label>
+                                </div>
+                                <div class="sim-cat-slider-wrap">
+                                    <input type="range"
+                                           class="range-slider"
+                                           id="slider_cat_{{ forloop.counter0 }}"
+                                           min="0.1"
+                                           max="2.0"
+                                           step="0.1"
+                                           value="{{ cat.weight|floatformat:1 }}">
+                                    <div class="sim-bounds"><span>0.1x</span><span>2.0x</span></div>
+                                </div>
+                                <div class="sim-inline-io">
+                                    <input type="number"
+                                           class="sim-inline-num sim-inline-num--sm"
+                                           id="input_cat_{{ forloop.counter0 }}"
+                                           min="0.1"
+                                           max="2.0"
+                                           step="0.1"
+                                           value="{{ cat.weight|floatformat:1 }}"
+                                           aria-label="{{ cat.label }} weight multiplier">
+                                    <span class="sim-inline-unit">x</span>
+                                </div>
+                                <span class="sim-cat-share-pill" id="share_cat_{{ forloop.counter0 }}">0%</span>
                             </div>
-                            <div class="sim-cat-slider-wrap">
-                                <input type="range"
-                                       class="range-slider"
-                                       id="slider_cat_{{ forloop.counter0 }}"
-                                       min="0.1"
-                                       max="2.0"
-                                       step="0.1"
-                                       value="{{ cat.weight|floatformat:1 }}">
-                                <div class="sim-bounds"><span>0.1x</span><span>2.0x</span></div>
-                            </div>
-                            <div class="sim-inline-io">
-                                <input type="number"
-                                       class="sim-inline-num sim-inline-num--sm"
-                                       id="input_cat_{{ forloop.counter0 }}"
-                                       min="0.1"
-                                       max="2.0"
-                                       step="0.1"
-                                       value="{{ cat.weight|floatformat:1 }}"
-                                       aria-label="{{ cat.label }} weight multiplier">
-                                <span class="sim-inline-unit">x</span>
-                            </div>
-                            <span class="sim-cat-share-pill" id="share_cat_{{ forloop.counter0 }}">0%</span>
+                            {% empty %}
+                            <p class="sim-cat-footnote">No populated categories found in the catalog.</p>
+                            {% endfor %}
                         </div>
-                        {% empty %}
-                        <p class="sim-cat-footnote">No populated categories found in the catalog.</p>
-                        {% endfor %}
+                        <p class="sim-cat-empty" id="catEmptyState" hidden>No categories match the current filter.</p>
                     </div>
-                    {% if other_categories_count > 0 %}
-                    <p class="sim-cat-footnote">Plus {{ other_categories_count }} other populated {% if other_categories_count == 1 %}category{% else %}categories{% endif %} at baseline weight.</p>
-                    {% endif %}
                 </div>
             </section>
         </div>
@@ -412,5 +429,5 @@
 {% block extra_js %}
 <script id="simulatorConfigData" type="application/json">{{ simulator_config_json|safe }}</script>
 <script type="application/json" id="sim-spotlight-categories">{{ spotlight_categories_json|safe }}</script>
-<script src="{% static 'js/simulator.js' %}?v=1.0"></script>
+<script src="{% static 'js/simulator.js' %}?v=2.0"></script>
 {% endblock %}
