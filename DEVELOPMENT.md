@@ -247,6 +247,16 @@ Live engineering status, active issues, and cross-repository orientation for `ec
   - **Verification:** Full test suite verified at `410 passed, 9 subtests passed`
     (`.\venv\Scripts\python.exe -m pytest -q`), `ruff check` on modified analytics/test files
     (`All checks passed!`), and `manage.py check` (`System check identified no issues (0 silenced).`).
+- **Render `collectstatic` WhiteNoise Fix** (`static/js/vendor/purify.min.js`,
+  `apps/core/storage.py`, `tests/test_static_collectstatic.py`):
+  - Removed the dangling `//# sourceMappingURL=purify.min.js.map` comment from vendored
+    `static/js/vendor/purify.min.js` that caused Render's `build.sh` `collectstatic` step to fail
+    with `whitenoise.storage.MissingFileError`.
+  - Clarified `NonStrictCompressedManifestStaticFilesStorage`'s docstring in `apps/core/storage.py`
+    to note that `manifest_strict = False` only covers runtime manifest lookups, not
+    `collectstatic` post-processing.
+  - Added regression test
+    `tests/test_static_collectstatic.py::test_collectstatic_succeeds_with_production_whitenoise_storage`.
 
 ## Prioritized Stage-B Backlog
 
