@@ -28,8 +28,10 @@ class OrdersModelTests(TestCase):
         order = Order.objects.create(user=self.user, status=OrderStatus.PENDING)
         order_item = OrderItem.objects.create(order=order, item=self.item, quantity=2)
         self.assertEqual(order_item.subtotal, Decimal('900.00'))
-        expected_total = Decimal('900.00') + settings.DOMESTIC_SHIPPING_COST
+        # Global free shipping: customer total excludes shipping_cost, while DB column retains carrier cost.
+        expected_total = Decimal('900.00')
         self.assertEqual(order.calculate_total(), expected_total)
+        self.assertEqual(order.shipping_cost, settings.DOMESTIC_SHIPPING_COST)
         self.assertEqual(order.get_total_item_count(), 2)
 
     def test_discount_recalculation(self):
@@ -40,24 +42,28 @@ class OrdersModelTests(TestCase):
         )
         order_item = OrderItem.objects.create(order=order, item=self.item, quantity=2)
         order.discount_code = 'DESC10'
-        # 10% of 900 = 90
-        expected_total = Decimal('900.00') + settings.DOMESTIC_SHIPPING_COST - Decimal('90.00')
+        # 10% of 900 = 90 (shipping_cost excluded from customer total)
+        expected_total = Decimal('900.00') - Decimal('90.00')
         self.assertEqual(order.calculate_total(), expected_total)
+        self.assertEqual(order.shipping_cost, settings.DOMESTIC_SHIPPING_COST)
         self.assertEqual(order.discount, Decimal('90.00'))
 
         # Add 1 more item (subtotal 1350)
         order_item.quantity = 3
         order_item.save()
         # 10% of 1350 = 135
-        expected_total = Decimal('1350.00') + settings.DOMESTIC_SHIPPING_COST - Decimal('135.00')
+        expected_total = Decimal('1350.00') - Decimal('135.00')
         self.assertEqual(order.calculate_total(), expected_total)
+        self.assertEqual(order.shipping_cost, settings.DOMESTIC_SHIPPING_COST)
         self.assertEqual(order.discount, Decimal('135.00'))
 
     def test_international_shipping_calculation(self):
         self.profile.country = "Germany"
         self.profile.save()
         order = Order.objects.create(user=self.user, status=OrderStatus.PENDING)
-        order_item = OrderItem.objects.create(order=order, item=self.item, quantity=1)
+        OrderItem.objects.create(order=order, item=self.item, quantity=1)
         self.assertEqual(order.recalculate_shipping_cost(), settings.INTERNATIONAL_SHIPPING_COST)
-        expected_total = Decimal('450.00') + settings.INTERNATIONAL_SHIPPING_COST
+        # Global free shipping: customer pays item subtotal only, DB shipping_cost stays international carrier cost.
+        expected_total = Decimal('450.00')
         self.assertEqual(order.calculate_total(), expected_total)
+        self.assertEqual(order.shipping_cost, settings.INTERNATIONAL_SHIPPING_COST)

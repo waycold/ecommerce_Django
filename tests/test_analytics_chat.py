@@ -224,18 +224,21 @@ class TestAnalyticsChatTemplateAndBehavior:
             'id="exportCsvBtn"',
             'id="exportJsonBtn"',
             'id="exportPdfBtn"',
+            'id="diagnosticsToggleBtn"',
+            'id="diagnosticsList"',
+            'id="exportOptionsList"',
             "exportSessionMarkdown",
             "exportSessionAllTablesCsv",
             "exportSessionJson",
             "exportTableToCsv",
             "@media print",
             "table-floating-actions",
-            "telemetry-sidebar",
+            "bi-history-footer",
             "prompt-starters-section",
         ):
-            assert marker in html, f"Missing export/print marker: {marker}"
+            assert marker in html, f"Missing export/print/sidebar marker: {marker}"
 
-        # Dynamic telemetry drawer & gateway health check
+        # Dynamic telemetry inside left sidebar footer & gateway health check
         for marker in (
             'id="telemetryLatency"',
             'id="telemetryModel"',
@@ -246,8 +249,27 @@ class TestAnalyticsChatTemplateAndBehavior:
             'id="gatewayStatusDot"',
             'id="gatewayStatusText"',
             "checkGatewayHealth",
+            "bindSidebarAccordion",
         ):
             assert marker in html, f"Missing telemetry marker: {marker}"
+
+        # Both sidebar accordions must be collapsed by default
+        assert 'id="exportDropdownBtn" aria-expanded="false" aria-controls="exportOptionsList"' in html
+        assert 'id="exportOptionsList" hidden' in html
+        assert 'id="diagnosticsToggleBtn" aria-expanded="false" aria-controls="diagnosticsList"' in html
+        assert 'id="diagnosticsList" hidden' in html
+
+        # Consolidated left sidebar utilities: right drawer & sidebar Quick Prompts must be absent
+        for removed_drawer in (
+            "telemetry-sidebar",
+            "telemetryToggleBtn",
+            "telemetryBackdrop",
+            "telemetryCloseBtn",
+            "Quick Prompts",
+            "bi-drawer-prompt",
+            "drawerPromptButtons",
+        ):
+            assert removed_drawer not in html, f"Removed right-drawer/prompt artifact still present: {removed_drawer}"
 
         # Legacy fixed double-toolbar & redundant Pie selector must be gone from rendered template + CSS
         assert "DATA TABLE" not in html
@@ -255,6 +277,8 @@ class TestAnalyticsChatTemplateAndBehavior:
         assert ".table-floating-actions" in css_content
         assert ".table-toolbar" not in css_content
         assert ".bi-chart-metric-select" in css_content
+        assert ".telemetry-sidebar" not in css_content
+        assert ".telemetry-backdrop" not in css_content
 
     def test_bi_assistant_unified_branding_and_redesign_structure(self, client, staff_member):
         """
@@ -284,9 +308,9 @@ class TestAnalyticsChatTemplateAndBehavior:
             'bi_assistant_threads_v1',
             'id="biEmptyHero"',
             'class="bi-composer"',
-            "static/css/views/ai_chat.css",
-            'class="bi-drawer-section"',
-            'class="bi-drawer-action bi-drawer-prompt"',
+            "static/css/views/ai_chat.css?v=3.2",
+            'class="bi-history-footer"',
+            'class="bi-sidebar-utility',
             "New Chat",
             "Summarize the latest complete month's KPIs",
             "Which categories have the lowest profit margin right now?",
@@ -295,6 +319,8 @@ class TestAnalyticsChatTemplateAndBehavior:
 
         for removed in (
             "bi-chat-topbar",
+            "bi-drawer-section",
+            "bi-drawer-prompt",
             "What are this month's KPIs?",
             "What's the demand forecast for next quarter?",
             "#5B8DEF",
@@ -305,9 +331,25 @@ class TestAnalyticsChatTemplateAndBehavior:
 
         css_content = (BASE_DIR / "static" / "css" / "views" / "ai_chat.css").read_text(encoding="utf-8")
         assert ".bi-history-sidebar" in css_content
+        assert ".bi-sidebar-utility" in css_content
         assert ".bi-chat-topbar" not in css_content
-        for legacy_color in ("#5B8DEF", "#5b8def", "#73A0F5", "91, 141, 239"):
-            assert legacy_color not in css_content, f"Legacy pastel blue found in ai_chat.css: {legacy_color}"
+        assert ".bi-history-footer-btn" not in css_content
+        assert "var(--btn-primary-bg)" in css_content
+        assert "var(--btn-primary-text)" in css_content
+        assert "var(--focus-ring)" in css_content
+        for legacy_color in (
+            "#5B8DEF",
+            "#5b8def",
+            "#73A0F5",
+            "91, 141, 239",
+            "#2E7D73",
+            "#389488",
+            "#26A69A",
+            "46, 125, 115",
+            "accent-brand",
+            "accent-primary",
+        ):
+            assert legacy_color not in css_content, f"Legacy/teal chrome color found in ai_chat.css: {legacy_color}"
 
         renderer_content = (BASE_DIR / "static" / "js" / "bi_assistant_renderer.js").read_text(encoding="utf-8")
         for legacy_color in ("#5B8DEF", "#5b8def", "#73A0F5", "91, 141, 239"):

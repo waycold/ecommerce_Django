@@ -19,7 +19,7 @@ from unittest.mock import patch
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.management import call_command
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from apps.analytics.data_ingestion import parse_price
@@ -78,10 +78,13 @@ class UsdConstantsAndParsingTests(TestCase):
         order.discount_code = 'OFF10'
         total = order.calculate_total()
         self.assertEqual(order.discount, Decimal('10.00'))
-        self.assertEqual(total, Decimal('50.00') + Decimal('9.99') - Decimal('10.00'))
+        # Option 2 Global Free Shipping: customer total excludes carrier cost while shipping_cost stays populated
+        self.assertEqual(order.shipping_cost, Decimal('9.99'))
+        self.assertEqual(total, Decimal('50.00') - Decimal('10.00'))
 
 
 class GeneratorPriceAndCategoryIntegrityTests(TestCase):
+    @override_settings(DEBUG=True)
     def test_generator_realistic_usd_prices_and_start_date_backfill(self):
         fake_amazon_data = {
             "products": [
@@ -100,7 +103,7 @@ class GeneratorPriceAndCategoryIntegrityTests(TestCase):
             "reviews": [],
         }
 
-        with patch(
+        with patch.dict('os.environ', {'ALLOW_PROD_SIMULATOR': 'true'}), patch(
             'apps.analytics.services.generator_service.get_amazon_data',
             return_value=fake_amazon_data,
         ), patch(
@@ -165,16 +168,19 @@ class SimulatorTop6CategoriesTests(TestCase):
             self.assertNotIn('_', cat['label'])
             self.assertTrue(cat['color'].startswith('#'))
 
-    def test_simulator_view_passes_top_6_categories_context(self):
+    def test_simulator_view_passes_all_populated_categories_context(self):
         staff = User.objects.create_user(username="simstaff", password="pw", is_staff=True)
         self.client.force_login(staff)
         res = self.client.get('/analytics/simulator/')
         self.assertEqual(res.status_code, 200)
         spotlight = res.context['spotlight_categories']
-        self.assertEqual(len(spotlight), 6)
-        self.assertGreater(res.context['other_categories_count'], 0)
+        total_populated = res.context['total_populated_categories']
+        self.assertEqual(len(spotlight), total_populated)
+        self.assertGreater(len(spotlight), 6)
+        self.assertEqual(res.context['other_categories_count'], 0)
+        self.assertNotIn('Beauty_and_Personal_Care', [c['key'] for c in spotlight])
         parsed = json.loads(res.context['spotlight_categories_json'])
-        self.assertEqual(len(parsed), 6)
+        self.assertEqual(len(parsed), total_populated)
 
 
 class DashboardKpiReconciliationTests(TestCase):

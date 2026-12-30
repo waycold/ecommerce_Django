@@ -39,7 +39,6 @@ import apps.analytics.services.generator_service as generator_service
 from apps.analytics.services.generator_service import generate_dataset_pipeline
 from apps.catalog.models import Category, Item
 
-
 FAKE_AMAZON_DATA = {
     "schema_version": 2,
     "products": [
@@ -108,6 +107,7 @@ def _unexpected_input(prompt=""):
 
 @pytest.fixture
 def fast_generation(monkeypatch, tmp_path):
+    monkeypatch.setenv("ALLOW_PROD_SIMULATOR", "true")
     monkeypatch.setattr(generator_service, "get_amazon_data", lambda *a, **kw: FAKE_AMAZON_DATA)
     monkeypatch.setattr(generator_service, "get_config_filepath", lambda: str(tmp_path / "weights_config.json"))
     return tmp_path / "weights_config.json"

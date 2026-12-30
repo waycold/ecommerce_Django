@@ -1,17 +1,16 @@
-from datetime import date, datetime, time, timedelta
-from decimal import Decimal
 import io
 import json
 import re
+from datetime import date, datetime, time, timedelta
+from decimal import Decimal
 from unittest.mock import patch
 
+from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.test import TestCase, override_settings
-from django.contrib.auth.models import User
 from django.utils import timezone
 from openpyxl import load_workbook
-from apps.catalog.models import Item, Category, Brand, Supplier
-from apps.orders.models import Order, OrderItem, OrderStatus, Profile
+
 from apps.analytics.services import (
     get_dashboard_kpis,
     get_forecast_data,
@@ -27,6 +26,8 @@ from apps.analytics.services.kpi_service import (
     _shift_months,
     invalidate_dashboard_cache,
 )
+from apps.catalog.models import Brand, Category, Item, Supplier
+from apps.orders.models import Order, OrderItem, OrderStatus, Profile
 
 
 def _aware_dt(y, m, d, hour=12):
@@ -119,8 +120,8 @@ class AnalyticsTestCase(TestCase):
         html = response.content.decode('utf-8')
 
         # Scoped assets loaded with version parameter
-        self.assertIn('static/css/views/simulator.css?v=1.0', html)
-        self.assertIn('static/js/simulator.js?v=1.0', html)
+        self.assertIn('static/css/views/simulator.css?v=2.0', html)
+        self.assertIn('static/js/simulator.js?v=2.0', html)
 
         # All 4 preset labels
         for preset_label in (
@@ -304,6 +305,7 @@ class AnalyticsTestCase(TestCase):
             forecast['forecast_lower'],
             forecast['forecast_revenue'],
             forecast['forecast_upper'],
+            strict=True,
         ):
             self.assertGreater(projected, 0.0)
             self.assertLess(lower, projected)
@@ -630,14 +632,14 @@ class AnalyticsTestCase(TestCase):
             user=self.user, status=OrderStatus.PAID, total=0.00,
             ordered_date=_aware_dt(prev_y, prev_m, 10),
         )
-        # Create 7 distinct categories so top 5 + Other rollup happens
-        for idx in range(7):
+        # Create 10 distinct categories so top 8 + Other rollup (9 slices) happens
+        for idx in range(10):
             cat = Category.objects.create(name=f"Cat_{idx}")
             item = Item.objects.create(
                 title=f"Product {idx}", price=100.00, cost=50.00, stock=10,
                 category=cat, brand=self.brand, supplier=self.supplier,
             )
-            rev = (7 - idx) * 100.00
+            rev = (10 - idx) * 100.00
             OrderItem.objects.create(
                 order=order, item=item, quantity=1,
                 unit_price=rev, unit_cost=rev * 0.5, subtotal=rev,
@@ -645,14 +647,16 @@ class AnalyticsTestCase(TestCase):
 
         kpis = get_dashboard_kpis()
         breakdown = kpis['category_breakdown']
-        self.assertEqual(len(breakdown), 6)
-        self.assertEqual([c['color'] for c in breakdown[:5]], CATEGORICAL_PALETTE[:5])
-        self.assertEqual(breakdown[5]['label'], 'Other')
-        self.assertEqual(breakdown[5]['color'], CATEGORY_OTHER_COLOR)
-        self.assertEqual(breakdown[5]['revenue'], 300.0)  # 200 + 100
+        self.assertEqual(len(CATEGORICAL_PALETTE), 8)
+        self.assertEqual(len(breakdown), 9)
+        self.assertEqual([c['color'] for c in breakdown[:8]], CATEGORICAL_PALETTE[:8])
+        self.assertEqual(breakdown[8]['label'], 'Other')
+        self.assertEqual(breakdown[8]['color'], CATEGORY_OTHER_COLOR)
+        self.assertEqual(breakdown[8]['revenue'], 300.0)  # 200 + 100
 
         # Products belonging to rolled-up categories reuse #6E7385
-        tail_prod = next(p for p in kpis['top_products'] if p['category_label'] == 'Cat 5')
+        tabs = json.loads(kpis['products_tabs_json'])
+        tail_prod = next(p for p in tabs['top_revenue'] if p['category_label'] == 'Cat 8')
         self.assertEqual(tail_prod['category_color'], CATEGORY_OTHER_COLOR)
 
     def test_business_signals_and_tabbed_products(self):
@@ -908,12 +912,12 @@ class AnalyticsTestCase(TestCase):
         self.assertNotIn('vs. $', normalized_html)
 
         for asset in (
-            'css/tokens.css?v=3.0',
-            'css/layout.css?v=3.0',
-            'css/components.css?v=3.0',
-            'css/views/dashboard.css?v=2.3',
-            'js/chartTheme.js?v=3.0',
-            'js/analytics_dashboard.js?v=2.3',
+            'css/tokens.css?v=3.1',
+            'css/layout.css?v=3.1',
+            'css/components.css?v=3.1',
+            'css/views/dashboard.css?v=2.4',
+            'js/chartTheme.js?v=3.1',
+            'js/analytics_dashboard.js?v=2.4',
         ):
             self.assertIn(asset, html)
 
@@ -1212,14 +1216,14 @@ class AnalyticsTestCase(TestCase):
             user=self.user, status=OrderStatus.PAID, total=0.00,
             ordered_date=_aware_dt(prev_y, prev_m, 10),
         )
-        # Seed 7 distinct categories: top 5 = 700, 600, 500, 400, 300; tail = 200 + 100 = 300.
-        for idx in range(7):
+        # Seed 10 distinct categories: top 8 = 1000..300; tail = 200 + 100 = 300.
+        for idx in range(10):
             cat = Category.objects.create(name=f"SpecialCat_{idx}")
             item = Item.objects.create(
                 title=f"Special Product {idx}", price=100.00, cost=50.00, stock=10,
                 category=cat, brand=self.brand, supplier=self.supplier,
             )
-            rev = (7 - idx) * 100.00
+            rev = (10 - idx) * 100.00
             OrderItem.objects.create(
                 order=order, item=item, quantity=1,
                 unit_price=rev, unit_cost=rev * 0.5, subtotal=rev,
@@ -1230,14 +1234,14 @@ class AnalyticsTestCase(TestCase):
         self.assertEqual(kpis['monthly_revenue'], 300.0)
         self.assertEqual(kpis['gross_profit'], 150.0)
 
-        # Donut keeps all 6 entries (5 top + Other) and marks only Other active.
+        # Donut keeps all 9 entries (8 top + Other) and marks only Other active.
         breakdown = kpis['category_breakdown']
-        self.assertEqual(len(breakdown), 6)
-        other_entry = breakdown[5]
+        self.assertEqual(len(breakdown), 9)
+        other_entry = breakdown[8]
         self.assertEqual(other_entry['label'], 'Other')
         self.assertEqual(other_entry['revenue'], 300.0)
         self.assertTrue(other_entry['is_active'])
-        self.assertTrue(all(not c['is_active'] for c in breakdown[:5]))
+        self.assertTrue(all(not c['is_active'] for c in breakdown[:8]))
 
         # HTTP view also supports category=__other__ query param.
         self.client.force_login(self.staff)
@@ -1246,7 +1250,85 @@ class AnalyticsTestCase(TestCase):
         payload = res.json()
         self.assertEqual(payload['active_category'], 'Other')
         self.assertEqual(payload['monthly_revenue'], 300.0)
-        self.assertEqual(len(payload['category_breakdown']), 6)
+        self.assertEqual(len(payload['category_breakdown']), 9)
+
+    def test_unit_cost_margin_and_placeholder_title_sanitization(self):
+        now_local = timezone.localtime(timezone.now())
+        prev_y, prev_m = _shift_months(now_local.year, now_local.month, -1)
+
+        # Unsold valid item: should expose catalog unit_cost & unit_margin_pct
+        unsold = Item.objects.create(
+            title="Slow Widget", price=Decimal("200.00"), cost=Decimal("90.00"), stock=5,
+            category=self.category, brand=self.brand, supplier=self.supplier,
+        )
+        # Placeholder / blank title items: must never appear in products or slow movers
+        blank_item = Item.objects.create(
+            title="", price=Decimal("50.00"), cost=Decimal("20.00"), stock=5,
+            category=self.category, brand=self.brand, supplier=self.supplier,
+        )
+        untitled_item = Item.objects.create(
+            title="  Untitled Product  ", price=Decimal("50.00"), cost=Decimal("20.00"), stock=5,
+            category=self.category, brand=self.brand, supplier=self.supplier,
+        )
+        no_title_item = Item.objects.create(
+            title="No Title", price=Decimal("50.00"), cost=Decimal("20.00"), stock=5,
+            category=self.category, brand=self.brand, supplier=self.supplier,
+        )
+
+        # Sold item: catalog price=1000, cost=600 -> unit_cost=600.0, unit_margin_pct=40.0
+        order = Order.objects.create(
+            user=self.user, status=OrderStatus.PAID, total=Decimal("1050.00"),
+            ordered_date=_aware_dt(prev_y, prev_m, 10),
+        )
+        OrderItem.objects.create(
+            order=order, item=self.item1, quantity=2,
+            unit_price=Decimal("1000.00"), unit_cost=Decimal("550.00"), subtotal=Decimal("2000.00"),
+        )
+        # Attach a sale to a placeholder title item too so all_sold_qs filtering is exercised.
+        OrderItem.objects.create(
+            order=order, item=blank_item, quantity=1,
+            unit_price=Decimal("50.00"), unit_cost=Decimal("20.00"), subtotal=Decimal("50.00"),
+        )
+
+        kpis = get_dashboard_kpis(use_cache=False)
+        tabs = json.loads(kpis['products_tabs_json'])
+
+        sold_ids = {p['item_id'] for p in tabs['top_revenue']}
+        slow_ids = {p['item_id'] for p in tabs['slow_movers']}
+        excluded_ids = {blank_item.id, untitled_item.id, no_title_item.id}
+
+        self.assertTrue(sold_ids.isdisjoint(excluded_ids))
+        self.assertTrue(slow_ids.isdisjoint(excluded_ids))
+
+        sold_laptop = next(p for p in tabs['top_revenue'] if p['item_id'] == self.item1.id)
+        self.assertEqual(sold_laptop['unit_cost'], 600.0)
+        self.assertEqual(sold_laptop['unit_margin_pct'], 40.0)
+        # Historical cost and gross_margin_pct stay intact
+        self.assertEqual(sold_laptop['cost'], 1100.0)
+        self.assertEqual(sold_laptop['gross_margin_pct'], 45.0)
+
+        unsold_row = next(p for p in tabs['slow_movers'] if p['item_id'] == unsold.id)
+        self.assertEqual(unsold_row['unit_cost'], 90.0)
+        self.assertEqual(unsold_row['unit_margin_pct'], 55.0)
+        self.assertEqual(unsold_row['cost'], 0.0)
+        self.assertIsNone(unsold_row['gross_margin_pct'])
+
+    def test_simulator_view_returns_all_populated_categories(self):
+        # Seed 8 populated categories in the catalog DB (>6).
+        for idx in range(8):
+            cat = Category.objects.create(name=f"SimCat_{idx}")
+            Item.objects.create(
+                title=f"Sim Item {idx}", price=Decimal("25.00"), cost=Decimal("10.00"),
+                stock=10, category=cat, brand=self.brand, supplier=self.supplier,
+            )
+
+        self.client.force_login(self.staff)
+        res = self.client.get('/analytics/simulator/')
+        self.assertEqual(res.status_code, 200)
+        # Existing cls.category ("Tech") has 2 items + 8 SimCat_* = 9 populated categories
+        self.assertGreater(len(res.context['spotlight_categories']), 6)
+        self.assertEqual(len(res.context['spotlight_categories']), res.context['total_populated_categories'])
+        self.assertEqual(res.context['other_categories_count'], 0)
 
     def test_product_performance_compact_labels_projection_and_slicing(self):
         # Freeze at day 10 of 30-day Sep 2026 so w = min(0.75, 10/30) = 1/3.
@@ -1581,6 +1663,85 @@ class TestScenarioLabBackend(TestCase):
         self.assertEqual(res_stars['contribution_margin_pct'], 0.0)
         self.assertEqual(res_stars['shipping_total'], 300.0)
 
+    def test_scenario_baseline_high_margin_scope(self):
+        frozen_now = _aware_dt(2026, 5, 15, 12)
+        Profile.objects.update_or_create(user=self.user1, defaults={'country': 'United States'})
+        Profile.objects.update_or_create(user=self.user2, defaults={'country': 'Germany'})
+
+        # Boundary SKU: price=100, cost=55 -> margin is exactly 45.0% (must be EXCLUDED).
+        item_boundary = Item.objects.create(
+            title="Boundary 45pct Item", price=Decimal("100.00"), cost=Decimal("55.00"), stock=10,
+            category=self.cat_tech, brand=self.brand, supplier=self.supplier,
+        )
+        # item_lamp has price=200, cost=80 -> 60% margin (>45%, INCLUDED).
+        # item_laptop has price=600, cost=300 -> 50% margin (>45%, INCLUDED).
+        # item_monitor has price=200, cost=100 -> 50% margin (>45%, INCLUDED).
+        # Add a low-margin SKU (20% margin, EXCLUDED).
+        item_low = Item.objects.create(
+            title="Low Margin Bulk", price=Decimal("200.00"), cost=Decimal("160.00"), stock=10,
+            category=self.cat_home, brand=self.brand, supplier=self.supplier,
+        )
+
+        # Single domestic order with 1000 total subtotal:
+        # item_lamp (200, >45%) + item_boundary (100, =45%) + item_low (200, <45%) = 500
+        # High-margin revenue share = 200 / 500 = 40% -> prorated carrier cost = 40% * 100 = 40.00
+        o_dom = Order.objects.create(
+            user=self.user1,
+            status=OrderStatus.PAID,
+            shipping_cost=Decimal("100.00"),
+            total=Decimal("500.00"),
+            ordered_date=_aware_dt(2026, 4, 26, 12),
+        )
+        OrderItem.objects.create(
+            order=o_dom, item=self.item_lamp, quantity=1,
+            unit_price=Decimal("200.00"), unit_cost=Decimal("80.00"), subtotal=Decimal("200.00"),
+        )
+        OrderItem.objects.create(
+            order=o_dom, item=item_boundary, quantity=1,
+            unit_price=Decimal("100.00"), unit_cost=Decimal("55.00"), subtotal=Decimal("100.00"),
+        )
+        OrderItem.objects.create(
+            order=o_dom, item=item_low, quantity=1,
+            unit_price=Decimal("200.00"), unit_cost=Decimal("160.00"), subtotal=Decimal("200.00"),
+        )
+
+        # Pending cart with high-margin item_lamp (included) and another with item_low (excluded)
+        o_pend_hm = Order.objects.create(
+            user=self.user2, status=OrderStatus.PENDING, total=Decimal("200.00"),
+            ordered_date=_aware_dt(2026, 4, 27, 12),
+        )
+        OrderItem.objects.create(
+            order=o_pend_hm, item=self.item_lamp, quantity=1,
+            unit_price=Decimal("200.00"), unit_cost=Decimal("80.00"), subtotal=Decimal("200.00"),
+        )
+        o_pend_low = Order.objects.create(
+            user=self.user2, status=OrderStatus.PENDING, total=Decimal("200.00"),
+            ordered_date=_aware_dt(2026, 4, 27, 12),
+        )
+        OrderItem.objects.create(
+            order=o_pend_low, item=item_low, quantity=1,
+            unit_price=Decimal("200.00"), unit_cost=Decimal("160.00"), subtotal=Decimal("200.00"),
+        )
+
+        with patch('apps.analytics.services.scenario_service.timezone.now', return_value=frozen_now):
+            res_hm = get_scenario_baseline(scope='high_margin', period='12m', use_cache=False)
+
+        scope_values = [opt['value'] for opt in res_hm['scope_options']]
+        self.assertEqual(scope_values[:3], ['all', 'stars', 'high_margin'])
+        self.assertEqual(res_hm['scope_options'][2]['label'], 'High-Margin SKUs (>45%)')
+        self.assertEqual(res_hm['active_scope'], 'high_margin')
+        self.assertEqual(res_hm['active_scope_label'], 'High-Margin SKUs (>45%)')
+        self.assertEqual(res_hm['revenue'], 200.0)
+        self.assertEqual(res_hm['cogs'], 80.0)
+        self.assertEqual(res_hm['domestic_shipping_total'], 40.0)
+        self.assertEqual(res_hm['international_shipping_total'], 0.0)
+        self.assertEqual(res_hm['shipping_total'], 40.0)
+        self.assertEqual(res_hm['contribution_profit'], 80.0)
+        self.assertEqual(res_hm['abandoned_carts_count'], 1)
+        self.assertEqual(res_hm['abandoned_revenue'], 200.0)
+        self.assertEqual(res_hm['first_time_buyers_count'], 1)
+        self.assertEqual(res_hm['aov'], 200.0)
+
     def test_scenario_baseline_excludes_partial_latest_month_and_counts_first_time_buyers(self):
         frozen_now = _aware_dt(2026, 6, 10, 12)
         # Repeat buyer (user1): 1 domestic order in May 2026 (complete) + 1 intl order in June 2026 (partial).
@@ -1798,8 +1959,8 @@ class TestScenarioLabBackend(TestCase):
         self.assertIn('Last 12 Months', flat_vals)
         self.assertIn('Net Revenue', flat_vals)
         self.assertIn('COGS', flat_vals)
-        self.assertIn('Domestic Shipping', flat_vals)
-        self.assertIn('International Shipping', flat_vals)
+        self.assertIn('Domestic Carrier Cost', flat_vals)
+        self.assertIn('International Carrier Cost', flat_vals)
         self.assertIn('Contribution Profit', flat_vals)
         self.assertIn('Contribution Margin (%)', flat_vals)
         self.assertIn(10000.0, flat_vals)
@@ -1816,15 +1977,15 @@ class TestScenarioLabBackend(TestCase):
             if r[0].value in (
                 'Net Revenue',
                 'COGS',
-                'Domestic Shipping',
-                'International Shipping',
+                'Domestic Carrier Cost',
+                'International Carrier Cost',
                 'Contribution Profit',
                 'Contribution Margin (%)',
             ):
                 pnl_by_label[r[0].value] = r
-        self.assertEqual(pnl_by_label['Domestic Shipping'][1].value, 400.0)
-        self.assertEqual(pnl_by_label['Domestic Shipping'][2].value, 440.0)
-        self.assertEqual(pnl_by_label['International Shipping'][1].value, 600.0)
+        self.assertEqual(pnl_by_label['Domestic Carrier Cost'][1].value, 400.0)
+        self.assertEqual(pnl_by_label['Domestic Carrier Cost'][2].value, 440.0)
+        self.assertEqual(pnl_by_label['International Carrier Cost'][1].value, 600.0)
         self.assertEqual(pnl_by_label['Contribution Profit'][1].number_format, '$#,##0.00')
         self.assertEqual(pnl_by_label['Contribution Profit'][3].number_format, '+$#,##0.00;-$#,##0.00;$0.00')
         self.assertAlmostEqual(pnl_by_label['Contribution Margin (%)'][1].value, 0.4, places=4)
@@ -1899,8 +2060,8 @@ class TestScenarioLabBackend(TestCase):
             'Price %',
             'Volume %',
             'COGS %',
-            'Dom. Ship %',
-            'Intl. Ship %',
+            'Dom. Carrier %',
+            'Intl. Carrier %',
             'Recovery %',
             'Repeat %',
         ))
@@ -2016,4 +2177,488 @@ class TestScenarioLabBackend(TestCase):
         self.assertTrue(res_neg.content.startswith(b'%PDF-'))
         self.assertGreater(len(res_neg.content), 1000)
         self.assertIn(b'/Count 1', res_neg.content)
+
+
+class SimulatorP0P1HardeningTests(TestCase):
+    """
+    Regression suite covering P0 & P1 Synthetic Data Simulator audit fixes:
+    H-01 (prod guardrail & superuser RBAC), H-02 (full transaction atomicity),
+    H-03/H-07 (order/cart/active-item/stock invariants), H-04 (Step 3c N+1 fix),
+    H-05 (cache-backed distributed lock & status), H-11 (OFF10 parity),
+    H-12 (isolated PRNG & reference_date reproducibility), H-13 (config validation & empty cache guard).
+    """
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.staff_only = User.objects.create_user(
+            username='sim_staff_only', password='pw', is_staff=True, is_superuser=False,
+        )
+        cls.superuser = User.objects.create_user(
+            username='sim_superuser', password='pw', is_staff=True, is_superuser=True,
+        )
+
+    def _build_fake_amazon_data(self, n_products=25, low_price=False):
+        return {
+            'schema_version': 2,
+            'products': [
+                {
+                    'parent_asin': f'P0P1ASIN{i:04d}',
+                    'title': f'Controlled Product {i}',
+                    'brand': f'Brand_{i % 7}',
+                    'description': f'Controlled description {i}',
+                    'price': 5.00 if low_price else round(10.0 + (i % 15) * 2.5, 2),
+                    'category': 'Electronics' if i % 2 == 0 else 'Books',
+                    'details': {'Color': 'Black'},
+                    'features': [],
+                }
+                for i in range(n_products)
+            ],
+            'reviews': [],
+        }
+
+    def _valid_config(self, num_users=40, seed=42):
+        return {
+            'simulation_params': {
+                'num_users': num_users,
+                'monthly_inflation': 0.005,
+                'foreign_ratio': 0.20,
+                'seed': seed,
+            },
+            'product_tiers': {
+                'tier_1_best_sellers': {'percentage_of_catalog': 0.10, 'sales_weight': 0.50},
+                'tier_2_steady_sellers': {'percentage_of_catalog': 0.20, 'sales_weight': 0.30},
+                'tier_3_slow_sellers': {'percentage_of_catalog': 0.30, 'sales_weight': 0.15},
+                'tier_4_long_tail': {'percentage_of_catalog': 0.40, 'sales_weight': 0.05},
+            },
+            'category_weights': {
+                'Electronics': 1.2,
+                'Books': 0.8,
+            },
+        }
+
+    # --- 1. Security & Production Guardrail (H-01) ---
+    def test_h01_staff_non_superuser_forbidden_on_generate_and_config_post(self):
+        self.client.force_login(self.staff_only)
+
+        res_gen = self.client.post(
+            '/analytics/api/generate-dataset/',
+            data=json.dumps({'seed': 42}),
+            content_type='application/json',
+        )
+        self.assertEqual(res_gen.status_code, 403)
+        self.assertEqual(res_gen.json()['status'], 'error')
+
+        res_cfg = self.client.post(
+            '/analytics/api/simulator-config/',
+            data=json.dumps(self._valid_config()),
+            content_type='application/json',
+        )
+        self.assertEqual(res_cfg.status_code, 403)
+        self.assertEqual(res_cfg.json()['status'], 'error')
+
+    def test_h01_production_guardrail_blocks_without_allow_flag_and_allows_with_flag(self):
+        from apps.analytics.services.generator_service import generate_dataset_pipeline
+
+        self.client.force_login(self.superuser)
+
+        # testing.py has DEBUG=False -> is_production_environment() is True
+        with patch.dict('os.environ', {'ALLOW_PROD_SIMULATOR': ''}, clear=False):
+            res_blocked = self.client.post(
+                '/analytics/api/generate-dataset/',
+                data=json.dumps({'seed': 42}),
+                content_type='application/json',
+            )
+            self.assertEqual(res_blocked.status_code, 403)
+            self.assertIn('ALLOW_PROD_SIMULATOR', res_blocked.json()['message'])
+
+            with self.assertRaises(PermissionError):
+                generate_dataset_pipeline(seed=42, num_users=5)
+
+        # Explicit case-insensitive opt-in allows execution
+        with patch.dict('os.environ', {'ALLOW_PROD_SIMULATOR': 'TRUE'}, clear=False), patch(
+            'apps.analytics.views.start_async_dataset_generation',
+            return_value=True,
+        ) as mock_start:
+            res_allowed = self.client.post(
+                '/analytics/api/generate-dataset/',
+                data=json.dumps({'seed': 42}),
+                content_type='application/json',
+            )
+            self.assertEqual(res_allowed.status_code, 200)
+            self.assertEqual(res_allowed.json()['status'], 'started')
+            mock_start.assert_called_once()
+
+    # --- 2. Order, Cart, Active-Item & Stock Invariants (H-03, H-07) ---
+    def test_h03_h07_post_generation_invariants_and_coherent_stock(self):
+        from django.db.models import Count, Sum
+
+        from apps.analytics.services.generator_service import generate_dataset_pipeline
+
+        fake_data = self._build_fake_amazon_data(n_products=30)
+        ref_dt = _aware_dt(2026, 6, 15, 12)
+        captured_pre_sale_stock = {}
+        original_bulk_update = Item.objects.bulk_update
+
+        def spy_bulk_update(objs, fields, batch_size=None):
+            if fields == ['stock'] and not captured_pre_sale_stock:
+                for obj in objs:
+                    captured_pre_sale_stock[obj.id] = obj.stock
+            return original_bulk_update(objs, fields, batch_size=batch_size)
+
+        with patch.dict('os.environ', {'ALLOW_PROD_SIMULATOR': 'true'}), patch(
+            'apps.analytics.services.generator_service.get_amazon_data',
+            return_value=fake_data,
+        ), patch(
+            'apps.analytics.services.generator_service.save_simulator_config',
+            side_effect=lambda cfg: cfg,
+        ), patch.object(Item.objects, 'bulk_update', side_effect=spy_bulk_update):
+            generate_dataset_pipeline(
+                config_override=self._valid_config(num_users=80, seed=101),
+                seed=101,
+                num_users=80,
+                reference_date=ref_dt,
+            )
+
+        # 0 users with > 1 PENDING order
+        dup_pending_users = (
+            Order.objects.filter(status=OrderStatus.PENDING)
+            .values('user_id')
+            .annotate(cnt=Count('id'))
+            .filter(cnt__gt=1)
+            .count()
+        )
+        self.assertEqual(dup_pending_users, 0)
+
+        # 0 PENDING orders with ordered_date IS NOT NULL, and historical start_date preserved
+        pending_orders = list(Order.objects.filter(status=OrderStatus.PENDING))
+        self.assertEqual(
+            Order.objects.filter(status=OrderStatus.PENDING, ordered_date__isnull=False).count(),
+            0,
+        )
+        for p_ord in pending_orders:
+            self.assertLessEqual(p_ord.start_date, ref_dt)
+
+        # 0 duplicate (order_id, item_id) pairs in OrderItem
+        dup_order_items = (
+            OrderItem.objects.values('order_id', 'item_id')
+            .annotate(cnt=Count('id'))
+            .filter(cnt__gt=1)
+            .count()
+        )
+        self.assertEqual(dup_order_items, 0)
+
+        # 0 OrderItems pointing to inactive items
+        inactive_order_items = OrderItem.objects.filter(item__is_active=False).count()
+        self.assertEqual(inactive_order_items, 0)
+
+        # Stock decremented strictly by PAID/SHIPPED/DELIVERED orders only
+        paid_statuses = [OrderStatus.PAID, OrderStatus.SHIPPED, OrderStatus.DELIVERED]
+        paid_sold = {
+            row['item_id']: row['qty']
+            for row in OrderItem.objects.filter(order__status__in=paid_statuses)
+            .values('item_id')
+            .annotate(qty=Sum('quantity'))
+        }
+        self.assertGreater(len(captured_pre_sale_stock), 0)
+        for item in Item.objects.filter(is_active=True):
+            expected_final = max(0, captured_pre_sale_stock[item.id] - paid_sold.get(item.id, 0))
+            self.assertEqual(item.stock, expected_final)
+
+    # --- 3. No N+1 Queries in Step 3c (H-04) ---
+    def test_h04_no_n_plus_one_brand_queries_in_step_3c(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        from apps.analytics.services.generator_service import generate_dataset_pipeline
+
+        fake_data = self._build_fake_amazon_data(n_products=25)
+        with patch.dict('os.environ', {'ALLOW_PROD_SIMULATOR': 'true'}), patch(
+            'apps.analytics.services.generator_service.get_amazon_data',
+            return_value=fake_data,
+        ), patch(
+            'apps.analytics.services.generator_service.save_simulator_config',
+            side_effect=lambda cfg: cfg,
+        ), CaptureQueriesContext(connection) as ctx:
+            generate_dataset_pipeline(
+                config_override=self._valid_config(num_users=5, seed=7),
+                seed=7,
+                num_users=5,
+                reference_date=_aware_dt(2026, 6, 15, 12),
+            )
+
+        brand_selects = [
+            q['sql']
+            for q in ctx.captured_queries
+            if 'product_brand' in q['sql'] and q['sql'].lstrip().upper().startswith('SELECT')
+        ]
+        # Must NOT scale with N=25 products (1 query for brands_db + 1 JOIN on Item select_related)
+        self.assertLessEqual(len(brand_selects), 3)
+
+    # --- 4. Full Transaction Atomicity (H-02) ---
+    def test_h02_mid_pipeline_failure_rolls_back_entire_database(self):
+        from apps.analytics.services.generator_service import generate_dataset_pipeline
+        from apps.catalog.models import Comments
+
+        sentinel_cat = Category.objects.create(name='Sentinel_Category_Keep')
+        sentinel_item = Item.objects.create(
+            title='Sentinel Item Keep',
+            price=Decimal('99.99'),
+            cost=Decimal('50.00'),
+            stock=10,
+            category=sentinel_cat,
+            slug='sentinel-item-keep',
+        )
+        sentinel_user = User.objects.create_user(username='sentinel_user_keep', password='pw')
+
+        fake_data = self._build_fake_amazon_data(n_products=10)
+        with patch.dict('os.environ', {'ALLOW_PROD_SIMULATOR': 'true'}), patch(
+            'apps.analytics.services.generator_service.get_amazon_data',
+            return_value=fake_data,
+        ), patch(
+            'apps.analytics.services.generator_service.save_simulator_config',
+            side_effect=lambda cfg: cfg,
+        ), patch.object(
+            Comments.objects,
+            'bulk_create',
+            side_effect=RuntimeError('Simulated mid-pipeline failure'),
+        ):
+            with self.assertRaises(RuntimeError):
+                generate_dataset_pipeline(
+                    config_override=self._valid_config(num_users=10, seed=11),
+                    seed=11,
+                    num_users=10,
+                    reference_date=_aware_dt(2026, 6, 15, 12),
+                )
+
+        # Entire purge + partial inserts must be rolled back
+        self.assertTrue(Category.objects.filter(pk=sentinel_cat.pk).exists())
+        self.assertTrue(Item.objects.filter(pk=sentinel_item.pk).exists())
+        self.assertTrue(User.objects.filter(pk=sentinel_user.pk).exists())
+
+    # --- 5. Reproducibility, Isolated PRNG, Config Validation, OFF10 Parity & Empty Cache (H-11, H-12, H-13) ---
+    def test_h12_reproducible_runs_and_global_random_uncontaminated(self):
+        import random
+
+        from apps.analytics.services.generator_service import generate_dataset_pipeline
+
+        fake_data = self._build_fake_amazon_data(n_products=15)
+        ref_dt = _aware_dt(2026, 5, 20, 14)
+
+        random.seed(987654)
+        expected_global_seq = [random.random() for _ in range(5)]  # noqa: S311
+
+        def run_snapshot():
+            with patch.dict('os.environ', {'ALLOW_PROD_SIMULATOR': 'true'}), patch(
+                'apps.analytics.services.generator_service.get_amazon_data',
+                return_value=fake_data,
+            ), patch(
+                'apps.analytics.services.generator_service.save_simulator_config',
+                side_effect=lambda cfg: cfg,
+            ):
+                generate_dataset_pipeline(
+                    config_override=self._valid_config(num_users=25, seed=314),
+                    seed=314,
+                    num_users=25,
+                    reference_date=ref_dt,
+                )
+            orders = list(
+                Order.objects.order_by('id').values_list('status', 'total', 'start_date', 'ordered_date')
+            )
+            emails = list(
+                User.objects.exclude(is_superuser=True).order_by('username').values_list('email', flat=True)
+            )
+            suppliers = list(Supplier.objects.order_by('id').values_list('name', 'country'))
+            return {
+                'items': Item.objects.count(),
+                'orders': len(orders),
+                'order_rows': orders,
+                'emails': emails,
+                'suppliers': suppliers,
+            }
+
+        random.seed(987654)
+        snap1 = run_snapshot()
+        actual_global_seq = [random.random() for _ in range(5)]  # noqa: S311
+        self.assertEqual(actual_global_seq, expected_global_seq)
+
+        snap2 = run_snapshot()
+        self.assertEqual(snap1, snap2)
+
+    def test_h13_config_validation_rejects_invalid_payloads_without_corrupting_file(self):
+        import tempfile
+        from pathlib import Path
+
+        from apps.analytics.services.generator_service import save_simulator_config
+
+        self.client.force_login(self.superuser)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cfg_path = Path(tmpdir) / 'weights_config.json'
+            baseline = self._valid_config()
+            cfg_path.write_text(json.dumps(baseline), encoding='utf-8')
+
+            with patch(
+                'apps.analytics.services.generator_service.get_config_filepath',
+                return_value=str(cfg_path),
+            ):
+                invalid_payloads = [
+                    {'simulation_params': {'monthly_inflation': -1.5}},
+                    {'simulation_params': {'num_users': 0}},
+                    {'simulation_params': {'foreign_ratio': 1.5}},
+                    {'category_weights': {'Electronics': -0.2}},
+                    {
+                        'product_tiers': {
+                            'tier_1_best_sellers': {'percentage_of_catalog': 0.50, 'sales_weight': 0.90},
+                            'tier_2_steady_sellers': {'percentage_of_catalog': 0.40, 'sales_weight': 0.30},
+                            'tier_3_slow_sellers': {'percentage_of_catalog': 0.30, 'sales_weight': 0.15},
+                            'tier_4_long_tail': {'percentage_of_catalog': 0.00, 'sales_weight': 0.05},
+                        }
+                    },
+                ]
+                for bad in invalid_payloads:
+                    with self.assertRaises(ValueError):
+                        save_simulator_config(bad)
+
+                    res = self.client.post(
+                        '/analytics/api/simulator-config/',
+                        data=json.dumps(bad),
+                        content_type='application/json',
+                    )
+                    self.assertEqual(res.status_code, 400)
+
+                # File on disk must remain untouched
+                self.assertEqual(json.loads(cfg_path.read_text(encoding='utf-8')), baseline)
+
+    def test_h11_off10_coupon_parity_for_small_subtotals(self):
+        from apps.analytics.services.generator_service import generate_dataset_pipeline
+
+        fake_data = self._build_fake_amazon_data(n_products=12, low_price=True)
+        with patch.dict('os.environ', {'ALLOW_PROD_SIMULATOR': 'true'}), patch(
+            'apps.analytics.services.generator_service.get_amazon_data',
+            return_value=fake_data,
+        ), patch(
+            'apps.analytics.services.generator_service.save_simulator_config',
+            side_effect=lambda cfg: cfg,
+        ):
+            generate_dataset_pipeline(
+                config_override=self._valid_config(num_users=60, seed=55),
+                seed=55,
+                num_users=60,
+                reference_date=_aware_dt(2026, 6, 15, 12),
+            )
+
+        small_off10_orders = [
+            o for o in Order.objects.filter(discount_code='OFF10').prefetch_related('items')
+            if o.get_items_subtotal() < Decimal('25.00')
+        ]
+        self.assertGreater(len(small_off10_orders), 0)
+        for order in small_off10_orders:
+            generated_discount = order.discount
+            generated_total = order.total
+            recalculated_discount = order.recalculate_discount()
+            recalculated_total = order.calculate_total()
+            self.assertEqual(generated_discount, recalculated_discount)
+            self.assertEqual(generated_total, recalculated_total)
+
+    def test_h13_empty_amazon_ingest_does_not_write_cache_file(self):
+        import tempfile
+        from pathlib import Path
+
+        from apps.analytics.data_ingestion import get_amazon_data
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cache_path = Path(tmpdir) / 'amazon_ingest_cache.json'
+            with patch(
+                'apps.analytics.data_ingestion.fetch_category_data',
+                side_effect=lambda cat, *a, **kw: (cat, [], []),
+            ):
+                data = get_amazon_data(tmpdir, limit_meta=5, limit_reviews=5)
+
+            self.assertEqual(data['products'], [])
+            self.assertFalse(cache_path.exists())
+
+    # --- 6. Distributed Cache Lock & Status (H-05) ---
+    @override_settings(
+        CACHES={
+            'default': {
+                'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+                'LOCATION': 'sim-distributed-lock-test',
+            }
+        }
+    )
+    def test_h05_cache_lock_prevents_concurrent_runs_and_releases_on_success_and_failure(self):
+        from apps.analytics.services.generator_service import (
+            SIMULATOR_LOCK_KEY,
+            generate_dataset_pipeline,
+            get_generation_progress,
+        )
+        from apps.catalog.models import Comments
+
+        cache.clear()
+        self.client.force_login(self.superuser)
+        try:
+            # Pre-acquired lock triggers 409 Conflict via HTTP and RuntimeError via service
+            cache.add(SIMULATOR_LOCK_KEY, 'existing-worker-token', timeout=600)
+            with patch.dict('os.environ', {'ALLOW_PROD_SIMULATOR': 'true'}):
+                res_conflict = self.client.post(
+                    '/analytics/api/generate-dataset/',
+                    data=json.dumps({'seed': 42}),
+                    content_type='application/json',
+                )
+                self.assertEqual(res_conflict.status_code, 409)
+                self.assertEqual(res_conflict.json()['status'], 'running')
+
+                with self.assertRaises(RuntimeError):
+                    generate_dataset_pipeline(seed=42, num_users=5)
+
+            # Release foreign lock and verify normal run releases its own lock & stores status
+            cache.delete(SIMULATOR_LOCK_KEY)
+            fake_data = self._build_fake_amazon_data(n_products=10)
+            with patch.dict('os.environ', {'ALLOW_PROD_SIMULATOR': 'true'}), patch(
+                'apps.analytics.services.generator_service.get_amazon_data',
+                return_value=fake_data,
+            ), patch(
+                'apps.analytics.services.generator_service.save_simulator_config',
+                side_effect=lambda cfg: cfg,
+            ):
+                generate_dataset_pipeline(
+                    config_override=self._valid_config(num_users=10, seed=42),
+                    seed=42,
+                    num_users=10,
+                    reference_date=_aware_dt(2026, 6, 15, 12),
+                )
+
+            self.assertIsNone(cache.get(SIMULATOR_LOCK_KEY))
+            progress = get_generation_progress()
+            self.assertFalse(progress['is_running'])
+            self.assertEqual(progress['progress_pct'], 100)
+            self.assertIsNone(progress['error'])
+
+            # Failed run must also release lock and record error in shared cache
+            with patch.dict('os.environ', {'ALLOW_PROD_SIMULATOR': 'true'}), patch(
+                'apps.analytics.services.generator_service.get_amazon_data',
+                return_value=fake_data,
+            ), patch(
+                'apps.analytics.services.generator_service.save_simulator_config',
+                side_effect=lambda cfg: cfg,
+            ), patch.object(
+                Comments.objects,
+                'bulk_create',
+                side_effect=RuntimeError('Boom'),
+            ):
+                with self.assertRaises(RuntimeError):
+                    generate_dataset_pipeline(
+                        config_override=self._valid_config(num_users=10, seed=42),
+                        seed=42,
+                        num_users=10,
+                        reference_date=_aware_dt(2026, 6, 15, 12),
+                    )
+
+            self.assertIsNone(cache.get(SIMULATOR_LOCK_KEY))
+            failed_progress = get_generation_progress()
+            self.assertFalse(failed_progress['is_running'])
+            self.assertIn('Boom', failed_progress['error'])
+        finally:
+            cache.clear()
+
 
