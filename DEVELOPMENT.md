@@ -260,24 +260,34 @@ Live engineering status, active issues, and cross-repository orientation for `ec
 
 ## Prioritized Stage-B Backlog
 
-1. **P1 — Resolve `revenue` Naming Contract** across `kpi_service.py` (*Order Revenue*) vs.
+1. **P1 — Per-Account Chat History Isolation (Storefront & BI Assistant):** Adopt the Gateway's per-account session-isolation conventions (2026-12-31) so logging out and signing in with another account on the same browser never shares chat history:
+   - **Storefront (`templates/base.html`):** Add `data-user-key="{% if user.is_authenticated %}u_{{ user.id }}{% else %}anon{% endif %}"` to the hosted `chat-widget.js` `<script>` tag (and optionally `data-user-token="<user-jwt>"` for authenticated storefront users so the Gateway also namespaces Redis memory server-side under `u:<user_id>:<session_id>`). The hosted widget automatically namespaces `sessionStorage` keys by `<agent>:<user-key>` (`ai_gateway_session_id:<agent>:<user-key>`, `ai_chat_history_<agent>:<user-key>_<session_id>`), rotates/switches sessions when `user-key` changes, and exposes `window.AiChatWidget.setUserContext({ userKey, userToken })`.
+   - **BI Assistant (`templates/analytics/ai_chat.html`):** Namespace the `localStorage` thread store by authenticated user ID (`bi_assistant_threads_v1:u_<user_id>` instead of the shared `bi_assistant_threads_v1`), clear/switch active threads on logout/account switch, and send `Authorization: Bearer <user_token>` if calling `GET/DELETE /api/v1/chat/history/{session_id}`.
+   - **Logout hygiene:** Optionally clear legacy unscoped `sessionStorage` keys (`ai_gateway_session_id`, `ai_chat_history_*`) on logout; with `data-user-key` set, switching to `anon` or another `u_<id>` already isolates the feed.
+2. **P1 — Resolve `revenue` Naming Contract** across `kpi_service.py` (*Order Revenue*) vs.
    `query_engine_service.py` / `margins_service.py` (*Product Revenue*) in coordination with
    `Chatbot-Engine-Gateway`.
-2. **P1 — Per-Product Sales Ranking (`hallazgo-D`):** Add `"product"` dimension support on
+3. **P1 — Per-Product Sales Ranking (`hallazgo-D`):** Add `"product"` dimension support on
    `/api/v1/internal/analytics/query/` or `sort_by` (`units`/`revenue`) on
    `/api/v1/internal/analytics/margins/` for best-seller queries without raw SQL fallback.
-3. **P2 — Remove Legacy Bootstrap 5 from `base_analytics.html`:** `simulator.html` is migrated
+4. **P2 — Remove Legacy Bootstrap 5 from `base_analytics.html`:** `simulator.html` is migrated
    onto the Vanilla charcoal design system (working tree); retain Bootstrap 5 in
    `templates/analytics/base_analytics.html` until `ai_chat.html` finishes migrating.
-4. **P2 — Dead Code & Duplicate Cleanup:**
+5. **P2 — Dead Code & Duplicate Cleanup:**
    - Remove shadowed `apps/analytics/services.py` (package `apps/analytics/services/` wins).
    - Remove 12 unused duplicate templates under `templates/catalog/` and `templates/orders/`, plus
      legacy `templates/analytics/forecast.html`.
    - Remove or wire unused CBVs (`CreateProductView`, `EditProductView`, `AboutView`,
      `ProfileView`, `EditProfileView`).
    - Rename Spanish route/view `agregar_imagen` (`apps/orders/urls.py`) with redirect/test update.
-5. **P3 — Incremental Ruff Debt Cleanup:** Address baseline findings surfaced by `ruff check`
+6. **P3 — Incremental Ruff Debt Cleanup:** Address baseline findings surfaced by `ruff check`
    module-by-module alongside feature work (never via blind repo-wide formatting).
+7. **P2 — Automated JWT Login Support for Gateway Live Evals (`evals/run_live_evals.py`):**
+   Coordinate with `Chatbot-Engine-Gateway` on a dedicated/documented staff JWT login endpoint
+   (`DJANGO_LOGIN_URL`) and low-privilege `is_staff=True, is_superuser=False` eval account
+   (`EVAL_STAFF_USERNAME` / `EVAL_STAFF_PASSWORD` stored via `.env` / CI secrets, never hardcoded)
+   so the Gateway's planned `evals/run_live_evals.py` launcher can mint a fresh short-lived
+   `EVAL_STAFF_TOKEN` in memory before running `promptfooconfig.live.yaml`.
 
 ## Shared Contracts with `Chatbot-Engine-Gateway`
 
@@ -288,7 +298,8 @@ Live engineering status, active issues, and cross-repository orientation for `ec
 - **`revenue` semantics:** Do not rename JSON keys unilaterally; note external Power BI also maps
   Django `PAID` status to `PROCESSING`.
 - **Auth contract:** Native `is_staff`/`is_superuser` HS256 JWT booleans (no custom `role` strings).
-- **`chat-widget.js` (hosted contract):** Gateway serves the self-contained IIFE bundle (`marked` + `DOMPurify`, zero runtime CDN dependencies) at `GET /widget/chat-widget.js` (`ETag`/`304`, `Cache-Control: public, max-age=300, must-revalidate`, `X-Content-Type-Options: nosniff`). Storefront (`templates/base.html`) now embeds `https://ai-agent-gateway-sued.onrender.com/widget/chat-widget.js` with `data-api-url="https://ai-agent-gateway-sued.onrender.com"`, `data-agent="ecommerce"`, `data-theme="light"`, and `data-lock-agent="true"`; `static/js/chat-widget.js` remains on disk pending optional cleanup.
+- **`chat-widget.js` (hosted contract):** Gateway serves the self-contained IIFE bundle (`marked` + `DOMPurify`, zero runtime CDN dependencies) at `GET /widget/chat-widget.js` (`ETag`/`304`, `Cache-Control: public, max-age=300, must-revalidate`, `X-Content-Type-Options: nosniff`). Storefront (`templates/base.html`) embeds `https://ai-agent-gateway-sued.onrender.com/widget/chat-widget.js` with `data-api-url`, `data-agent="ecommerce"`, `data-theme="light"`, `data-lock-agent="true"`, and should add **`data-user-key="u_<user.id>|anon"`** (plus optional **`data-user-token="<jwt>"`**) for per-account history isolation.
+- **Per-account session memory contract (Gateway server-side):** When `user_token` validates on `ecommerce` or `analytics`, the Gateway automatically scopes Redis/fallback memory and ownership cookies under `u:<user_id>:<session_id>` (anonymous uses `<session_id>`, with `anon:` prefix guard against `u:` spoofing; `portfolio` never touches Django). `GET/DELETE /api/v1/chat/history/{session_id}` accepts optional `Authorization: Bearer <token>` to resolve the same authenticated scope and returns `404` on cross-account access.
 
 ## Ecosystem Snapshot (Sibling Projects — Read-Only Orientation)
 
