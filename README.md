@@ -5,7 +5,7 @@
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Neon%20%2B%20pgvector-336791?style=flat-square&logo=postgresql&logoColor=white)](https://neon.tech/)
 [![DRF](https://img.shields.io/badge/DRF-3.18.0-A30000?style=flat-square)](https://www.django-rest-framework.org/)
 [![Pandas](https://img.shields.io/badge/Pandas-2.2.0-150458?style=flat-square&logo=pandas&logoColor=white)](https://pandas.pydata.org/)
-[![Pytest](https://img.shields.io/badge/Pytest-364%20passed%20(9%20subtests)-0A9EDC?style=flat-square&logo=pytest&logoColor=white)](https://docs.pytest.org/)
+[![Pytest](https://img.shields.io/badge/Pytest-431%20passed%20(9%20subtests)-0A9EDC?style=flat-square&logo=pytest&logoColor=white)](https://docs.pytest.org/)
 [![Deploy](https://img.shields.io/badge/Render-Cloud%20Hosted-46E3B7?style=flat-square&logo=render&logoColor=black)](https://render.com/)
 
 A full-stack e-commerce platform paired with an internal Business Intelligence (BI) portal and an API layer built for an external AI Agent Gateway. It combines a conventional online store for shoppers with a sober, data-dense analytics console for staff—covering sales KPIs, demand forecasting, synthetic dataset simulation, Excel reporting, and conversational AI assistance.
@@ -24,9 +24,9 @@ A full-stack e-commerce platform paired with an internal Business Intelligence (
 - [Design System](#design-system)
 - [Architecture](#architecture)
 - [Project Structure](#project-structure)
-- [Internal API Endpoints (20 Routes)](#internal-api-endpoints-20-routes)
+- [Internal API Endpoints (21 Routes)](#internal-api-endpoints-21-routes)
 - [Technical Stack & Configuration](#technical-stack--configuration)
-- [Testing & QA (364 Tests)](#testing--qa-364-tests)
+- [Testing & QA (431 Tests)](#testing--qa-431-tests)
 - [Local Quickstart](#local-quickstart)
 - [Deployment (Render, Neon & Cloudinary)](#deployment-render-neon--cloudinary)
 - [Related Documentation](#related-documentation)
@@ -61,8 +61,8 @@ Staff-only workspace under `/analytics/` with four core views:
 - **BI Copilot Chat (`/analytics/chat/`):** Managerial AI console that connects to the external Gateway, turns Markdown tables from AI responses into dynamic Chart.js visualizations (bar, line, doughnut, pie), shows live telemetry (latency, token estimates, model info), and supports Markdown/CSV/JSON/Print-to-PDF exports.
 
 ### AI Assistant Integration
-- Exposes **20 internal endpoints** under `/api/v1/internal/` protected by `X-Internal-Secret` (`InternalSecretMiddleware`), plus staff JWT validation (`PyJWT`, HS256).
-- Covers catalog search, inventory health, customer reviews, multidimensional sales queries, margins, funnel metrics, RFM customer segmentation, a guarded read-only SQL sandbox, and RAG/`pgvector` endpoints.
+- Exposes **21 internal endpoints** under `/api/v1/internal/` protected by `X-Internal-Secret` (`InternalSecretMiddleware`), including short-lived staff JWT login (`auth/login/`) and validation (`auth/validate-token/`, `PyJWT`, HS256).
+- Covers catalog search, inventory health, customer reviews, multidimensional sales queries (including per-product best-seller ranking), margins, funnel metrics, RFM customer segmentation, a guarded read-only SQL sandbox, versioned store policies, and RAG/`pgvector` endpoints.
 
 ### Search, RAG & pgvector Readiness
 - **Multi-layered fuzzy search (`apps.catalog.services`):** Cleans price prefixes and punctuation, filters Spanish/English stop-words, maps category synonyms, and applies tiered phrase + token relevance scoring.
@@ -195,21 +195,22 @@ ecommerce_Django/
 
 ---
 
-## Internal API Endpoints (20 Routes)
+## Internal API Endpoints (21 Routes)
 
 All routes under `/api/v1/internal/` (defined in [apps/core/internal_urls.py](apps/core/internal_urls.py)) require the `X-Internal-Secret` header and are exempt from CSRF checks because they use explicit service-to-service authentication.
 
 | Group | Route | Method | Purpose |
 |---|---|:---:|---|
 | System | `/api/v1/internal/health/` | `GET` | Service health check |
+| Auth | `/api/v1/internal/auth/login/` | `POST` | Authenticate active staff user & mint short-lived HS256 JWT (for automated live evals) |
 | Auth | `/api/v1/internal/auth/validate-token/` | `POST` | Validate staff HS256 JWT token |
 | Catalog | `/api/v1/internal/catalog/search/` | `GET` | Multi-token fuzzy search with relevance ranking |
 | Catalog | `/api/v1/internal/catalog/semantic-search/` | `POST` | Semantic catalog search endpoint |
 | Catalog | `/api/v1/internal/catalog/reviews-summary/` | `GET` | Star rating breakdowns & top/low-rated items |
 | Inventory | `/api/v1/internal/inventory/health/` | `GET` | Out-of-stock SKUs, safety-stock deficits & valuation |
-| Analytics | `/api/v1/internal/analytics/metrics/` | `GET` | Overview KPIs, trends, categories & forecast payloads |
-| Analytics | `/api/v1/internal/analytics/query/` | `GET` | Multidimensional sales aggregation (`day`/`week`/`month`/`quarter`/`category`/etc.) |
-| Analytics | `/api/v1/internal/analytics/margins/` | `GET` | Gross profit & margin rankings by product/category/brand/supplier |
+| Analytics | `/api/v1/internal/analytics/metrics/` | `GET` | Overview KPIs, trends, categories & forecast payloads with `revenue_basis` reconciliation |
+| Analytics | `/api/v1/internal/analytics/query/` | `GET` | Multidimensional sales aggregation (`day`/`week`/`month`/`quarter`/`product`/`category`/etc.) with `sort_by` & `revenue_reconciliation` |
+| Analytics | `/api/v1/internal/analytics/margins/` | `GET` | Gross profit, margin & unit-volume rankings (`order_by`/`sort_by`) by product/category/brand/supplier |
 | Analytics | `/api/v1/internal/analytics/funnel/` | `GET` | Conversion funnel, abandoned carts, coupons & payment mix |
 | Customers | `/api/v1/internal/customers/insights/` | `GET` | RFM customer segmentation & churn metrics |
 | SQL Sandbox | `/api/v1/internal/query/raw-read/` | `POST` | Guarded read-only SQL sandbox (uses `chatbot_readonly_role` in prod) |
@@ -227,9 +228,9 @@ All routes under `/api/v1/internal/` (defined in [apps/core/internal_urls.py](ap
 - **Source file:** `apps/core/data/store_policies.md` (served via `apps.core.services.store_policies_service.get_store_policies_payload`).
 - **Response (`200 OK`):** JSON payload `{"content": "<markdown>", "updated_at": "<ISO-8601 UTC>", "etag": "<sha256 hex>"}` with HTTP header `ETag: "<sha256 hex>"`.
 - **Conditional GET:** Sending `If-None-Match` matching the current ETag (quoted, unquoted, weak `W/"..."`, comma-separated list, or `*`) returns `304 Not Modified` with an empty body and the same `ETag` header.
-- **Policy alignment:** Harmonized with live `PaymentMethod` choices in `apps/orders/models.py` (includes PayPal) and shipping settings (`DOMESTIC_SHIPPING_COST=$500.00` for US, `INTERNATIONAL_SHIPPING_COST=$2500.00`).
+- **Policy alignment:** Harmonized with live `PaymentMethod` choices in `apps/orders/models.py` (includes PayPal) and USD shipping settings (`$0.00` customer free shipping; internal carrier costs `DOMESTIC_SHIPPING_COST=$9.99`, `INTERNATIONAL_SHIPPING_COST=$29.99`).
 
-- **Revenue semantics note:** `revenue` represents *Product Revenue* (merchandise subtotal) in `query_engine_service` and `margins_service`, whereas `kpi_service` exposes *Order Revenue* (`subtotal + shipping - discount`); see [DEVELOPMENT.md](DEVELOPMENT.md) for cross-service tracking.
+- **Revenue semantics contract:** Existing JSON keys (`monthly_revenue`, `revenue`, `total_revenue`) are preserved for backward compatibility. Every internal analytics payload explicitly declares `revenue_basis` (`"product_subtotal"` for `OrderItem.subtotal` aggregations vs. `"order_total"` for `Order.total` forecast series) alongside additive `product_revenue`, `order_revenue`, and `total_discounts` (and `revenue_reconciliation` on `/analytics/query/`); see [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ---
 
@@ -263,7 +264,7 @@ Core pinned dependencies from [requirements.txt](requirements.txt):
 
 ---
 
-## Testing & QA (364 Tests)
+## Testing & QA (431 Tests)
 
 Tests run quickly against SQLite via `config.settings.testing` (no live PostgreSQL required):
 
@@ -273,7 +274,7 @@ python -m pytest -q
 
 Latest verified result:
 ```text
-364 passed, 9 subtests passed in 27.85s
+431 passed, 9 subtests passed in 23.26s
 ```
 
 Key coverage across `apps/` and `tests/`:

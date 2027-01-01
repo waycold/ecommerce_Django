@@ -47,32 +47,33 @@ Authoritative route-to-code mapping for `ecommerce_Django`, verified against `co
 | `/analytics/api/generation-progress/` | `analytics:generation_progress` | `GenerationProgressView` | `generator_service.get_generation_progress` | JSON (`GET`) | `apps/analytics/tests.py` |
 | `/analytics/api/product-performance/<int:item_id>/` | `analytics:product_performance` | `ProductPerformanceView` | `kpi_service.get_product_performance_series` | JSON (`GET`) | `apps/analytics/tests.py` |
 
-## 3. Internal Microservice API (`/api/v1/internal/`, 20 routes)
+## 3. Internal Microservice API (`/api/v1/internal/`, 21 routes)
 
 All routes require `X-Internal-Secret` via `InternalSecretMiddleware`, exempt CSRF via `request.csrf_processing_done = True`, accept optional trailing slash, and are registered in `tests/conftest.py::INTERNAL_ENDPOINT_METHODS`.
 
 | # | Route | Method | URL Name | View | Service | Primary Tests |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1 | `health` | `GET` | `internal_health` | `apps.core.views.health_check_view` | — | `tests/test_internal_security.py` |
-| 2 | `auth/validate-token` | `POST` | `internal_auth_validate_token` | `apps.core.authentication.views.validate_token_view` | `apps.core.authentication.services.validate_staff_jwt_token` | `tests/test_auth_contract.py` |
-| 3 | `catalog/search` | `GET` | `internal_catalog_search` | `apps.catalog.internal_views.catalog_search_view` | `apps.catalog.services.search_catalog_service` | `tests/test_catalog_contract.py` |
-| 4 | `catalog/semantic-search` | `POST` | `internal_catalog_semantic_search` | `apps.catalog.internal_views.catalog_semantic_search_view` | `apps.catalog.services.semantic_catalog_search_service` | `tests/test_catalog_contract.py` |
-| 5 | `catalog/reviews-summary` | `GET` | `internal_catalog_reviews_summary` | `apps.catalog.internal_views.catalog_reviews_summary_view` | `apps.catalog.services.get_reviews_summary_service` | `tests/test_catalog_contract.py` |
-| 6 | `inventory/health` | `GET` | `internal_inventory_health` | `apps.catalog.internal_views.inventory_health_view` | `apps.catalog.services.get_inventory_health_service` | `tests/test_catalog_contract.py` |
-| 7 | `analytics/metrics` | `GET` | `internal_analytics_metrics` | `apps.analytics.internal_views.analytics_metrics_view` | `apps.analytics.services.kpi_service.get_internal_metrics_service` | `tests/test_analytics_contract.py` |
-| 8 | `analytics/query` | `GET` | `internal_analytics_query` | `apps.analytics.internal_views.analytics_query_view` | `apps.analytics.services.query_engine_service.dynamic_sales_query_service` | `tests/test_analytics_contract.py` |
-| 9 | `analytics/margins` | `GET` | `internal_analytics_margins` | `apps.analytics.internal_views.analytics_margins_view` | `apps.analytics.services.margins_service.calculate_margins_service` | `tests/test_analytics_contract.py` |
-| 10 | `analytics/funnel` | `GET` | `internal_analytics_funnel` | `apps.analytics.internal_views.analytics_funnel_view` | `apps.analytics.services.funnel_service.calculate_funnel_and_promotions_service` | `tests/test_analytics_contract.py` |
-| 11 | `customers/insights` | `GET` | `internal_customers_insights` | `apps.orders.internal_views.customer_insights_view` | `apps.orders.services.get_customer_insights_service` | `tests/test_database_ai_endpoints.py` |
-| 12 | `query/raw-read` | `POST` | `internal_raw_sql_sandbox` | `apps.core.internal_views.raw_sql_sandbox_view` | `apps.core.services.sql_sandbox_service.execute_safe_sql_sandbox` | `tests/test_database_ai_endpoints.py`, `tests/test_internal_csrf_exemption.py` |
-| 13 | `catalog/vector-search` | `POST` | `internal_catalog_vector_search` | `apps.catalog.internal_views.catalog_vector_search_view` | `apps.catalog.rag_service.vector_search_service` | `apps/catalog/test_rag_service.py` |
-| 14 | `catalog/embeddings/similar` | `POST` | `internal_catalog_embeddings_similar` | `apps.catalog.internal_views.catalog_embeddings_similar_view` | `apps.catalog.rag_service.find_similar_items_service` | `apps/catalog/test_rag_service.py` |
-| 15 | `catalog/embeddings/pending` | `GET` | `internal_catalog_embeddings_pending` | `apps.catalog.internal_views.catalog_embeddings_pending_view` | `apps.catalog.rag_service.get_pending_embedding_tasks_service` | `apps/catalog/test_rag_service.py`, `tests/test_requeue_stale_embedding_tasks.py` |
-| 16 | `catalog/embeddings/upsert` | `POST` | `internal_catalog_embeddings_upsert` | `apps.catalog.internal_views.catalog_embeddings_upsert_view` | `apps.catalog.rag_service.upsert_embedding_service` | `apps/catalog/test_rag_service.py` |
-| 17 | `catalog/embeddings/mark-error` | `POST` | `internal_catalog_embeddings_mark_error` | `apps.catalog.internal_views.catalog_embeddings_mark_error_view` | `apps.catalog.rag_service.mark_embedding_error_service` | `apps/catalog/test_rag_service.py` |
-| 18 | `catalog/items/verify` | `POST` | `internal_catalog_items_verify` | `apps.catalog.internal_views.catalog_items_verify_view` | `apps.catalog.rag_service.verify_items_service` | `apps/catalog/test_rag_service.py` |
-| 19 | `catalog/facets` | `GET` | `internal_catalog_facets` | `apps.catalog.internal_views.catalog_facets_view` | `apps.catalog.rag_service.get_catalog_facets_service` | `apps/catalog/test_rag_service.py` |
-| 20 | `store/policies` | `GET` | `internal_store_policies` | `apps.core.internal_views.store_policies_view` | `apps.core.services.store_policies_service.get_store_policies_payload` | `tests/test_store_policies_endpoint.py`, `tests/test_internal_csrf_exemption.py` |
+| 2 | `auth/login` | `POST` | `internal_auth_login` | `apps.core.authentication.views.staff_login_token_view` | `apps.core.authentication.services.authenticate_staff_and_issue_jwt` | `tests/test_auth_contract.py`, `tests/test_internal_csrf_exemption.py` |
+| 3 | `auth/validate-token` | `POST` | `internal_auth_validate_token` | `apps.core.authentication.views.validate_token_view` | `apps.core.authentication.services.validate_staff_jwt_token` | `tests/test_auth_contract.py` |
+| 4 | `catalog/search` | `GET` | `internal_catalog_search` | `apps.catalog.internal_views.catalog_search_view` | `apps.catalog.services.search_catalog_service` | `tests/test_catalog_contract.py` |
+| 5 | `catalog/semantic-search` | `POST` | `internal_catalog_semantic_search` | `apps.catalog.internal_views.catalog_semantic_search_view` | `apps.catalog.services.semantic_catalog_search_service` | `tests/test_catalog_contract.py` |
+| 6 | `catalog/reviews-summary` | `GET` | `internal_catalog_reviews_summary` | `apps.catalog.internal_views.catalog_reviews_summary_view` | `apps.catalog.services.get_reviews_summary_service` | `tests/test_catalog_contract.py` |
+| 7 | `inventory/health` | `GET` | `internal_inventory_health` | `apps.catalog.internal_views.inventory_health_view` | `apps.catalog.services.get_inventory_health_service` | `tests/test_catalog_contract.py` |
+| 8 | `analytics/metrics` | `GET` | `internal_analytics_metrics` | `apps.analytics.internal_views.analytics_metrics_view` | `apps.analytics.services.kpi_service.get_internal_metrics_service` | `tests/test_analytics_contract.py` |
+| 9 | `analytics/query` | `GET` | `internal_analytics_query` | `apps.analytics.internal_views.analytics_query_view` | `apps.analytics.services.query_engine_service.dynamic_sales_query_service` | `tests/test_analytics_contract.py`, `tests/test_database_ai_endpoints.py` |
+| 10 | `analytics/margins` | `GET` | `internal_analytics_margins` | `apps.analytics.internal_views.analytics_margins_view` | `apps.analytics.services.margins_service.calculate_margins_service` | `tests/test_analytics_contract.py`, `tests/test_database_ai_endpoints.py` |
+| 11 | `analytics/funnel` | `GET` | `internal_analytics_funnel` | `apps.analytics.internal_views.analytics_funnel_view` | `apps.analytics.services.funnel_service.calculate_funnel_and_promotions_service` | `tests/test_analytics_contract.py` |
+| 12 | `customers/insights` | `GET` | `internal_customers_insights` | `apps.orders.internal_views.customer_insights_view` | `apps.orders.services.get_customer_insights_service` | `tests/test_database_ai_endpoints.py` |
+| 13 | `query/raw-read` | `POST` | `internal_raw_sql_sandbox` | `apps.core.internal_views.raw_sql_sandbox_view` | `apps.core.services.sql_sandbox_service.execute_safe_sql_sandbox` | `tests/test_database_ai_endpoints.py`, `tests/test_internal_csrf_exemption.py` |
+| 14 | `catalog/vector-search` | `POST` | `internal_catalog_vector_search` | `apps.catalog.internal_views.catalog_vector_search_view` | `apps.catalog.rag_service.vector_search_service` | `apps/catalog/test_rag_service.py` |
+| 15 | `catalog/embeddings/similar` | `POST` | `internal_catalog_embeddings_similar` | `apps.catalog.internal_views.catalog_embeddings_similar_view` | `apps.catalog.rag_service.find_similar_items_service` | `apps/catalog/test_rag_service.py` |
+| 16 | `catalog/embeddings/pending` | `GET` | `internal_catalog_embeddings_pending` | `apps.catalog.internal_views.catalog_embeddings_pending_view` | `apps.catalog.rag_service.get_pending_embedding_tasks_service` | `apps/catalog/test_rag_service.py`, `tests/test_requeue_stale_embedding_tasks.py` |
+| 17 | `catalog/embeddings/upsert` | `POST` | `internal_catalog_embeddings_upsert` | `apps.catalog.internal_views.catalog_embeddings_upsert_view` | `apps.catalog.rag_service.upsert_embedding_service` | `apps/catalog/test_rag_service.py` |
+| 18 | `catalog/embeddings/mark-error` | `POST` | `internal_catalog_embeddings_mark_error` | `apps.catalog.internal_views.catalog_embeddings_mark_error_view` | `apps.catalog.rag_service.mark_embedding_error_service` | `apps/catalog/test_rag_service.py` |
+| 19 | `catalog/items/verify` | `POST` | `internal_catalog_items_verify` | `apps.catalog.internal_views.catalog_items_verify_view` | `apps.catalog.rag_service.verify_items_service` | `apps/catalog/test_rag_service.py` |
+| 20 | `catalog/facets` | `GET` | `internal_catalog_facets` | `apps.catalog.internal_views.catalog_facets_view` | `apps.catalog.rag_service.get_catalog_facets_service` | `apps/catalog/test_rag_service.py` |
+| 21 | `store/policies` | `GET` | `internal_store_policies` | `apps.core.internal_views.store_policies_view` | `apps.core.services.store_policies_service.get_store_policies_payload` | `tests/test_store_policies_endpoint.py`, `tests/test_internal_csrf_exemption.py` |
 
 ## 4. Known Unused / Legacy Artifacts (Stage-B Cleanup Backlog)
 
@@ -80,3 +81,4 @@ All routes require `X-Internal-Secret` via `InternalSecretMiddleware`, exempt CS
 - Legacy analytics template: `templates/analytics/forecast.html` (both `/analytics/scenario-lab/` and `/analytics/forecast/` now render `scenario_lab.html`).
 - Unwired CBVs: `CreateProductView`, `EditProductView`, `AboutView` (`apps/catalog/views.py`); `ProfileView`, `EditProfileView` (`apps/orders/views.py`).
 - Empty/legacy module: `apps/analytics/services.py` (shadowed by `apps/analytics/services/` package).
+- Legacy local chat widget: `static/js/chat-widget.js` (explicitly marked `LEGACY / DEPRECATED LOCAL IMPLEMENTATION`; `templates/base.html` loads the hosted Gateway bundle instead).

@@ -32,7 +32,7 @@ Operating rules for AI agents working in `ecommerce_Django`. Live status lives i
 - NEVER run repo-wide `ruff format` over untouched files.
 
 ## Rules & Skills (Auto-Loaded / On-Demand)
-- Backend invariants: `.agents/rules/django-architecture.md` (App DAG, 20 internal routes, staff JWT, SQL sandbox, outbox, `revenue` contract).
+- Backend invariants: `.agents/rules/django-architecture.md` (App DAG, 21 internal routes, staff JWT, SQL sandbox, outbox, `revenue` contract).
 - Analytics UI rules: `.agents/rules/analytics-ui-vanilla.md` (`DESIGN.md` tokens, Vanilla stack, responsive layout, Figma MCP 5-step workflow).
 - Verification & TDD skill: `.agents/skills/verify-feature/SKILL.md` (write failing pytest test before bug fixes; browser checks at `1440x900` & `390x844`).
 - Route map: `docs/FEATURE_MAP.md`. Post-edit hook: `.agents/hooks.json` -> `.agents/hooks/post_edit_check.py`.
