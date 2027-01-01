@@ -33,9 +33,9 @@ Consolidated test suite for AI engine internal database endpoints:
 11. Dedicated Read-Only Sandbox Database Alias & Atomic Transaction Timeout Mechanics.
 """
 
-from datetime import datetime, timedelta, timezone as dt_timezone
-from decimal import Decimal
 import json
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 
 import pytest
 from django.conf import settings
@@ -402,13 +402,13 @@ def december_2025_categories_dataset(db):
     brand = Brand.objects.create(name="UniversalBrand")
 
     categories_config = [
-        ("Industrial_and_Scientific", Decimal("95000.00"), Decimal("50000.00"), datetime(2025, 12, 5, 10, 0, 0, tzinfo=dt_timezone.utc)),
-        ("Cell_Phones_and_Accessories", Decimal("78500.00"), Decimal("45000.00"), datetime(2025, 12, 12, 14, 0, 0, tzinfo=dt_timezone.utc)),
-        ("Electronics", Decimal("54200.00"), Decimal("32000.00"), datetime(2025, 12, 18, 11, 30, 0, tzinfo=dt_timezone.utc)),
-        ("Home_and_Kitchen", Decimal("36800.00"), Decimal("22000.00"), datetime(2025, 12, 22, 16, 15, 0, tzinfo=dt_timezone.utc)),
-        ("Automotive", Decimal("22100.00"), Decimal("14000.00"), datetime(2025, 12, 28, 9, 45, 0, tzinfo=dt_timezone.utc)),
-        ("Beauty_and_Personal_Care", Decimal("9400.00"), Decimal("5000.00"), datetime(2025, 12, 29, 12, 0, 0, tzinfo=dt_timezone.utc)),
-        ("Sports_and_Outdoors", Decimal("4500.00"), Decimal("2500.00"), datetime(2025, 12, 30, 15, 0, 0, tzinfo=dt_timezone.utc)),
+        ("Industrial_and_Scientific", Decimal("95000.00"), Decimal("50000.00"), datetime(2025, 12, 5, 10, 0, 0, tzinfo=UTC)),
+        ("Cell_Phones_and_Accessories", Decimal("78500.00"), Decimal("45000.00"), datetime(2025, 12, 12, 14, 0, 0, tzinfo=UTC)),
+        ("Electronics", Decimal("54200.00"), Decimal("32000.00"), datetime(2025, 12, 18, 11, 30, 0, tzinfo=UTC)),
+        ("Home_and_Kitchen", Decimal("36800.00"), Decimal("22000.00"), datetime(2025, 12, 22, 16, 15, 0, tzinfo=UTC)),
+        ("Automotive", Decimal("22100.00"), Decimal("14000.00"), datetime(2025, 12, 28, 9, 45, 0, tzinfo=UTC)),
+        ("Beauty_and_Personal_Care", Decimal("9400.00"), Decimal("5000.00"), datetime(2025, 12, 29, 12, 0, 0, tzinfo=UTC)),
+        ("Sports_and_Outdoors", Decimal("4500.00"), Decimal("2500.00"), datetime(2025, 12, 30, 15, 0, 0, tzinfo=UTC)),
     ]
 
     created_items = {}
@@ -448,7 +448,7 @@ def december_2025_categories_dataset(db):
         order.items.add(oi)
 
     # Out-of-period noise: November 2025 -> Beauty ($150,000)
-    dt_nov = datetime(2025, 11, 15, 12, 0, 0, tzinfo=dt_timezone.utc)
+    dt_nov = datetime(2025, 11, 15, 12, 0, 0, tzinfo=UTC)
     ord_nov = Order.objects.create(
         user=user,
         status=OrderStatus.PAID,
@@ -469,7 +469,7 @@ def december_2025_categories_dataset(db):
     ord_nov.items.add(oi_nov)
 
     # Out-of-period noise: January 2026 -> Sports ($200,000)
-    dt_jan = datetime(2026, 1, 10, 12, 0, 0, tzinfo=dt_timezone.utc)
+    dt_jan = datetime(2026, 1, 10, 12, 0, 0, tzinfo=UTC)
     ord_jan = Order.objects.create(
         user=user,
         status=OrderStatus.PAID,
@@ -490,7 +490,7 @@ def december_2025_categories_dataset(db):
     ord_jan.items.add(oi_jan)
 
     # In-period unpaid noise: December 2025 (PENDING) -> Sports ($500,000)
-    dt_pending = datetime(2025, 12, 20, 12, 0, 0, tzinfo=dt_timezone.utc)
+    dt_pending = datetime(2025, 12, 20, 12, 0, 0, tzinfo=UTC)
     ord_pending = Order.objects.create(
         user=user,
         status=OrderStatus.PENDING,
@@ -654,6 +654,94 @@ class TestModule1DynamicSalesQuery:
         assert response.status_code == 400
         assert response.json().get('error') == 'Bad Request'
 
+    def test_dynamic_query_revenue_reconciliation_with_discounts(
+        self, client, internal_headers, ai_endpoints_dataset
+    ):
+        """
+        Verify P1 #2 additive revenue_basis & revenue_reconciliation in /analytics/query/:
+        ai_endpoints_dataset has $3,980 product subtotal, $650 discounts ($150 + $500),
+        and $3,380 order total ($1,350 + $800 + $1,025 + $205).
+        """
+        response = client.get(f'{self.ENDPOINT}?group_by=category', **internal_headers)
+        assert response.status_code == 200
+        data = response.json()
+
+        assert data['query_metadata']['revenue_basis'] == 'product_subtotal'
+        assert data['revenue_reconciliation'] == {
+            'revenue_basis': 'product_subtotal',
+            'product_revenue': 3980.0,
+            'order_revenue': 3380.0,
+            'total_discounts': 650.0,
+        }
+
+    def test_dynamic_query_grouped_by_product_and_sort_by(
+        self, client, internal_headers, ai_endpoints_dataset
+    ):
+        """
+        Verify P1 #3 (hallazgo-D): group_by=product ranks products natively by revenue
+        or units/profit without raw SQL fallback.
+        Dataset paid items:
+          - Laptop: 2 units, $3000 revenue, $1200 profit
+          - Headphones: 2 units, $800 revenue, $320 profit
+          - Keyboard: 1 unit, $180 revenue, $70 profit
+        """
+        # Add 2 more units of keyboard in a new paid order so keyboard leads by units (3 vs 2)
+        u_new = ai_endpoints_dataset['users']['new']
+        keyboard = ai_endpoints_dataset['items']['keyboard']
+        now = ai_endpoints_dataset['now']
+        extra_order = Order.objects.create(
+            user=u_new,
+            status=OrderStatus.PAID,
+            payment_method=PaymentMethod.CREDIT_CARD,
+            shipping_cost=Decimal("0.00"),
+            total=Decimal("360.00"),
+            ordered_date=now - timedelta(days=1),
+            start_date=now - timedelta(days=1),
+        )
+        OrderItem.objects.create(
+            order=extra_order,
+            item=keyboard,
+            quantity=2,
+            unit_price=Decimal("180.00"),
+            unit_cost=Decimal("110.00"),
+            subtotal=Decimal("360.00"),
+        )
+
+        # Default sort by revenue
+        res_rev = client.get(f'{self.ENDPOINT}?group_by=product&limit=5', **internal_headers)
+        assert res_rev.status_code == 200
+        data_rev = res_rev.json()
+        assert data_rev['query_metadata']['group_by'] == 'product'
+        assert data_rev['query_metadata']['sort_by'] == 'revenue'
+        assert [(r['dimension'], r['revenue'], r['units_sold']) for r in data_rev['data']] == [
+            ('ROG Strix G16 Gaming Laptop', 3000.0, 2),
+            ('Sony WH-1000XM5 Wireless Headphones', 800.0, 2),
+            ('Apple Magic Keyboard with Touch ID', 540.0, 3),
+        ]
+        assert data_rev['data'][0]['item_id'] == ai_endpoints_dataset['items']['laptop'].id
+        assert data_rev['data'][0]['category'] == 'Laptops'
+        assert data_rev['data'][0]['brand'] == 'Asus ROG'
+
+        # Sort by units -> Keyboard (3 units) takes #1, tie between Laptop & Headphones broken by revenue
+        res_units = client.get(
+            f'{self.ENDPOINT}?group_by=product&sort_by=units&limit=5', **internal_headers
+        )
+        assert res_units.status_code == 200
+        data_units = res_units.json()
+        assert data_units['query_metadata']['sort_by'] == 'units'
+        assert [(r['dimension'], r['units_sold']) for r in data_units['data']] == [
+            ('Apple Magic Keyboard with Touch ID', 3),
+            ('ROG Strix G16 Gaming Laptop', 2),
+            ('Sony WH-1000XM5 Wireless Headphones', 2),
+        ]
+
+        # Invalid sort_by -> 400 Bad Request
+        res_bad = client.get(
+            f'{self.ENDPOINT}?group_by=product&sort_by=invalid_metric', **internal_headers
+        )
+        assert res_bad.status_code == 400
+        assert res_bad.json().get('error') == 'Bad Request'
+
 
 # ==============================================================================
 # 3. MODULE 2.1: INVENTORY HEALTH
@@ -786,6 +874,62 @@ class TestModule2MarginsProfitability:
         assert result['overall_margin']['total_revenue'] == 1500.0
         assert len(result['results']) == 1
         assert result['results'][0]['category'] == 'Laptops'
+
+    def test_margins_units_sorting_and_sort_by_alias(
+        self, client, internal_headers, ai_endpoints_dataset
+    ):
+        """
+        Verify P1 #3 (hallazgo-D) and P1 #2 revenue_basis on /analytics/margins/:
+        supports order_by=units_desc|units_asc and shorthand sort_by=units|revenue.
+        """
+        u_new = ai_endpoints_dataset['users']['new']
+        keyboard = ai_endpoints_dataset['items']['keyboard']
+        now = ai_endpoints_dataset['now']
+        extra_order = Order.objects.create(
+            user=u_new,
+            status=OrderStatus.PAID,
+            payment_method=PaymentMethod.CREDIT_CARD,
+            shipping_cost=Decimal("0.00"),
+            total=Decimal("540.00"),
+            ordered_date=now - timedelta(days=1),
+            start_date=now - timedelta(days=1),
+        )
+        OrderItem.objects.create(
+            order=extra_order,
+            item=keyboard,
+            quantity=3,
+            unit_price=Decimal("180.00"),
+            unit_cost=Decimal("110.00"),
+            subtotal=Decimal("540.00"),
+        )
+
+        # sort_by=units shorthand maps to units_desc
+        res_units = client.get(
+            f'{self.ENDPOINT}?dimension=product&sort_by=units', **internal_headers
+        )
+        assert res_units.status_code == 200
+        data_units = res_units.json()
+        assert data_units['order_by'] == 'units_desc'
+        assert data_units['revenue_basis'] == 'product_subtotal'
+        assert [(r['title'], r['units_sold']) for r in data_units['results']] == [
+            ('Apple Magic Keyboard with Touch ID', 4),
+            ('ROG Strix G16 Gaming Laptop', 2),
+            ('Sony WH-1000XM5 Wireless Headphones', 2),
+        ]
+
+        # Explicit order_by=units_asc
+        res_asc = client.get(
+            f'{self.ENDPOINT}?dimension=product&order_by=units_asc', **internal_headers
+        )
+        assert res_asc.status_code == 200
+        assert res_asc.json()['results'][-1]['title'] == 'Apple Magic Keyboard with Touch ID'
+
+        # Invalid sort_by -> 400
+        res_bad = client.get(
+            f'{self.ENDPOINT}?dimension=product&sort_by=bogus', **internal_headers
+        )
+        assert res_bad.status_code == 400
+        assert res_bad.json().get('error') == 'Bad Request'
 
 
 # ==============================================================================
@@ -1313,8 +1457,9 @@ class TestSandboxDatabaseAlias:
         assert get_sandbox_db_alias() == 'chatbot_readonly'
 
     def test_execute_safe_sql_sandbox_uses_default_alias_when_not_configured(self, monkeypatch):
-        import apps.core.services.sql_sandbox_service as sandbox_module
         from django.db import connections as real_connections
+
+        import apps.core.services.sql_sandbox_service as sandbox_module
 
         tracker = _TrackingConnections(real_connections)
         monkeypatch.setattr(sandbox_module, 'connections', tracker)
@@ -1325,8 +1470,9 @@ class TestSandboxDatabaseAlias:
         assert tracker.accessed_aliases == ['default']
 
     def test_execute_safe_sql_sandbox_delegates_alias_choice_to_get_sandbox_db_alias(self, monkeypatch):
-        import apps.core.services.sql_sandbox_service as sandbox_module
         from django.db import connections as real_connections
+
+        import apps.core.services.sql_sandbox_service as sandbox_module
 
         real_get_alias = sandbox_module.get_sandbox_db_alias
         expected_alias = real_get_alias()
@@ -1363,6 +1509,7 @@ class TestSandboxAtomicTransaction:
     def test_query_runs_inside_a_savepoint_of_the_sandbox_alias(self):
         from django.db import connections
         from django.test.utils import CaptureQueriesContext
+
         from apps.core.services.sql_sandbox_service import execute_safe_sql_sandbox, get_sandbox_db_alias
 
         conn = connections[get_sandbox_db_alias()]

@@ -1,8 +1,10 @@
 from decimal import Decimal
+
 import pytest
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.utils import timezone
+
 from apps.catalog.models import Brand, Category, Item, Supplier
 from apps.orders.models import Order, OrderItem, OrderStatus
 
@@ -287,3 +289,44 @@ class TestAnalyticsContract:
         assert star['title'] == "Smart Display 10"
         assert star['total_units_sold'] == 2
         assert star['total_revenue_generated'] == 400.0
+        assert data['revenue_basis'] == 'product_subtotal'
+        assert data['product_revenue'] == 500.0
+        assert data['order_revenue'] == 500.0
+        assert data['total_discounts'] == 0.0
+
+    def test_analytics_metrics_revenue_reconciliation_with_discounts(
+        self, client, analytics_sample_data
+    ):
+        """
+        Verify P1 #2 additive revenue contract when order-level coupon discounts exist:
+        monthly_revenue/product_revenue stay on OrderItem.subtotal while order_revenue
+        and total_discounts reconcile net order totals without breaking existing keys.
+        """
+        order_1 = analytics_sample_data['order_1']
+        order_1.discount = Decimal('50.00')
+        order_1.total = Decimal('350.00')
+        order_1.save(update_fields=['discount', 'total'])
+
+        secret = settings.INTERNAL_API_SECRET
+        res_overview = client.get(f"{self.METRICS_URL}?metric_type=overview", HTTP_X_INTERNAL_SECRET=secret)
+        assert res_overview.status_code == 200
+        overview = res_overview.json()
+        assert overview['revenue_basis'] == 'product_subtotal'
+        assert overview['monthly_revenue'] == 500.0
+        assert overview['product_revenue'] == 500.0
+        assert overview['order_revenue'] == 450.0
+        assert overview['total_discounts'] == 50.0
+
+        res_forecast = client.get(f"{self.METRICS_URL}?metric_type=forecast", HTTP_X_INTERNAL_SECRET=secret)
+        assert res_forecast.status_code == 200
+        assert res_forecast.json()['revenue_basis'] == 'order_total'
+
+        res_cat = client.get(
+            f"{self.METRICS_URL}?metric_type=category_distribution", HTTP_X_INTERNAL_SECRET=secret
+        )
+        assert res_cat.status_code == 200
+        assert res_cat.json()['revenue_basis'] == 'product_subtotal'
+
+        res_top = client.get(f"{self.METRICS_URL}?metric_type=top_products", HTTP_X_INTERNAL_SECRET=secret)
+        assert res_top.status_code == 200
+        assert res_top.json()['revenue_basis'] == 'product_subtotal'

@@ -9,14 +9,22 @@ Secured by InternalSecretMiddleware and consumed by the AI orchestrator microser
 from datetime import date
 
 from django.http import JsonResponse
+
 from apps.analytics.services import (
-    get_internal_metrics_service,
-    dynamic_sales_query_service,
-    calculate_margins_service,
     calculate_funnel_and_promotions_service,
+    calculate_margins_service,
+    dynamic_sales_query_service,
+    get_internal_metrics_service,
 )
-from apps.analytics.services.query_engine_service import VALID_GROUP_BY_DIMENSIONS
-from apps.analytics.services.margins_service import VALID_DIMENSIONS, VALID_ORDER_BYS
+from apps.analytics.services.margins_service import (
+    SORT_BY_ALIASES,
+    VALID_DIMENSIONS,
+    VALID_ORDER_BYS,
+)
+from apps.analytics.services.query_engine_service import (
+    VALID_GROUP_BY_DIMENSIONS,
+    VALID_SORT_BYS,
+)
 
 VALID_FUNNEL_PERIODS = {'last_7_days', 'last_30_days', 'last_90_days', 'last_year', 'all_time'}
 
@@ -77,7 +85,8 @@ def analytics_query_view(request):
     Query Parameters:
         - date_from (optional, str): YYYY-MM-DD
         - date_to (optional, str): YYYY-MM-DD
-        - group_by (optional, str): day | week | month | quarter | category | brand | supplier | payment_method | country
+        - group_by (optional, str): day | week | month | quarter | product | category | brand | supplier | payment_method | country
+        - sort_by (optional, str): revenue | units | orders | profit
         - metrics (optional, str): comma-separated metric names
         - status (optional, str): order status filter
         - limit (optional, int): max rows to return (default 20, max 100)
@@ -116,6 +125,20 @@ def analytics_query_view(request):
             status=400,
         )
 
+    raw_sort_by = request.GET.get('sort_by')
+    sort_by = raw_sort_by.strip().lower() if raw_sort_by and raw_sort_by.strip() else None
+    if sort_by is not None and sort_by not in VALID_SORT_BYS:
+        return JsonResponse(
+            {
+                'error': 'Bad Request',
+                'detail': (
+                    f"Invalid sort_by '{sort_by}'. "
+                    f"Allowed values: {', '.join(sorted(VALID_SORT_BYS))}."
+                ),
+            },
+            status=400,
+        )
+
     metrics = request.GET.get('metrics', 'revenue,orders,units')
     status = request.GET.get('status') or None
     limit_param = request.GET.get('limit', 20)
@@ -134,6 +157,7 @@ def analytics_query_view(request):
         metrics=metrics,
         status=status,
         limit=limit,
+        sort_by=sort_by,
     )
     return JsonResponse(result, status=200)
 
@@ -144,7 +168,8 @@ def analytics_margins_view(request):
 
     Query Parameters:
         - dimension (optional, str): product | category | brand | supplier (default: product)
-        - order_by (optional, str): margin_desc | margin_asc | revenue_desc | profit_desc (default: margin_desc)
+        - order_by (optional, str): margin_desc | margin_asc | revenue_desc | profit_desc | units_desc | units_asc (default: margin_desc)
+        - sort_by (optional, str): shorthand alias (units | revenue | profit | margin) used when order_by is omitted
         - date_from (optional, str): YYYY-MM-DD
         - date_to (optional, str): YYYY-MM-DD
         - limit (optional, int): max rows to return (default 20, max 100)
@@ -176,7 +201,27 @@ def analytics_margins_view(request):
             status=400,
         )
 
-    order_by = request.GET.get('order_by', 'margin_desc').strip().lower()
+    raw_order_by = request.GET.get('order_by')
+    raw_sort_by = request.GET.get('sort_by')
+    if raw_order_by and raw_order_by.strip():
+        order_by = raw_order_by.strip().lower()
+    elif raw_sort_by and raw_sort_by.strip():
+        sort_alias = raw_sort_by.strip().lower()
+        if sort_alias not in SORT_BY_ALIASES:
+            return JsonResponse(
+                {
+                    'error': 'Bad Request',
+                    'detail': (
+                        f"Invalid sort_by '{sort_alias}'. "
+                        f"Allowed values: {', '.join(sorted(SORT_BY_ALIASES))}."
+                    ),
+                },
+                status=400,
+            )
+        order_by = SORT_BY_ALIASES[sort_alias]
+    else:
+        order_by = 'margin_desc'
+
     if order_by not in VALID_ORDER_BYS:
         return JsonResponse(
             {

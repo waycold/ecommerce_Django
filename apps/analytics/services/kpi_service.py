@@ -5,21 +5,21 @@ Real-time KPI calculations and formatted metrics for Managerial Dashboard and AI
 """
 
 import calendar
-from collections import Counter, defaultdict
-from datetime import date, datetime, time, timedelta
 import hashlib
 import json
 import re
+from collections import Counter, defaultdict
+from datetime import date, datetime, time, timedelta
 
 from django.conf import settings
 from django.core.cache import cache
-from django.db.models import Sum, Count, F, Max, Q, DecimalField, ExpressionWrapper
+from django.db.models import Count, DecimalField, ExpressionWrapper, F, Max, Q, Sum
 from django.db.models.functions import Coalesce, Lower, Trim, TruncDate, TruncMonth
 from django.utils import timezone
-from apps.analytics.data_ingestion import PLACEHOLDER_TITLES
-from apps.orders.models import Order, OrderItem, OrderStatus
-from apps.catalog.models import Item
 
+from apps.analytics.data_ingestion import PLACEHOLDER_TITLES
+from apps.catalog.models import Item
+from apps.orders.models import Order, OrderItem, OrderStatus
 
 VALID_DATE_RANGES = {'latest', 'month', '30d', '6m', '1y', 'all', 'custom'}
 CATEGORICAL_PALETTE = [
@@ -837,14 +837,21 @@ def get_dashboard_kpis(
         orders_count=Count('id'),
         customers_count=Count('user_id', distinct=True),
         orders_total=Sum('total'),
+        orders_discount=Sum('discount'),
     )
+    product_revenue = round(float(item_rev_agg['rev'] or 0.0), 2)
+    order_revenue = round(float(order_agg['orders_total'] or 0.0), 2)
+    total_discounts = round(float(order_agg['orders_discount'] or 0.0), 2)
     if item_rev_agg['item_count']:
-        monthly_revenue = round(float(item_rev_agg['rev'] or 0.0), 2)
+        monthly_revenue = product_revenue
+        revenue_basis = 'product_subtotal'
     elif active_category is None:
         # Legacy test fixtures with Order rows and zero OrderItems.
-        monthly_revenue = round(float(order_agg['orders_total'] or 0.0), 2)
+        monthly_revenue = order_revenue
+        revenue_basis = 'order_total'
     else:
         monthly_revenue = 0.0
+        revenue_basis = 'product_subtotal'
 
     gross_cost = round(float(item_rev_agg['cost'] or 0.0), 2)
     gross_profit = round(monthly_revenue - gross_cost, 2)
@@ -1135,6 +1142,10 @@ def get_dashboard_kpis(
     result = {
         'current_month_name': current_month_name,
         'monthly_revenue': float(monthly_revenue),
+        'revenue_basis': revenue_basis,
+        'product_revenue': float(product_revenue),
+        'order_revenue': float(order_revenue),
+        'total_discounts': float(total_discounts),
         'monthly_orders_count': monthly_orders_count,
         'avg_order_value': round(avg_order_value, 2),
         'active_customers_count': active_customers_count,
@@ -1503,10 +1514,15 @@ def get_internal_metrics_service(metric_type: str = 'overview') -> tuple:
 
     if cleaned_type in ('overview', 'kpis'):
         kpis = get_dashboard_kpis()
+        monthly_rev = float(kpis['monthly_revenue'])
         payload = {
             'metric_type': cleaned_type,
             'current_month': kpis['current_month_name'],
-            'monthly_revenue': float(kpis['monthly_revenue']),
+            'monthly_revenue': monthly_rev,
+            'revenue_basis': kpis.get('revenue_basis', 'product_subtotal'),
+            'product_revenue': float(kpis.get('product_revenue', monthly_rev)),
+            'order_revenue': float(kpis.get('order_revenue', monthly_rev)),
+            'total_discounts': float(kpis.get('total_discounts', 0.0)),
             'monthly_orders': int(kpis['monthly_orders_count']),
             'avg_order_value': float(kpis['avg_order_value']),
             'active_customers': int(kpis['active_customers_count']),
@@ -1519,6 +1535,7 @@ def get_internal_metrics_service(metric_type: str = 'overview') -> tuple:
         forecast_data = get_forecast_data()
         payload = {
             'metric_type': cleaned_type,
+            'revenue_basis': 'order_total',
             'historical_trend': {
                 'months': forecast_data['months_labels'],
                 'revenue': [float(r) for r in forecast_data['historical_revenue']],
@@ -1539,10 +1556,13 @@ def get_internal_metrics_service(metric_type: str = 'overview') -> tuple:
         forecast_data = get_forecast_data()
         categories_data = [
             {'category': label, 'revenue': float(rev)}
-            for label, rev in zip(forecast_data['category_labels'], forecast_data['category_revenues'])
+            for label, rev in zip(
+                forecast_data['category_labels'], forecast_data['category_revenues'], strict=False
+            )
         ]
         payload = {
             'metric_type': 'category_distribution',
+            'revenue_basis': 'product_subtotal',
             'categories': categories_data,
             'total_category_revenue': round(sum(float(r) for r in forecast_data['category_revenues']), 2),
         }
@@ -1553,6 +1573,7 @@ def get_internal_metrics_service(metric_type: str = 'overview') -> tuple:
         top_prods = _format_top_products(kpis['top_products'])
         payload = {
             'metric_type': 'top_products',
+            'revenue_basis': 'product_subtotal',
             'total_returned': len(top_prods),
             'top_products': top_prods,
         }
@@ -1563,13 +1584,20 @@ def get_internal_metrics_service(metric_type: str = 'overview') -> tuple:
         forecast_data = get_forecast_data()
         categories_data = [
             {'category': label, 'revenue': float(rev)}
-            for label, rev in zip(forecast_data['category_labels'], forecast_data['category_revenues'])
+            for label, rev in zip(
+                forecast_data['category_labels'], forecast_data['category_revenues'], strict=False
+            )
         ]
+        monthly_rev = float(kpis['monthly_revenue'])
         payload = {
             'metric_type': 'all',
             'overview': {
                 'current_month': kpis['current_month_name'],
-                'monthly_revenue': float(kpis['monthly_revenue']),
+                'monthly_revenue': monthly_rev,
+                'revenue_basis': kpis.get('revenue_basis', 'product_subtotal'),
+                'product_revenue': float(kpis.get('product_revenue', monthly_rev)),
+                'order_revenue': float(kpis.get('order_revenue', monthly_rev)),
+                'total_discounts': float(kpis.get('total_discounts', 0.0)),
                 'monthly_orders': int(kpis['monthly_orders_count']),
                 'avg_order_value': float(kpis['avg_order_value']),
                 'active_customers': int(kpis['active_customers_count']),
@@ -1577,6 +1605,7 @@ def get_internal_metrics_service(metric_type: str = 'overview') -> tuple:
                 'top_product_star': _format_top_product_star(kpis['top_product_star']),
             },
             'forecast': {
+                'revenue_basis': 'order_total',
                 'historical_trend': {
                     'months': forecast_data['months_labels'],
                     'revenue': [float(r) for r in forecast_data['historical_revenue']],
@@ -1592,6 +1621,7 @@ def get_internal_metrics_service(metric_type: str = 'overview') -> tuple:
                 'seasonality_index': float(forecast_data['seasonality_index']),
             },
             'category_distribution': {
+                'revenue_basis': 'product_subtotal',
                 'categories': categories_data,
                 'total_category_revenue': round(sum(float(r) for r in forecast_data['category_revenues']), 2),
             },

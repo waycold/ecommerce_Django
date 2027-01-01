@@ -7,37 +7,50 @@ Calculates revenue, cost, profit, and margin % aggregated by product, category, 
 
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Optional, Dict, Any, List, Union
-from django.db.models import Sum, F, DecimalField, ExpressionWrapper
+from typing import Any
+
+from django.db.models import DecimalField, ExpressionWrapper, F, Sum
 from django.db.models.functions import Coalesce
 from django.utils.dateparse import parse_date
 
 from apps.orders.models import OrderItem, OrderStatus
 
-
 VALID_DIMENSIONS = {'product', 'category', 'brand', 'supplier'}
-VALID_ORDER_BYS = {'margin_desc', 'margin_asc', 'revenue_desc', 'profit_desc'}
+VALID_ORDER_BYS = {
+    'margin_desc',
+    'margin_asc',
+    'revenue_desc',
+    'profit_desc',
+    'units_desc',
+    'units_asc',
+}
+SORT_BY_ALIASES = {
+    'margin': 'margin_desc',
+    'revenue': 'revenue_desc',
+    'profit': 'profit_desc',
+    'units': 'units_desc',
+}
 
 
 def calculate_margins_service(
     dimension: str = "product",
     order_by: str = "margin_desc",
-    date_from: Optional[Union[str, date, datetime]] = None,
-    date_to: Optional[Union[str, date, datetime]] = None,
+    date_from: str | date | datetime | None = None,
+    date_to: str | date | datetime | None = None,
     limit: int = 20,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """
     Computes margin percentages and gross profit grouped by dimension.
 
     Args:
         dimension (str): 'product' | 'category' | 'brand' | 'supplier'
-        order_by (str): 'margin_desc' | 'margin_asc' | 'revenue_desc' | 'profit_desc'
+        order_by (str): 'margin_desc' | 'margin_asc' | 'revenue_desc' | 'profit_desc' | 'units_desc' | 'units_asc'
         date_from (str, optional): ISO date string 'YYYY-MM-DD' or date/datetime object
         date_to (str, optional): ISO date string 'YYYY-MM-DD' or date/datetime object
         limit (int): Max rows to return (clamped between 1 and 100).
 
     Returns:
-        dict: {dimension, order_by, limit, date_from, date_to, overall_margin, results}
+        dict: {dimension, order_by, revenue_basis, limit, date_from, date_to, overall_margin, results}
     """
     effective_limit = max(1, min(int(limit), 100))
     dim_clean = str(dimension or "product").lower().strip()
@@ -117,7 +130,7 @@ def calculate_margins_service(
         )
 
     # Convert to list and compute margin % for in-memory / database sorting
-    results_list: List[Dict[str, Any]] = []
+    results_list: list[dict[str, Any]] = []
     total_rev_all = Decimal('0.00')
     total_cost_all = Decimal('0.00')
     total_profit_all = Decimal('0.00')
@@ -157,19 +170,24 @@ def calculate_margins_service(
 
     # Sort results
     if order_clean == 'margin_desc':
-        results_list.sort(key=lambda x: x['gross_margin_pct'], reverse=True)
+        results_list.sort(key=lambda x: (x['gross_margin_pct'], x['revenue']), reverse=True)
     elif order_clean == 'margin_asc':
-        results_list.sort(key=lambda x: x['gross_margin_pct'])
+        results_list.sort(key=lambda x: (x['gross_margin_pct'], -x['revenue']))
     elif order_clean == 'revenue_desc':
-        results_list.sort(key=lambda x: x['revenue'], reverse=True)
+        results_list.sort(key=lambda x: (x['revenue'], x['units_sold']), reverse=True)
     elif order_clean == 'profit_desc':
-        results_list.sort(key=lambda x: x['gross_profit'], reverse=True)
+        results_list.sort(key=lambda x: (x['gross_profit'], x['revenue']), reverse=True)
+    elif order_clean == 'units_desc':
+        results_list.sort(key=lambda x: (x['units_sold'], x['revenue']), reverse=True)
+    elif order_clean == 'units_asc':
+        results_list.sort(key=lambda x: (x['units_sold'], x['revenue']))
 
     overall_margin_pct = float(round((total_profit_all / total_rev_all) * 100, 2)) if total_rev_all > 0 else 0.0
 
     return {
         'dimension': dim_clean,
         'order_by': order_clean,
+        'revenue_basis': 'product_subtotal',
         'date_from': date_from,
         'date_to': date_to,
         'limit': effective_limit,
