@@ -7,7 +7,8 @@ Consolidated test suite verifying the Universal AI Chat Widget integration:
    - Registered in settings.TEMPLATES context_processors.
    - Hosted widget script tag configuration derived from settings.AI_AGENT_GATEWAY_URL
      (src /widget/chat-widget.js, data-api-url, data-agent="ecommerce", data-theme="light",
-     data-lock-agent="true", without legacy data-user-token/data-primary-color).
+     data-lock-agent="true", data-user-key="anon"|"u_<id>", authenticated data-user-token,
+     without legacy data-primary-color).
    - Staff and superuser JWTs from the user_jwt_token context processor pass
      apps.core.authentication.services.validate_staff_jwt_token (used by BI Assistant).
    - Product detail view renders widget script tag and programmatic AI consultation button.
@@ -110,6 +111,7 @@ class TestChatWidgetSettingsAndTemplates(TestCase):
         self.assertIn('data-agent="ecommerce"', content)
         self.assertIn('data-theme="light"', content)
         self.assertIn('data-lock-agent="true"', content)
+        self.assertIn('data-user-key="anon"', content)
         self.assertNotIn("data-primary-color", content)
         self.assertNotIn("data-user-token", content)
 
@@ -119,7 +121,9 @@ class TestChatWidgetSettingsAndTemplates(TestCase):
         self.assertNotIn('id="aiChatBody"', content)
         self.assertNotIn('id="aiChatInput"', content)
 
-    def test_base_template_authenticated_keeps_hosted_widget_clean(self):
+    def test_base_template_authenticated_isolates_user_key_and_passes_jwt_token(self):
+        import re
+
         self.client.force_login(self.user)
         response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
@@ -127,7 +131,28 @@ class TestChatWidgetSettingsAndTemplates(TestCase):
 
         gateway_url = settings.AI_AGENT_GATEWAY_URL.rstrip("/")
         self.assertIn(f'src="{gateway_url}/widget/chat-widget.js"', content)
-        self.assertNotIn("data-user-token", content)
+        self.assertIn(f'data-user-key="u_{self.user.id}"', content)
+        match = re.search(r'data-user-token="([^"]+)"', content)
+        self.assertIsNotNone(match, "Authenticated storefront must pass data-user-token for server-side isolation")
+        payload = jwt.decode(match.group(1), settings.JWT_SECRET_KEY, algorithms=["HS256"])
+        self.assertEqual(payload["user_id"], self.user.id)
+        self.assertEqual(payload["username"], self.user.username)
+        self.assertIs(payload["is_staff"], False)
+
+        # Logout cleanup markers for browser storage & widget context reset
+        self.assertIn("ai_gateway_session_id", content)
+        self.assertIn("setUserContext", content)
+
+    def test_base_template_distinct_authenticated_users_get_distinct_user_keys(self):
+        self.client.force_login(self.user)
+        html_a = self.client.get("/").content.decode("utf-8")
+        self.client.force_login(self.staff_user)
+        html_b = self.client.get("/").content.decode("utf-8")
+
+        self.assertIn(f'data-user-key="u_{self.user.id}"', html_a)
+        self.assertNotIn(f'data-user-key="u_{self.staff_user.id}"', html_a)
+        self.assertIn(f'data-user-key="u_{self.staff_user.id}"', html_b)
+        self.assertNotIn(f'data-user-key="u_{self.user.id}"', html_b)
 
     def test_staff_and_superuser_tokens_validate_via_auth_service(self):
         factory = RequestFactory()
@@ -184,6 +209,9 @@ class TestChatWidgetStaticFileIntegrity:
 
         with open(js_path, encoding="utf-8") as f:
             js_content = f.read()
+
+        # Explicit legacy / deprecated marker so contributors do not confuse it with the hosted bundle
+        assert "LEGACY / DEPRECATED LOCAL IMPLEMENTATION" in js_content
 
         # Shadow DOM encapsulation
         assert "attachShadow" in js_content

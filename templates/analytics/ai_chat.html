@@ -277,9 +277,12 @@
     const FALLBACK_ENDPOINT = 'https://ai-agent-gateway-sued.onrender.com/api/v1/chat';
     const AGENT_ID = 'analytics';
     const USER_TOKEN = '{{ user_jwt_token|default:"" }}';
-    const STORAGE_SESSION_KEY = 'analytics_chat_session_id';
-    const STORAGE_HISTORY_PREFIX = 'analytics_chat_history_';
-    const STORAGE_THREADS_KEY = 'bi_assistant_threads_v1';
+    const USER_KEY = '{% if request.user.is_authenticated %}u_{{ request.user.id }}{% else %}anon{% endif %}';
+    const STORAGE_SESSION_KEY = 'analytics_chat_session_id:' + USER_KEY;
+    const STORAGE_HISTORY_PREFIX = 'analytics_chat_history:' + USER_KEY + '_';
+    const STORAGE_THREADS_KEY = 'bi_assistant_threads_v1:' + USER_KEY;
+    const LEGACY_UNSCOPED_SESSION_KEY = 'analytics_chat_session_id';
+    const LEGACY_UNSCOPED_HISTORY_PREFIX = 'analytics_chat_history_';
     const STORAGE_SIDEBAR_COLLAPSED_KEY = 'bi_assistant_sidebar_collapsed';
     const MAX_SAVED_THREADS = 40;
     const STREAM_RENDER_INTERVAL_MS = 80;
@@ -1031,12 +1034,43 @@
         scrollToBottom(false);
     }
 
+    function purgeLegacyUnscopedSessionKeys() {
+        try {
+            sessionStorage.removeItem(LEGACY_UNSCOPED_SESSION_KEY);
+            for (let i = sessionStorage.length - 1; i >= 0; i--) {
+                const key = sessionStorage.key(i);
+                if (key && key.startsWith(LEGACY_UNSCOPED_HISTORY_PREFIX)) {
+                    sessionStorage.removeItem(key);
+                }
+            }
+        } catch (e) {
+            /* ignore storage errors */
+        }
+    }
+
+    function deleteRemoteThreadHistory(threadId) {
+        if (!threadId || !USER_TOKEN) return;
+        try {
+            fetch(GATEWAY_URL + '/api/v1/chat/history/' + encodeURIComponent(threadId), {
+                method: 'DELETE',
+                headers: {
+                    'Authorization': 'Bearer ' + USER_TOKEN
+                }
+            }).catch(function() {
+                /* best-effort remote cleanup */
+            });
+        } catch (e) {
+            /* ignore network errors */
+        }
+    }
+
     function deleteThread(threadId) {
         if (!threadId) return;
         if (isStreaming && threadId === sessionId) return;
         threads = threads.filter(function(t) { return t.id !== threadId; });
         persistThreads();
         sessionStorage.removeItem(getHistoryKey(threadId));
+        deleteRemoteThreadHistory(threadId);
         if (threadId === sessionId) {
             startNewConversation();
             return;
@@ -1045,6 +1079,7 @@
     }
 
     function initializeChat() {
+        purgeLegacyUnscopedSessionKeys();
         threads = loadThreadsFromStorage();
         sessionId = getOrCreateSessionId();
 

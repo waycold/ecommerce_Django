@@ -355,6 +355,29 @@ class TestAnalyticsChatTemplateAndBehavior:
         for legacy_color in ("#5B8DEF", "#5b8def", "#73A0F5", "91, 141, 239"):
             assert legacy_color not in renderer_content, f"Legacy pastel blue found in bi_assistant_renderer.js: {legacy_color}"
 
+    def test_bi_assistant_isolates_storage_per_authenticated_user(self, client, staff_member, superuser_admin):
+        """
+        Verify P1 #1 per-account isolation in BI Assistant:
+        - Distinct staff users get distinct USER_KEY namespaces (u_<id>) for localStorage & sessionStorage.
+        - Deleting a thread sends Authorization: Bearer <token> to DELETE /api/v1/chat/history/{session_id}.
+        - Legacy unscoped sessionStorage keys are purged on init without migrating shared localStorage threads.
+        """
+        client.force_login(staff_member)
+        html_staff = client.get(reverse("analytics:ai_chat")).content.decode("utf-8")
+
+        client.force_login(superuser_admin)
+        html_super = client.get(reverse("analytics:ai_chat")).content.decode("utf-8")
+
+        assert f"const USER_KEY = 'u_{staff_member.id}';" in html_staff
+        assert f"const USER_KEY = 'u_{superuser_admin.id}';" in html_super
+        assert f"const USER_KEY = 'u_{superuser_admin.id}';" not in html_staff
+        assert "const STORAGE_THREADS_KEY = 'bi_assistant_threads_v1:' + USER_KEY;" in html_staff
+        assert "const STORAGE_SESSION_KEY = 'analytics_chat_session_id:' + USER_KEY;" in html_staff
+        assert "const STORAGE_HISTORY_PREFIX = 'analytics_chat_history:' + USER_KEY + '_';" in html_staff
+        assert "purgeLegacyUnscopedSessionKeys" in html_staff
+        assert "/api/v1/chat/history/" in html_staff
+        assert "'Authorization': 'Bearer ' + USER_TOKEN" in html_staff
+
     def test_marked_markdown_rendering_and_screenshot_1_regression(self):
         """
         Regression test for Screenshot 1 using the vendored marked.min.js + bi_assistant_renderer.js:

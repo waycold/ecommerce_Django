@@ -143,7 +143,46 @@
       data-agent="ecommerce"
       data-theme="light"
       data-lock-agent="true"
+      data-user-key="{% if user.is_authenticated %}u_{{ user.id }}{% else %}anon{% endif %}"
+      {% if user.is_authenticated and user_jwt_token %}data-user-token="{{ user_jwt_token }}"{% endif %}
       defer>
+    </script>
+    <script>
+      (function () {
+        'use strict';
+        var logoutUrl = "{% url 'orders:logout' %}";
+        document.addEventListener('click', function (event) {
+          var link = event.target && event.target.closest ? event.target.closest('a[href="' + logoutUrl + '"]') : null;
+          if (!link) return;
+          try {
+            sessionStorage.removeItem('ai_gateway_session_id');
+            sessionStorage.removeItem('analytics_chat_session_id');
+            for (var i = sessionStorage.length - 1; i >= 0; i--) {
+              var key = sessionStorage.key(i);
+              if (
+                key &&
+                (key.indexOf('ai_chat_history_') === 0 ||
+                  key.indexOf('ai_chat_history:') === 0 ||
+                  key.indexOf('ai_gateway_session_id:') === 0 ||
+                  key.indexOf('analytics_chat_history_') === 0 ||
+                  key.indexOf('analytics_chat_session_id:') === 0 ||
+                  key.indexOf('analytics_chat_history:') === 0)
+              ) {
+                sessionStorage.removeItem(key);
+              }
+            }
+          } catch (e) {
+            /* ignore storage errors during logout */
+          }
+          if (window.AiChatWidget && typeof window.AiChatWidget.setUserContext === 'function') {
+            try {
+              window.AiChatWidget.setUserContext({ userKey: 'anon', userToken: null });
+            } catch (e) {
+              /* ignore widget errors during logout */
+            }
+          }
+        });
+      })();
     </script>
   </body>
 </html>

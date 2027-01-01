@@ -1,4 +1,15 @@
 /**
+ * LEGACY / DEPRECATED LOCAL IMPLEMENTATION — DO NOT USE FOR NEW STOREFRONT FEATURES.
+ *
+ * Notice: `templates/base.html` no longer loads this local file; the storefront embeds
+ * the self-contained hosted bundle served by Chatbot-Engine-Gateway at
+ * `GET /widget/chat-widget.js` (which manages `data-user-key`, `data-user-token`,
+ * per-account `sessionStorage` namespacing, and `window.AiChatWidget.setUserContext`).
+ *
+ * This legacy copy is retained temporarily on disk for historical reference and
+ * `tests/test_chat_widget_integration.py::TestChatWidgetStaticFileIntegrity`.
+ *
+ * Original header:
  * AI Agent Gateway - Universal Drop-in Chat Widget (Shadow DOM Architecture)
  * 
  * Features:
