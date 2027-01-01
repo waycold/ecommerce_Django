@@ -5,14 +5,20 @@ Service layer for staff authentication, JWT token validation, and token issuance
 Decoupled from HTTP transport to support internal microservices and testing.
 """
 
-from datetime import datetime, timezone, timedelta
-from typing import Tuple, Dict, Any, Optional
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
 import jwt
 from django.conf import settings
+from django.contrib.auth import authenticate
 from django.contrib.auth.models import User
 
+DEFAULT_STAFF_LOGIN_JWT_EXP_MINUTES = 30
+MIN_STAFF_LOGIN_JWT_EXP_MINUTES = 1
+MAX_STAFF_LOGIN_JWT_EXP_MINUTES = 60
 
-def validate_staff_jwt_token(token: str) -> Tuple[Dict[str, Any], int]:
+
+def validate_staff_jwt_token(token: str) -> tuple[dict[str, Any], int]:
     """
     Validates a JWT token and verifies that the associated user exists,
     is active, and possesses staff (is_staff or is_superuser) permissions.
@@ -82,7 +88,7 @@ def validate_staff_jwt_token(token: str) -> Tuple[Dict[str, Any], int]:
 def generate_user_jwt_token(
     user: User,
     exp_minutes: int = 60,
-    secret: Optional[str] = None,
+    secret: str | None = None,
 ) -> str:
     """
     Helper to generate an HS256 JWT token for testing and internal service authentication.
@@ -95,7 +101,7 @@ def generate_user_jwt_token(
     Returns:
         str: Encoded JWT string.
     """
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     payload = {
         'user_id': user.id,
         'username': user.username,
@@ -107,3 +113,57 @@ def generate_user_jwt_token(
     }
     signing_key = secret or getattr(settings, 'JWT_SECRET_KEY', settings.SECRET_KEY)
     return jwt.encode(payload, signing_key, algorithm='HS256')
+
+
+def authenticate_staff_and_issue_jwt(
+    username: str,
+    password: str,
+    exp_minutes: int = DEFAULT_STAFF_LOGIN_JWT_EXP_MINUTES,
+) -> tuple[dict[str, Any], int]:
+    """
+    Authenticates Django credentials and mints a short-lived HS256 JWT for active
+    staff accounts. Used by automated Gateway live evaluations (`evals/run_live_evals.py`).
+
+    Returns:
+        - 200: Valid active staff/superuser with `access` & `token` JWT fields.
+        - 401: Invalid credentials or inactive user.
+        - 403: Valid non-staff user.
+    """
+    if not username or not password:
+        return {
+            'error': 'Unauthorized',
+            'detail': 'Invalid credentials or inactive account.',
+        }, 401
+
+    user = authenticate(username=username, password=password)
+    if user is None or not user.is_active:
+        return {
+            'error': 'Unauthorized',
+            'detail': 'Invalid credentials or inactive account.',
+        }, 401
+
+    if not (user.is_staff or user.is_superuser):
+        return {
+            'error': 'Forbidden',
+            'detail': 'User does not have staff permissions.',
+            'is_staff': False,
+        }, 403
+
+    effective_exp = max(
+        MIN_STAFF_LOGIN_JWT_EXP_MINUTES,
+        min(int(exp_minutes), MAX_STAFF_LOGIN_JWT_EXP_MINUTES),
+    )
+    token = generate_user_jwt_token(user, exp_minutes=effective_exp)
+    return {
+        'access': token,
+        'token': token,
+        'token_type': 'Bearer',
+        'expires_in': effective_exp * 60,
+        'user': {
+            'id': user.id,
+            'username': user.username,
+            'email': user.email,
+            'is_staff': bool(user.is_staff),
+            'is_superuser': bool(user.is_superuser),
+        },
+    }, 200

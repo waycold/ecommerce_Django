@@ -30,7 +30,7 @@ from apps.catalog.internal_views import (
     catalog_vector_search_view,
     inventory_health_view,
 )
-from apps.core.authentication.views import validate_token_view
+from apps.core.authentication.views import staff_login_token_view, validate_token_view
 from apps.core.internal_views import raw_sql_sandbox_view, store_policies_view
 
 # Core views
@@ -49,6 +49,7 @@ urlpatterns = [
     re_path(r'^store/policies/?$', store_policies_view, name='internal_store_policies'),
     
     # Auth & Security
+    re_path(r'^auth/login/?$', staff_login_token_view, name='internal_auth_login'),
     re_path(r'^auth/validate-token/?$', validate_token_view, name='internal_auth_validate_token'),
     
     # Catalog & Inventory

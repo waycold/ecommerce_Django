@@ -12,6 +12,7 @@ from django.test import Client
 INTERNAL_ENDPOINT_METHODS = {
     'internal_health': 'GET',
     'internal_store_policies': 'GET',
+    'internal_auth_login': 'POST',
     'internal_auth_validate_token': 'POST',
     'internal_catalog_search': 'GET',
     'internal_catalog_semantic_search': 'POST',

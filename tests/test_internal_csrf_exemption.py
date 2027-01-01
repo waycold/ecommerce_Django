@@ -36,7 +36,7 @@ from apps.catalog.internal_views import catalog_items_verify_view
 from apps.catalog.models import EMBEDDING_DIM
 from apps.core import internal_urls
 from apps.core.authentication.services import generate_user_jwt_token
-from apps.core.authentication.views import validate_token_view
+from apps.core.authentication.views import staff_login_token_view, validate_token_view
 from tests.conftest import INTERNAL_ENDPOINT_METHODS
 
 
@@ -51,6 +51,9 @@ class TestInternalViewsAreCsrfExempt:
 
     def test_validate_token_view_is_csrf_exempt(self):
         assert getattr(validate_token_view, 'csrf_exempt', False) is True
+
+    def test_staff_login_token_view_is_csrf_exempt(self):
+        assert getattr(staff_login_token_view, 'csrf_exempt', False) is True
 
     def test_catalog_items_verify_view_is_csrf_exempt(self):
         assert getattr(catalog_items_verify_view, 'csrf_exempt', False) is True
@@ -157,27 +160,35 @@ class TestCatalogItemsVerifySurvivesStrictCsrf:
 @pytest.mark.django_db
 class TestAllInternalEndpointsSurviveStrictCsrf:
     """
-    Fase 0, Tarea 4 acceptance criterion: walk every one of the 19 routes in
-    apps.core.internal_urls.urlpatterns (not a hand-picked subset) with
+    Acceptance criterion for centralized internal CSRF exemption: walk every
+    route in apps.core.internal_urls.urlpatterns (not a hand-picked subset) with
     Client(enforce_csrf_checks=True) and the correct X-Internal-Secret, and
     confirm none of them ever returns 403. Before the InternalSecretMiddleware
     fix (setting request.csrf_processing_done = True once the secret is
-    valid), 6 of the 8 POST routes failed this -- only
-    auth/validate-token and catalog/items/verify had a per-view @csrf_exempt.
+    valid), POST routes without a per-view @csrf_exempt failed this check.
 
     Every route must reach the view and return a legitimate business response
     (200 for valid/empty requests, 404 for nonexistent dummy IDs) -- never
     401, 403, 405, or 500.
     """
 
-    def _make_staff_token(self) -> str:
-        user = User.objects.create_user(
+    def _make_staff_credentials(self) -> tuple[User, str]:
+        password = 'securepassword123'
+        user, created = User.objects.get_or_create(
             username='csrf_sweep_staff',
-            email='csrf_sweep_staff@example.com',
-            password='securepassword123',
-            is_staff=True,
-            is_active=True,
+            defaults={
+                'email': 'csrf_sweep_staff@example.com',
+                'is_staff': True,
+                'is_active': True,
+            },
         )
+        if created:
+            user.set_password(password)
+            user.save()
+        return user, password
+
+    def _make_staff_token(self) -> str:
+        user, _ = self._make_staff_credentials()
         return generate_user_jwt_token(user)
 
     def _payload_for(self, name: str) -> dict:
@@ -185,6 +196,9 @@ class TestAllInternalEndpointsSurviveStrictCsrf:
         clear the view's own input validation so the response reflects real
         business logic (200/404) instead of a generic malformed-body 400,
         without needing a fully wired catalog/embedding fixture per route."""
+        if name == 'internal_auth_login':
+            user, password = self._make_staff_credentials()
+            return {'username': user.username, 'password': password}
         if name == 'internal_auth_validate_token':
             return {'token': self._make_staff_token()}
         return {
